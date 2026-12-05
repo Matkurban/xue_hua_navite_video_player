@@ -1121,6 +1121,19 @@ struct _XueHuaNaviteVideoPlayerCacheConfigRequest {
   int64_t max_cache_bytes;
   int64_t max_single_file_bytes;
   gchar* cache_dir;
+  gboolean enable_segmented_download;
+  int64_t concurrent_download_threads;
+  int64_t segment_size_bytes;
+  int64_t min_segmented_file_size_bytes;
+  int64_t prefetch_ahead_segments;
+  int64_t connect_timeout_ms;
+  int64_t read_timeout_ms;
+  int64_t max_retry_count;
+  int64_t retry_base_delay_ms;
+  int64_t max_concurrent_precache_tasks;
+  FlValue* default_headers;
+  int64_t* max_cache_age_ms;
+  gboolean validate_content_integrity;
 };
 
 G_DEFINE_TYPE(XueHuaNaviteVideoPlayerCacheConfigRequest, xue_hua_navite_video_player_cache_config_request, G_TYPE_OBJECT)
@@ -1128,6 +1141,8 @@ G_DEFINE_TYPE(XueHuaNaviteVideoPlayerCacheConfigRequest, xue_hua_navite_video_pl
 static void xue_hua_navite_video_player_cache_config_request_dispose(GObject* object) {
   XueHuaNaviteVideoPlayerCacheConfigRequest* self = XUE_HUA_NAVITE_VIDEO_PLAYER_CACHE_CONFIG_REQUEST(object);
   g_clear_pointer(&self->cache_dir, g_free);
+  g_clear_pointer(&self->default_headers, fl_value_unref);
+  g_clear_pointer(&self->max_cache_age_ms, g_free);
   G_OBJECT_CLASS(xue_hua_navite_video_player_cache_config_request_parent_class)->dispose(object);
 }
 
@@ -1138,7 +1153,7 @@ static void xue_hua_navite_video_player_cache_config_request_class_init(XueHuaNa
   G_OBJECT_CLASS(klass)->dispose = xue_hua_navite_video_player_cache_config_request_dispose;
 }
 
-XueHuaNaviteVideoPlayerCacheConfigRequest* xue_hua_navite_video_player_cache_config_request_new(gboolean enabled, int64_t max_cache_bytes, int64_t max_single_file_bytes, const gchar* cache_dir) {
+XueHuaNaviteVideoPlayerCacheConfigRequest* xue_hua_navite_video_player_cache_config_request_new(gboolean enabled, int64_t max_cache_bytes, int64_t max_single_file_bytes, const gchar* cache_dir, gboolean enable_segmented_download, int64_t concurrent_download_threads, int64_t segment_size_bytes, int64_t min_segmented_file_size_bytes, int64_t prefetch_ahead_segments, int64_t connect_timeout_ms, int64_t read_timeout_ms, int64_t max_retry_count, int64_t retry_base_delay_ms, int64_t max_concurrent_precache_tasks, FlValue* default_headers, int64_t* max_cache_age_ms, gboolean validate_content_integrity) {
   XueHuaNaviteVideoPlayerCacheConfigRequest* self = XUE_HUA_NAVITE_VIDEO_PLAYER_CACHE_CONFIG_REQUEST(g_object_new(xue_hua_navite_video_player_cache_config_request_get_type(), nullptr));
   self->enabled = enabled;
   self->max_cache_bytes = max_cache_bytes;
@@ -1149,6 +1164,30 @@ XueHuaNaviteVideoPlayerCacheConfigRequest* xue_hua_navite_video_player_cache_con
   else {
     self->cache_dir = nullptr;
   }
+  self->enable_segmented_download = enable_segmented_download;
+  self->concurrent_download_threads = concurrent_download_threads;
+  self->segment_size_bytes = segment_size_bytes;
+  self->min_segmented_file_size_bytes = min_segmented_file_size_bytes;
+  self->prefetch_ahead_segments = prefetch_ahead_segments;
+  self->connect_timeout_ms = connect_timeout_ms;
+  self->read_timeout_ms = read_timeout_ms;
+  self->max_retry_count = max_retry_count;
+  self->retry_base_delay_ms = retry_base_delay_ms;
+  self->max_concurrent_precache_tasks = max_concurrent_precache_tasks;
+  if (default_headers != nullptr) {
+    self->default_headers = fl_value_ref(default_headers);
+  }
+  else {
+    self->default_headers = nullptr;
+  }
+  if (max_cache_age_ms != nullptr) {
+    self->max_cache_age_ms = static_cast<int64_t*>(malloc(sizeof(int64_t)));
+    *self->max_cache_age_ms = *max_cache_age_ms;
+  }
+  else {
+    self->max_cache_age_ms = nullptr;
+  }
+  self->validate_content_integrity = validate_content_integrity;
   return self;
 }
 
@@ -1172,12 +1211,90 @@ const gchar* xue_hua_navite_video_player_cache_config_request_get_cache_dir(XueH
   return self->cache_dir;
 }
 
+gboolean xue_hua_navite_video_player_cache_config_request_get_enable_segmented_download(XueHuaNaviteVideoPlayerCacheConfigRequest* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_CONFIG_REQUEST(self), FALSE);
+  return self->enable_segmented_download;
+}
+
+int64_t xue_hua_navite_video_player_cache_config_request_get_concurrent_download_threads(XueHuaNaviteVideoPlayerCacheConfigRequest* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_CONFIG_REQUEST(self), 0);
+  return self->concurrent_download_threads;
+}
+
+int64_t xue_hua_navite_video_player_cache_config_request_get_segment_size_bytes(XueHuaNaviteVideoPlayerCacheConfigRequest* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_CONFIG_REQUEST(self), 0);
+  return self->segment_size_bytes;
+}
+
+int64_t xue_hua_navite_video_player_cache_config_request_get_min_segmented_file_size_bytes(XueHuaNaviteVideoPlayerCacheConfigRequest* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_CONFIG_REQUEST(self), 0);
+  return self->min_segmented_file_size_bytes;
+}
+
+int64_t xue_hua_navite_video_player_cache_config_request_get_prefetch_ahead_segments(XueHuaNaviteVideoPlayerCacheConfigRequest* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_CONFIG_REQUEST(self), 0);
+  return self->prefetch_ahead_segments;
+}
+
+int64_t xue_hua_navite_video_player_cache_config_request_get_connect_timeout_ms(XueHuaNaviteVideoPlayerCacheConfigRequest* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_CONFIG_REQUEST(self), 0);
+  return self->connect_timeout_ms;
+}
+
+int64_t xue_hua_navite_video_player_cache_config_request_get_read_timeout_ms(XueHuaNaviteVideoPlayerCacheConfigRequest* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_CONFIG_REQUEST(self), 0);
+  return self->read_timeout_ms;
+}
+
+int64_t xue_hua_navite_video_player_cache_config_request_get_max_retry_count(XueHuaNaviteVideoPlayerCacheConfigRequest* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_CONFIG_REQUEST(self), 0);
+  return self->max_retry_count;
+}
+
+int64_t xue_hua_navite_video_player_cache_config_request_get_retry_base_delay_ms(XueHuaNaviteVideoPlayerCacheConfigRequest* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_CONFIG_REQUEST(self), 0);
+  return self->retry_base_delay_ms;
+}
+
+int64_t xue_hua_navite_video_player_cache_config_request_get_max_concurrent_precache_tasks(XueHuaNaviteVideoPlayerCacheConfigRequest* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_CONFIG_REQUEST(self), 0);
+  return self->max_concurrent_precache_tasks;
+}
+
+FlValue* xue_hua_navite_video_player_cache_config_request_get_default_headers(XueHuaNaviteVideoPlayerCacheConfigRequest* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_CONFIG_REQUEST(self), nullptr);
+  return self->default_headers;
+}
+
+int64_t* xue_hua_navite_video_player_cache_config_request_get_max_cache_age_ms(XueHuaNaviteVideoPlayerCacheConfigRequest* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_CONFIG_REQUEST(self), nullptr);
+  return self->max_cache_age_ms;
+}
+
+gboolean xue_hua_navite_video_player_cache_config_request_get_validate_content_integrity(XueHuaNaviteVideoPlayerCacheConfigRequest* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_CONFIG_REQUEST(self), FALSE);
+  return self->validate_content_integrity;
+}
+
 static FlValue* xue_hua_navite_video_player_cache_config_request_to_list(XueHuaNaviteVideoPlayerCacheConfigRequest* self) {
   FlValue* values = fl_value_new_list();
   fl_value_append_take(values, fl_value_new_bool(self->enabled));
   fl_value_append_take(values, fl_value_new_int(self->max_cache_bytes));
   fl_value_append_take(values, fl_value_new_int(self->max_single_file_bytes));
   fl_value_append_take(values, self->cache_dir != nullptr ? fl_value_new_string(self->cache_dir) : fl_value_new_null());
+  fl_value_append_take(values, fl_value_new_bool(self->enable_segmented_download));
+  fl_value_append_take(values, fl_value_new_int(self->concurrent_download_threads));
+  fl_value_append_take(values, fl_value_new_int(self->segment_size_bytes));
+  fl_value_append_take(values, fl_value_new_int(self->min_segmented_file_size_bytes));
+  fl_value_append_take(values, fl_value_new_int(self->prefetch_ahead_segments));
+  fl_value_append_take(values, fl_value_new_int(self->connect_timeout_ms));
+  fl_value_append_take(values, fl_value_new_int(self->read_timeout_ms));
+  fl_value_append_take(values, fl_value_new_int(self->max_retry_count));
+  fl_value_append_take(values, fl_value_new_int(self->retry_base_delay_ms));
+  fl_value_append_take(values, fl_value_new_int(self->max_concurrent_precache_tasks));
+  fl_value_append_take(values, self->default_headers != nullptr ? fl_value_ref(self->default_headers) : fl_value_new_null());
+  fl_value_append_take(values, self->max_cache_age_ms != nullptr ? fl_value_new_int(*self->max_cache_age_ms) : fl_value_new_null());
+  fl_value_append_take(values, fl_value_new_bool(self->validate_content_integrity));
   return values;
 }
 
@@ -1193,7 +1310,41 @@ static XueHuaNaviteVideoPlayerCacheConfigRequest* xue_hua_navite_video_player_ca
   if (fl_value_get_type(value3) != FL_VALUE_TYPE_NULL) {
     cache_dir = fl_value_get_string(value3);
   }
-  return xue_hua_navite_video_player_cache_config_request_new(enabled, max_cache_bytes, max_single_file_bytes, cache_dir);
+  FlValue* value4 = fl_value_get_list_value(values, 4);
+  gboolean enable_segmented_download = fl_value_get_bool(value4);
+  FlValue* value5 = fl_value_get_list_value(values, 5);
+  int64_t concurrent_download_threads = fl_value_get_int(value5);
+  FlValue* value6 = fl_value_get_list_value(values, 6);
+  int64_t segment_size_bytes = fl_value_get_int(value6);
+  FlValue* value7 = fl_value_get_list_value(values, 7);
+  int64_t min_segmented_file_size_bytes = fl_value_get_int(value7);
+  FlValue* value8 = fl_value_get_list_value(values, 8);
+  int64_t prefetch_ahead_segments = fl_value_get_int(value8);
+  FlValue* value9 = fl_value_get_list_value(values, 9);
+  int64_t connect_timeout_ms = fl_value_get_int(value9);
+  FlValue* value10 = fl_value_get_list_value(values, 10);
+  int64_t read_timeout_ms = fl_value_get_int(value10);
+  FlValue* value11 = fl_value_get_list_value(values, 11);
+  int64_t max_retry_count = fl_value_get_int(value11);
+  FlValue* value12 = fl_value_get_list_value(values, 12);
+  int64_t retry_base_delay_ms = fl_value_get_int(value12);
+  FlValue* value13 = fl_value_get_list_value(values, 13);
+  int64_t max_concurrent_precache_tasks = fl_value_get_int(value13);
+  FlValue* value14 = fl_value_get_list_value(values, 14);
+  FlValue* default_headers = nullptr;
+  if (fl_value_get_type(value14) != FL_VALUE_TYPE_NULL) {
+    default_headers = value14;
+  }
+  FlValue* value15 = fl_value_get_list_value(values, 15);
+  int64_t* max_cache_age_ms = nullptr;
+  int64_t max_cache_age_ms_value;
+  if (fl_value_get_type(value15) != FL_VALUE_TYPE_NULL) {
+    max_cache_age_ms_value = fl_value_get_int(value15);
+    max_cache_age_ms = &max_cache_age_ms_value;
+  }
+  FlValue* value16 = fl_value_get_list_value(values, 16);
+  gboolean validate_content_integrity = fl_value_get_bool(value16);
+  return xue_hua_navite_video_player_cache_config_request_new(enabled, max_cache_bytes, max_single_file_bytes, cache_dir, enable_segmented_download, concurrent_download_threads, segment_size_bytes, min_segmented_file_size_bytes, prefetch_ahead_segments, connect_timeout_ms, read_timeout_ms, max_retry_count, retry_base_delay_ms, max_concurrent_precache_tasks, default_headers, max_cache_age_ms, validate_content_integrity);
 }
 
 gboolean xue_hua_navite_video_player_cache_config_request_equals(XueHuaNaviteVideoPlayerCacheConfigRequest* a, XueHuaNaviteVideoPlayerCacheConfigRequest* b) {
@@ -1215,6 +1366,48 @@ gboolean xue_hua_navite_video_player_cache_config_request_equals(XueHuaNaviteVid
   if (g_strcmp0(a->cache_dir, b->cache_dir) != 0) {
     return FALSE;
   }
+  if (a->enable_segmented_download != b->enable_segmented_download) {
+    return FALSE;
+  }
+  if (a->concurrent_download_threads != b->concurrent_download_threads) {
+    return FALSE;
+  }
+  if (a->segment_size_bytes != b->segment_size_bytes) {
+    return FALSE;
+  }
+  if (a->min_segmented_file_size_bytes != b->min_segmented_file_size_bytes) {
+    return FALSE;
+  }
+  if (a->prefetch_ahead_segments != b->prefetch_ahead_segments) {
+    return FALSE;
+  }
+  if (a->connect_timeout_ms != b->connect_timeout_ms) {
+    return FALSE;
+  }
+  if (a->read_timeout_ms != b->read_timeout_ms) {
+    return FALSE;
+  }
+  if (a->max_retry_count != b->max_retry_count) {
+    return FALSE;
+  }
+  if (a->retry_base_delay_ms != b->retry_base_delay_ms) {
+    return FALSE;
+  }
+  if (a->max_concurrent_precache_tasks != b->max_concurrent_precache_tasks) {
+    return FALSE;
+  }
+  if (!flpigeon_deep_equals(a->default_headers, b->default_headers)) {
+    return FALSE;
+  }
+  if ((a->max_cache_age_ms == nullptr) != (b->max_cache_age_ms == nullptr)) {
+    return FALSE;
+  }
+  if (a->max_cache_age_ms != nullptr && *a->max_cache_age_ms != *b->max_cache_age_ms) {
+    return FALSE;
+  }
+  if (a->validate_content_integrity != b->validate_content_integrity) {
+    return FALSE;
+  }
   return TRUE;
 }
 
@@ -1225,6 +1418,19 @@ guint xue_hua_navite_video_player_cache_config_request_hash(XueHuaNaviteVideoPla
   result = result * 31 + static_cast<guint>(self->max_cache_bytes);
   result = result * 31 + static_cast<guint>(self->max_single_file_bytes);
   result = result * 31 + (self->cache_dir != nullptr ? g_str_hash(self->cache_dir) : 0);
+  result = result * 31 + static_cast<guint>(self->enable_segmented_download);
+  result = result * 31 + static_cast<guint>(self->concurrent_download_threads);
+  result = result * 31 + static_cast<guint>(self->segment_size_bytes);
+  result = result * 31 + static_cast<guint>(self->min_segmented_file_size_bytes);
+  result = result * 31 + static_cast<guint>(self->prefetch_ahead_segments);
+  result = result * 31 + static_cast<guint>(self->connect_timeout_ms);
+  result = result * 31 + static_cast<guint>(self->read_timeout_ms);
+  result = result * 31 + static_cast<guint>(self->max_retry_count);
+  result = result * 31 + static_cast<guint>(self->retry_base_delay_ms);
+  result = result * 31 + static_cast<guint>(self->max_concurrent_precache_tasks);
+  result = result * 31 + flpigeon_deep_hash(self->default_headers);
+  result = result * 31 + (self->max_cache_age_ms != nullptr ? static_cast<guint>(*self->max_cache_age_ms) : 0);
+  result = result * 31 + static_cast<guint>(self->validate_content_integrity);
   return result;
 }
 
@@ -1244,6 +1450,44 @@ gchar* xue_hua_navite_video_player_cache_config_request_to_string(XueHuaNaviteVi
   else {
     g_string_append(str, "null");
   }
+  g_string_append(str, ", enable_segmented_download: ");
+  g_string_append(str, self->enable_segmented_download ? "true" : "false");
+  g_string_append(str, ", concurrent_download_threads: ");
+  g_string_append_printf(str, "%" G_GINT64_FORMAT, self->concurrent_download_threads);
+  g_string_append(str, ", segment_size_bytes: ");
+  g_string_append_printf(str, "%" G_GINT64_FORMAT, self->segment_size_bytes);
+  g_string_append(str, ", min_segmented_file_size_bytes: ");
+  g_string_append_printf(str, "%" G_GINT64_FORMAT, self->min_segmented_file_size_bytes);
+  g_string_append(str, ", prefetch_ahead_segments: ");
+  g_string_append_printf(str, "%" G_GINT64_FORMAT, self->prefetch_ahead_segments);
+  g_string_append(str, ", connect_timeout_ms: ");
+  g_string_append_printf(str, "%" G_GINT64_FORMAT, self->connect_timeout_ms);
+  g_string_append(str, ", read_timeout_ms: ");
+  g_string_append_printf(str, "%" G_GINT64_FORMAT, self->read_timeout_ms);
+  g_string_append(str, ", max_retry_count: ");
+  g_string_append_printf(str, "%" G_GINT64_FORMAT, self->max_retry_count);
+  g_string_append(str, ", retry_base_delay_ms: ");
+  g_string_append_printf(str, "%" G_GINT64_FORMAT, self->retry_base_delay_ms);
+  g_string_append(str, ", max_concurrent_precache_tasks: ");
+  g_string_append_printf(str, "%" G_GINT64_FORMAT, self->max_concurrent_precache_tasks);
+  g_string_append(str, ", default_headers: ");
+  if (self->default_headers != nullptr) {
+    gchar* val_str = flpigeon_to_string(self->default_headers);
+    g_string_append(str, val_str);
+    g_free(val_str);
+  }
+  else {
+    g_string_append(str, "null");
+  }
+  g_string_append(str, ", max_cache_age_ms: ");
+  if (self->max_cache_age_ms != nullptr) {
+    g_string_append_printf(str, "%" G_GINT64_FORMAT, *self->max_cache_age_ms);
+  }
+  else {
+    g_string_append(str, "null");
+  }
+  g_string_append(str, ", validate_content_integrity: ");
+  g_string_append(str, self->validate_content_integrity ? "true" : "false");
   g_string_append(str, ")");
   return g_string_free(str, FALSE);
 }
@@ -1258,6 +1502,7 @@ struct _XueHuaNaviteVideoPlayerPrecacheRequest {
   int64_t* preload_bytes;
   int64_t max_single_file_bytes;
   int64_t max_cache_bytes;
+  gboolean force_enable;
 };
 
 G_DEFINE_TYPE(XueHuaNaviteVideoPlayerPrecacheRequest, xue_hua_navite_video_player_precache_request, G_TYPE_OBJECT)
@@ -1279,7 +1524,7 @@ static void xue_hua_navite_video_player_precache_request_class_init(XueHuaNavite
   G_OBJECT_CLASS(klass)->dispose = xue_hua_navite_video_player_precache_request_dispose;
 }
 
-XueHuaNaviteVideoPlayerPrecacheRequest* xue_hua_navite_video_player_precache_request_new(const gchar* url, const gchar* cache_key, const gchar* cache_dir, FlValue* headers, int64_t* preload_bytes, int64_t max_single_file_bytes, int64_t max_cache_bytes) {
+XueHuaNaviteVideoPlayerPrecacheRequest* xue_hua_navite_video_player_precache_request_new(const gchar* url, const gchar* cache_key, const gchar* cache_dir, FlValue* headers, int64_t* preload_bytes, int64_t max_single_file_bytes, int64_t max_cache_bytes, gboolean force_enable) {
   XueHuaNaviteVideoPlayerPrecacheRequest* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PRECACHE_REQUEST(g_object_new(xue_hua_navite_video_player_precache_request_get_type(), nullptr));
   self->url = g_strdup(url);
   if (cache_key != nullptr) {
@@ -1309,6 +1554,7 @@ XueHuaNaviteVideoPlayerPrecacheRequest* xue_hua_navite_video_player_precache_req
   }
   self->max_single_file_bytes = max_single_file_bytes;
   self->max_cache_bytes = max_cache_bytes;
+  self->force_enable = force_enable;
   return self;
 }
 
@@ -1347,6 +1593,11 @@ int64_t xue_hua_navite_video_player_precache_request_get_max_cache_bytes(XueHuaN
   return self->max_cache_bytes;
 }
 
+gboolean xue_hua_navite_video_player_precache_request_get_force_enable(XueHuaNaviteVideoPlayerPrecacheRequest* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_PRECACHE_REQUEST(self), FALSE);
+  return self->force_enable;
+}
+
 static FlValue* xue_hua_navite_video_player_precache_request_to_list(XueHuaNaviteVideoPlayerPrecacheRequest* self) {
   FlValue* values = fl_value_new_list();
   fl_value_append_take(values, fl_value_new_string(self->url));
@@ -1356,6 +1607,7 @@ static FlValue* xue_hua_navite_video_player_precache_request_to_list(XueHuaNavit
   fl_value_append_take(values, self->preload_bytes != nullptr ? fl_value_new_int(*self->preload_bytes) : fl_value_new_null());
   fl_value_append_take(values, fl_value_new_int(self->max_single_file_bytes));
   fl_value_append_take(values, fl_value_new_int(self->max_cache_bytes));
+  fl_value_append_take(values, fl_value_new_bool(self->force_enable));
   return values;
 }
 
@@ -1388,7 +1640,9 @@ static XueHuaNaviteVideoPlayerPrecacheRequest* xue_hua_navite_video_player_preca
   int64_t max_single_file_bytes = fl_value_get_int(value5);
   FlValue* value6 = fl_value_get_list_value(values, 6);
   int64_t max_cache_bytes = fl_value_get_int(value6);
-  return xue_hua_navite_video_player_precache_request_new(url, cache_key, cache_dir, headers, preload_bytes, max_single_file_bytes, max_cache_bytes);
+  FlValue* value7 = fl_value_get_list_value(values, 7);
+  gboolean force_enable = fl_value_get_bool(value7);
+  return xue_hua_navite_video_player_precache_request_new(url, cache_key, cache_dir, headers, preload_bytes, max_single_file_bytes, max_cache_bytes, force_enable);
 }
 
 gboolean xue_hua_navite_video_player_precache_request_equals(XueHuaNaviteVideoPlayerPrecacheRequest* a, XueHuaNaviteVideoPlayerPrecacheRequest* b) {
@@ -1422,6 +1676,9 @@ gboolean xue_hua_navite_video_player_precache_request_equals(XueHuaNaviteVideoPl
   if (a->max_cache_bytes != b->max_cache_bytes) {
     return FALSE;
   }
+  if (a->force_enable != b->force_enable) {
+    return FALSE;
+  }
   return TRUE;
 }
 
@@ -1435,6 +1692,7 @@ guint xue_hua_navite_video_player_precache_request_hash(XueHuaNaviteVideoPlayerP
   result = result * 31 + (self->preload_bytes != nullptr ? static_cast<guint>(*self->preload_bytes) : 0);
   result = result * 31 + static_cast<guint>(self->max_single_file_bytes);
   result = result * 31 + static_cast<guint>(self->max_cache_bytes);
+  result = result * 31 + static_cast<guint>(self->force_enable);
   return result;
 }
 
@@ -1482,6 +1740,8 @@ gchar* xue_hua_navite_video_player_precache_request_to_string(XueHuaNaviteVideoP
   g_string_append_printf(str, "%" G_GINT64_FORMAT, self->max_single_file_bytes);
   g_string_append(str, ", max_cache_bytes: ");
   g_string_append_printf(str, "%" G_GINT64_FORMAT, self->max_cache_bytes);
+  g_string_append(str, ", force_enable: ");
+  g_string_append(str, self->force_enable ? "true" : "false");
   g_string_append(str, ")");
   return g_string_free(str, FALSE);
 }
@@ -1616,6 +1876,522 @@ gchar* xue_hua_navite_video_player_cache_entry_request_to_string(XueHuaNaviteVid
   g_string_append(str, ", cache_dir: ");
   if (self->cache_dir != nullptr) {
     g_string_append_printf(str, "\"%s\"", self->cache_dir);
+  }
+  else {
+    g_string_append(str, "null");
+  }
+  g_string_append(str, ")");
+  return g_string_free(str, FALSE);
+}
+
+struct _XueHuaNaviteVideoPlayerCacheStatusData {
+  GObject parent_instance;
+
+  gchar* cache_key;
+  XueHuaNaviteVideoPlayerNativeCacheState state;
+  int64_t cached_bytes;
+  int64_t* total_bytes;
+  int64_t completed_segments;
+  int64_t* total_segments;
+  int64_t* last_modified_ms;
+};
+
+G_DEFINE_TYPE(XueHuaNaviteVideoPlayerCacheStatusData, xue_hua_navite_video_player_cache_status_data, G_TYPE_OBJECT)
+
+static void xue_hua_navite_video_player_cache_status_data_dispose(GObject* object) {
+  XueHuaNaviteVideoPlayerCacheStatusData* self = XUE_HUA_NAVITE_VIDEO_PLAYER_CACHE_STATUS_DATA(object);
+  g_clear_pointer(&self->cache_key, g_free);
+  g_clear_pointer(&self->total_bytes, g_free);
+  g_clear_pointer(&self->total_segments, g_free);
+  g_clear_pointer(&self->last_modified_ms, g_free);
+  G_OBJECT_CLASS(xue_hua_navite_video_player_cache_status_data_parent_class)->dispose(object);
+}
+
+static void xue_hua_navite_video_player_cache_status_data_init(XueHuaNaviteVideoPlayerCacheStatusData* self) {
+}
+
+static void xue_hua_navite_video_player_cache_status_data_class_init(XueHuaNaviteVideoPlayerCacheStatusDataClass* klass) {
+  G_OBJECT_CLASS(klass)->dispose = xue_hua_navite_video_player_cache_status_data_dispose;
+}
+
+XueHuaNaviteVideoPlayerCacheStatusData* xue_hua_navite_video_player_cache_status_data_new(const gchar* cache_key, XueHuaNaviteVideoPlayerNativeCacheState state, int64_t cached_bytes, int64_t* total_bytes, int64_t completed_segments, int64_t* total_segments, int64_t* last_modified_ms) {
+  XueHuaNaviteVideoPlayerCacheStatusData* self = XUE_HUA_NAVITE_VIDEO_PLAYER_CACHE_STATUS_DATA(g_object_new(xue_hua_navite_video_player_cache_status_data_get_type(), nullptr));
+  self->cache_key = g_strdup(cache_key);
+  self->state = state;
+  self->cached_bytes = cached_bytes;
+  if (total_bytes != nullptr) {
+    self->total_bytes = static_cast<int64_t*>(malloc(sizeof(int64_t)));
+    *self->total_bytes = *total_bytes;
+  }
+  else {
+    self->total_bytes = nullptr;
+  }
+  self->completed_segments = completed_segments;
+  if (total_segments != nullptr) {
+    self->total_segments = static_cast<int64_t*>(malloc(sizeof(int64_t)));
+    *self->total_segments = *total_segments;
+  }
+  else {
+    self->total_segments = nullptr;
+  }
+  if (last_modified_ms != nullptr) {
+    self->last_modified_ms = static_cast<int64_t*>(malloc(sizeof(int64_t)));
+    *self->last_modified_ms = *last_modified_ms;
+  }
+  else {
+    self->last_modified_ms = nullptr;
+  }
+  return self;
+}
+
+const gchar* xue_hua_navite_video_player_cache_status_data_get_cache_key(XueHuaNaviteVideoPlayerCacheStatusData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_STATUS_DATA(self), nullptr);
+  return self->cache_key;
+}
+
+XueHuaNaviteVideoPlayerNativeCacheState xue_hua_navite_video_player_cache_status_data_get_state(XueHuaNaviteVideoPlayerCacheStatusData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_STATUS_DATA(self), static_cast<XueHuaNaviteVideoPlayerNativeCacheState>(0));
+  return self->state;
+}
+
+int64_t xue_hua_navite_video_player_cache_status_data_get_cached_bytes(XueHuaNaviteVideoPlayerCacheStatusData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_STATUS_DATA(self), 0);
+  return self->cached_bytes;
+}
+
+int64_t* xue_hua_navite_video_player_cache_status_data_get_total_bytes(XueHuaNaviteVideoPlayerCacheStatusData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_STATUS_DATA(self), nullptr);
+  return self->total_bytes;
+}
+
+int64_t xue_hua_navite_video_player_cache_status_data_get_completed_segments(XueHuaNaviteVideoPlayerCacheStatusData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_STATUS_DATA(self), 0);
+  return self->completed_segments;
+}
+
+int64_t* xue_hua_navite_video_player_cache_status_data_get_total_segments(XueHuaNaviteVideoPlayerCacheStatusData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_STATUS_DATA(self), nullptr);
+  return self->total_segments;
+}
+
+int64_t* xue_hua_navite_video_player_cache_status_data_get_last_modified_ms(XueHuaNaviteVideoPlayerCacheStatusData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_STATUS_DATA(self), nullptr);
+  return self->last_modified_ms;
+}
+
+static FlValue* xue_hua_navite_video_player_cache_status_data_to_list(XueHuaNaviteVideoPlayerCacheStatusData* self) {
+  FlValue* values = fl_value_new_list();
+  fl_value_append_take(values, fl_value_new_string(self->cache_key));
+  fl_value_append_take(values, fl_value_new_custom(xue_hua_navite_video_player_native_cache_state_type_id, fl_value_new_int(self->state), (GDestroyNotify)fl_value_unref));
+  fl_value_append_take(values, fl_value_new_int(self->cached_bytes));
+  fl_value_append_take(values, self->total_bytes != nullptr ? fl_value_new_int(*self->total_bytes) : fl_value_new_null());
+  fl_value_append_take(values, fl_value_new_int(self->completed_segments));
+  fl_value_append_take(values, self->total_segments != nullptr ? fl_value_new_int(*self->total_segments) : fl_value_new_null());
+  fl_value_append_take(values, self->last_modified_ms != nullptr ? fl_value_new_int(*self->last_modified_ms) : fl_value_new_null());
+  return values;
+}
+
+static XueHuaNaviteVideoPlayerCacheStatusData* xue_hua_navite_video_player_cache_status_data_new_from_list(FlValue* values) {
+  FlValue* value0 = fl_value_get_list_value(values, 0);
+  const gchar* cache_key = fl_value_get_string(value0);
+  FlValue* value1 = fl_value_get_list_value(values, 1);
+  XueHuaNaviteVideoPlayerNativeCacheState state = static_cast<XueHuaNaviteVideoPlayerNativeCacheState>(fl_value_get_int(reinterpret_cast<FlValue*>(const_cast<gpointer>(fl_value_get_custom_value(value1)))));
+  FlValue* value2 = fl_value_get_list_value(values, 2);
+  int64_t cached_bytes = fl_value_get_int(value2);
+  FlValue* value3 = fl_value_get_list_value(values, 3);
+  int64_t* total_bytes = nullptr;
+  int64_t total_bytes_value;
+  if (fl_value_get_type(value3) != FL_VALUE_TYPE_NULL) {
+    total_bytes_value = fl_value_get_int(value3);
+    total_bytes = &total_bytes_value;
+  }
+  FlValue* value4 = fl_value_get_list_value(values, 4);
+  int64_t completed_segments = fl_value_get_int(value4);
+  FlValue* value5 = fl_value_get_list_value(values, 5);
+  int64_t* total_segments = nullptr;
+  int64_t total_segments_value;
+  if (fl_value_get_type(value5) != FL_VALUE_TYPE_NULL) {
+    total_segments_value = fl_value_get_int(value5);
+    total_segments = &total_segments_value;
+  }
+  FlValue* value6 = fl_value_get_list_value(values, 6);
+  int64_t* last_modified_ms = nullptr;
+  int64_t last_modified_ms_value;
+  if (fl_value_get_type(value6) != FL_VALUE_TYPE_NULL) {
+    last_modified_ms_value = fl_value_get_int(value6);
+    last_modified_ms = &last_modified_ms_value;
+  }
+  return xue_hua_navite_video_player_cache_status_data_new(cache_key, state, cached_bytes, total_bytes, completed_segments, total_segments, last_modified_ms);
+}
+
+gboolean xue_hua_navite_video_player_cache_status_data_equals(XueHuaNaviteVideoPlayerCacheStatusData* a, XueHuaNaviteVideoPlayerCacheStatusData* b) {
+  if (a == b) {
+    return TRUE;
+  }
+  if (a == nullptr || b == nullptr) {
+    return FALSE;
+  }
+  if (g_strcmp0(a->cache_key, b->cache_key) != 0) {
+    return FALSE;
+  }
+  if (a->state != b->state) {
+    return FALSE;
+  }
+  if (a->cached_bytes != b->cached_bytes) {
+    return FALSE;
+  }
+  if ((a->total_bytes == nullptr) != (b->total_bytes == nullptr)) {
+    return FALSE;
+  }
+  if (a->total_bytes != nullptr && *a->total_bytes != *b->total_bytes) {
+    return FALSE;
+  }
+  if (a->completed_segments != b->completed_segments) {
+    return FALSE;
+  }
+  if ((a->total_segments == nullptr) != (b->total_segments == nullptr)) {
+    return FALSE;
+  }
+  if (a->total_segments != nullptr && *a->total_segments != *b->total_segments) {
+    return FALSE;
+  }
+  if ((a->last_modified_ms == nullptr) != (b->last_modified_ms == nullptr)) {
+    return FALSE;
+  }
+  if (a->last_modified_ms != nullptr && *a->last_modified_ms != *b->last_modified_ms) {
+    return FALSE;
+  }
+  return TRUE;
+}
+
+guint xue_hua_navite_video_player_cache_status_data_hash(XueHuaNaviteVideoPlayerCacheStatusData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_STATUS_DATA(self), 0);
+  guint result = 0;
+  result = result * 31 + (self->cache_key != nullptr ? g_str_hash(self->cache_key) : 0);
+  result = result * 31 + static_cast<guint>(self->state);
+  result = result * 31 + static_cast<guint>(self->cached_bytes);
+  result = result * 31 + (self->total_bytes != nullptr ? static_cast<guint>(*self->total_bytes) : 0);
+  result = result * 31 + static_cast<guint>(self->completed_segments);
+  result = result * 31 + (self->total_segments != nullptr ? static_cast<guint>(*self->total_segments) : 0);
+  result = result * 31 + (self->last_modified_ms != nullptr ? static_cast<guint>(*self->last_modified_ms) : 0);
+  return result;
+}
+
+gchar* xue_hua_navite_video_player_cache_status_data_to_string(XueHuaNaviteVideoPlayerCacheStatusData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_STATUS_DATA(self), NULL);
+  GString* str = g_string_new("CacheStatusData(");
+  g_string_append(str, "cache_key: ");
+  if (self->cache_key != nullptr) {
+    g_string_append_printf(str, "\"%s\"", self->cache_key);
+  }
+  else {
+    g_string_append(str, "null");
+  }
+  g_string_append(str, ", state: ");
+  g_string_append_printf(str, "%d", static_cast<int>(self->state));
+  g_string_append(str, ", cached_bytes: ");
+  g_string_append_printf(str, "%" G_GINT64_FORMAT, self->cached_bytes);
+  g_string_append(str, ", total_bytes: ");
+  if (self->total_bytes != nullptr) {
+    g_string_append_printf(str, "%" G_GINT64_FORMAT, *self->total_bytes);
+  }
+  else {
+    g_string_append(str, "null");
+  }
+  g_string_append(str, ", completed_segments: ");
+  g_string_append_printf(str, "%" G_GINT64_FORMAT, self->completed_segments);
+  g_string_append(str, ", total_segments: ");
+  if (self->total_segments != nullptr) {
+    g_string_append_printf(str, "%" G_GINT64_FORMAT, *self->total_segments);
+  }
+  else {
+    g_string_append(str, "null");
+  }
+  g_string_append(str, ", last_modified_ms: ");
+  if (self->last_modified_ms != nullptr) {
+    g_string_append_printf(str, "%" G_GINT64_FORMAT, *self->last_modified_ms);
+  }
+  else {
+    g_string_append(str, "null");
+  }
+  g_string_append(str, ")");
+  return g_string_free(str, FALSE);
+}
+
+struct _XueHuaNaviteVideoPlayerCacheProgressData {
+  GObject parent_instance;
+
+  gchar* url;
+  gchar* cache_key;
+  XueHuaNaviteVideoPlayerNativeCacheState state;
+  int64_t cached_bytes;
+  int64_t* total_bytes;
+  int64_t completed_segments;
+  int64_t* total_segments;
+  int64_t active_threads;
+  double bytes_per_second;
+  gchar* error_message;
+};
+
+G_DEFINE_TYPE(XueHuaNaviteVideoPlayerCacheProgressData, xue_hua_navite_video_player_cache_progress_data, G_TYPE_OBJECT)
+
+static void xue_hua_navite_video_player_cache_progress_data_dispose(GObject* object) {
+  XueHuaNaviteVideoPlayerCacheProgressData* self = XUE_HUA_NAVITE_VIDEO_PLAYER_CACHE_PROGRESS_DATA(object);
+  g_clear_pointer(&self->url, g_free);
+  g_clear_pointer(&self->cache_key, g_free);
+  g_clear_pointer(&self->total_bytes, g_free);
+  g_clear_pointer(&self->total_segments, g_free);
+  g_clear_pointer(&self->error_message, g_free);
+  G_OBJECT_CLASS(xue_hua_navite_video_player_cache_progress_data_parent_class)->dispose(object);
+}
+
+static void xue_hua_navite_video_player_cache_progress_data_init(XueHuaNaviteVideoPlayerCacheProgressData* self) {
+}
+
+static void xue_hua_navite_video_player_cache_progress_data_class_init(XueHuaNaviteVideoPlayerCacheProgressDataClass* klass) {
+  G_OBJECT_CLASS(klass)->dispose = xue_hua_navite_video_player_cache_progress_data_dispose;
+}
+
+XueHuaNaviteVideoPlayerCacheProgressData* xue_hua_navite_video_player_cache_progress_data_new(const gchar* url, const gchar* cache_key, XueHuaNaviteVideoPlayerNativeCacheState state, int64_t cached_bytes, int64_t* total_bytes, int64_t completed_segments, int64_t* total_segments, int64_t active_threads, double bytes_per_second, const gchar* error_message) {
+  XueHuaNaviteVideoPlayerCacheProgressData* self = XUE_HUA_NAVITE_VIDEO_PLAYER_CACHE_PROGRESS_DATA(g_object_new(xue_hua_navite_video_player_cache_progress_data_get_type(), nullptr));
+  self->url = g_strdup(url);
+  self->cache_key = g_strdup(cache_key);
+  self->state = state;
+  self->cached_bytes = cached_bytes;
+  if (total_bytes != nullptr) {
+    self->total_bytes = static_cast<int64_t*>(malloc(sizeof(int64_t)));
+    *self->total_bytes = *total_bytes;
+  }
+  else {
+    self->total_bytes = nullptr;
+  }
+  self->completed_segments = completed_segments;
+  if (total_segments != nullptr) {
+    self->total_segments = static_cast<int64_t*>(malloc(sizeof(int64_t)));
+    *self->total_segments = *total_segments;
+  }
+  else {
+    self->total_segments = nullptr;
+  }
+  self->active_threads = active_threads;
+  self->bytes_per_second = bytes_per_second;
+  if (error_message != nullptr) {
+    self->error_message = g_strdup(error_message);
+  }
+  else {
+    self->error_message = nullptr;
+  }
+  return self;
+}
+
+const gchar* xue_hua_navite_video_player_cache_progress_data_get_url(XueHuaNaviteVideoPlayerCacheProgressData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_PROGRESS_DATA(self), nullptr);
+  return self->url;
+}
+
+const gchar* xue_hua_navite_video_player_cache_progress_data_get_cache_key(XueHuaNaviteVideoPlayerCacheProgressData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_PROGRESS_DATA(self), nullptr);
+  return self->cache_key;
+}
+
+XueHuaNaviteVideoPlayerNativeCacheState xue_hua_navite_video_player_cache_progress_data_get_state(XueHuaNaviteVideoPlayerCacheProgressData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_PROGRESS_DATA(self), static_cast<XueHuaNaviteVideoPlayerNativeCacheState>(0));
+  return self->state;
+}
+
+int64_t xue_hua_navite_video_player_cache_progress_data_get_cached_bytes(XueHuaNaviteVideoPlayerCacheProgressData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_PROGRESS_DATA(self), 0);
+  return self->cached_bytes;
+}
+
+int64_t* xue_hua_navite_video_player_cache_progress_data_get_total_bytes(XueHuaNaviteVideoPlayerCacheProgressData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_PROGRESS_DATA(self), nullptr);
+  return self->total_bytes;
+}
+
+int64_t xue_hua_navite_video_player_cache_progress_data_get_completed_segments(XueHuaNaviteVideoPlayerCacheProgressData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_PROGRESS_DATA(self), 0);
+  return self->completed_segments;
+}
+
+int64_t* xue_hua_navite_video_player_cache_progress_data_get_total_segments(XueHuaNaviteVideoPlayerCacheProgressData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_PROGRESS_DATA(self), nullptr);
+  return self->total_segments;
+}
+
+int64_t xue_hua_navite_video_player_cache_progress_data_get_active_threads(XueHuaNaviteVideoPlayerCacheProgressData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_PROGRESS_DATA(self), 0);
+  return self->active_threads;
+}
+
+double xue_hua_navite_video_player_cache_progress_data_get_bytes_per_second(XueHuaNaviteVideoPlayerCacheProgressData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_PROGRESS_DATA(self), 0.0);
+  return self->bytes_per_second;
+}
+
+const gchar* xue_hua_navite_video_player_cache_progress_data_get_error_message(XueHuaNaviteVideoPlayerCacheProgressData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_PROGRESS_DATA(self), nullptr);
+  return self->error_message;
+}
+
+static FlValue* xue_hua_navite_video_player_cache_progress_data_to_list(XueHuaNaviteVideoPlayerCacheProgressData* self) {
+  FlValue* values = fl_value_new_list();
+  fl_value_append_take(values, fl_value_new_string(self->url));
+  fl_value_append_take(values, fl_value_new_string(self->cache_key));
+  fl_value_append_take(values, fl_value_new_custom(xue_hua_navite_video_player_native_cache_state_type_id, fl_value_new_int(self->state), (GDestroyNotify)fl_value_unref));
+  fl_value_append_take(values, fl_value_new_int(self->cached_bytes));
+  fl_value_append_take(values, self->total_bytes != nullptr ? fl_value_new_int(*self->total_bytes) : fl_value_new_null());
+  fl_value_append_take(values, fl_value_new_int(self->completed_segments));
+  fl_value_append_take(values, self->total_segments != nullptr ? fl_value_new_int(*self->total_segments) : fl_value_new_null());
+  fl_value_append_take(values, fl_value_new_int(self->active_threads));
+  fl_value_append_take(values, fl_value_new_float(self->bytes_per_second));
+  fl_value_append_take(values, self->error_message != nullptr ? fl_value_new_string(self->error_message) : fl_value_new_null());
+  return values;
+}
+
+static XueHuaNaviteVideoPlayerCacheProgressData* xue_hua_navite_video_player_cache_progress_data_new_from_list(FlValue* values) {
+  FlValue* value0 = fl_value_get_list_value(values, 0);
+  const gchar* url = fl_value_get_string(value0);
+  FlValue* value1 = fl_value_get_list_value(values, 1);
+  const gchar* cache_key = fl_value_get_string(value1);
+  FlValue* value2 = fl_value_get_list_value(values, 2);
+  XueHuaNaviteVideoPlayerNativeCacheState state = static_cast<XueHuaNaviteVideoPlayerNativeCacheState>(fl_value_get_int(reinterpret_cast<FlValue*>(const_cast<gpointer>(fl_value_get_custom_value(value2)))));
+  FlValue* value3 = fl_value_get_list_value(values, 3);
+  int64_t cached_bytes = fl_value_get_int(value3);
+  FlValue* value4 = fl_value_get_list_value(values, 4);
+  int64_t* total_bytes = nullptr;
+  int64_t total_bytes_value;
+  if (fl_value_get_type(value4) != FL_VALUE_TYPE_NULL) {
+    total_bytes_value = fl_value_get_int(value4);
+    total_bytes = &total_bytes_value;
+  }
+  FlValue* value5 = fl_value_get_list_value(values, 5);
+  int64_t completed_segments = fl_value_get_int(value5);
+  FlValue* value6 = fl_value_get_list_value(values, 6);
+  int64_t* total_segments = nullptr;
+  int64_t total_segments_value;
+  if (fl_value_get_type(value6) != FL_VALUE_TYPE_NULL) {
+    total_segments_value = fl_value_get_int(value6);
+    total_segments = &total_segments_value;
+  }
+  FlValue* value7 = fl_value_get_list_value(values, 7);
+  int64_t active_threads = fl_value_get_int(value7);
+  FlValue* value8 = fl_value_get_list_value(values, 8);
+  double bytes_per_second = fl_value_get_float(value8);
+  FlValue* value9 = fl_value_get_list_value(values, 9);
+  const gchar* error_message = nullptr;
+  if (fl_value_get_type(value9) != FL_VALUE_TYPE_NULL) {
+    error_message = fl_value_get_string(value9);
+  }
+  return xue_hua_navite_video_player_cache_progress_data_new(url, cache_key, state, cached_bytes, total_bytes, completed_segments, total_segments, active_threads, bytes_per_second, error_message);
+}
+
+gboolean xue_hua_navite_video_player_cache_progress_data_equals(XueHuaNaviteVideoPlayerCacheProgressData* a, XueHuaNaviteVideoPlayerCacheProgressData* b) {
+  if (a == b) {
+    return TRUE;
+  }
+  if (a == nullptr || b == nullptr) {
+    return FALSE;
+  }
+  if (g_strcmp0(a->url, b->url) != 0) {
+    return FALSE;
+  }
+  if (g_strcmp0(a->cache_key, b->cache_key) != 0) {
+    return FALSE;
+  }
+  if (a->state != b->state) {
+    return FALSE;
+  }
+  if (a->cached_bytes != b->cached_bytes) {
+    return FALSE;
+  }
+  if ((a->total_bytes == nullptr) != (b->total_bytes == nullptr)) {
+    return FALSE;
+  }
+  if (a->total_bytes != nullptr && *a->total_bytes != *b->total_bytes) {
+    return FALSE;
+  }
+  if (a->completed_segments != b->completed_segments) {
+    return FALSE;
+  }
+  if ((a->total_segments == nullptr) != (b->total_segments == nullptr)) {
+    return FALSE;
+  }
+  if (a->total_segments != nullptr && *a->total_segments != *b->total_segments) {
+    return FALSE;
+  }
+  if (a->active_threads != b->active_threads) {
+    return FALSE;
+  }
+  if (!flpigeon_equals_double(a->bytes_per_second, b->bytes_per_second)) {
+    return FALSE;
+  }
+  if (g_strcmp0(a->error_message, b->error_message) != 0) {
+    return FALSE;
+  }
+  return TRUE;
+}
+
+guint xue_hua_navite_video_player_cache_progress_data_hash(XueHuaNaviteVideoPlayerCacheProgressData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_PROGRESS_DATA(self), 0);
+  guint result = 0;
+  result = result * 31 + (self->url != nullptr ? g_str_hash(self->url) : 0);
+  result = result * 31 + (self->cache_key != nullptr ? g_str_hash(self->cache_key) : 0);
+  result = result * 31 + static_cast<guint>(self->state);
+  result = result * 31 + static_cast<guint>(self->cached_bytes);
+  result = result * 31 + (self->total_bytes != nullptr ? static_cast<guint>(*self->total_bytes) : 0);
+  result = result * 31 + static_cast<guint>(self->completed_segments);
+  result = result * 31 + (self->total_segments != nullptr ? static_cast<guint>(*self->total_segments) : 0);
+  result = result * 31 + static_cast<guint>(self->active_threads);
+  result = result * 31 + flpigeon_hash_double(self->bytes_per_second);
+  result = result * 31 + (self->error_message != nullptr ? g_str_hash(self->error_message) : 0);
+  return result;
+}
+
+gchar* xue_hua_navite_video_player_cache_progress_data_to_string(XueHuaNaviteVideoPlayerCacheProgressData* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_CACHE_PROGRESS_DATA(self), NULL);
+  GString* str = g_string_new("CacheProgressData(");
+  g_string_append(str, "url: ");
+  if (self->url != nullptr) {
+    g_string_append_printf(str, "\"%s\"", self->url);
+  }
+  else {
+    g_string_append(str, "null");
+  }
+  g_string_append(str, ", cache_key: ");
+  if (self->cache_key != nullptr) {
+    g_string_append_printf(str, "\"%s\"", self->cache_key);
+  }
+  else {
+    g_string_append(str, "null");
+  }
+  g_string_append(str, ", state: ");
+  g_string_append_printf(str, "%d", static_cast<int>(self->state));
+  g_string_append(str, ", cached_bytes: ");
+  g_string_append_printf(str, "%" G_GINT64_FORMAT, self->cached_bytes);
+  g_string_append(str, ", total_bytes: ");
+  if (self->total_bytes != nullptr) {
+    g_string_append_printf(str, "%" G_GINT64_FORMAT, *self->total_bytes);
+  }
+  else {
+    g_string_append(str, "null");
+  }
+  g_string_append(str, ", completed_segments: ");
+  g_string_append_printf(str, "%" G_GINT64_FORMAT, self->completed_segments);
+  g_string_append(str, ", total_segments: ");
+  if (self->total_segments != nullptr) {
+    g_string_append_printf(str, "%" G_GINT64_FORMAT, *self->total_segments);
+  }
+  else {
+    g_string_append(str, "null");
+  }
+  g_string_append(str, ", active_threads: ");
+  g_string_append_printf(str, "%" G_GINT64_FORMAT, self->active_threads);
+  g_string_append(str, ", bytes_per_second: ");
+  g_string_append_printf(str, "%g", self->bytes_per_second);
+  g_string_append(str, ", error_message: ");
+  if (self->error_message != nullptr) {
+    g_string_append_printf(str, "\"%s\"", self->error_message);
   }
   else {
     g_string_append(str, "null");
@@ -1982,15 +2758,18 @@ G_DEFINE_TYPE(XueHuaNaviteVideoPlayerMessageCodec, xue_hua_navite_video_player_m
 const int xue_hua_navite_video_player_native_aspect_ratio_mode_type_id = 129;
 const int xue_hua_navite_video_player_native_cast_state_type_id = 130;
 const int xue_hua_navite_video_player_native_player_event_type_type_id = 131;
-const int xue_hua_navite_video_player_open_media_request_type_id = 132;
-const int xue_hua_navite_video_player_duration_probe_request_type_id = 133;
-const int xue_hua_navite_video_player_cover_extract_request_type_id = 134;
-const int xue_hua_navite_video_player_cover_frame_data_type_id = 135;
-const int xue_hua_navite_video_player_snapshot_data_type_id = 136;
-const int xue_hua_navite_video_player_cache_config_request_type_id = 137;
-const int xue_hua_navite_video_player_precache_request_type_id = 138;
-const int xue_hua_navite_video_player_cache_entry_request_type_id = 139;
-const int xue_hua_navite_video_player_player_event_data_type_id = 140;
+const int xue_hua_navite_video_player_native_cache_state_type_id = 132;
+const int xue_hua_navite_video_player_open_media_request_type_id = 133;
+const int xue_hua_navite_video_player_duration_probe_request_type_id = 134;
+const int xue_hua_navite_video_player_cover_extract_request_type_id = 135;
+const int xue_hua_navite_video_player_cover_frame_data_type_id = 136;
+const int xue_hua_navite_video_player_snapshot_data_type_id = 137;
+const int xue_hua_navite_video_player_cache_config_request_type_id = 138;
+const int xue_hua_navite_video_player_precache_request_type_id = 139;
+const int xue_hua_navite_video_player_cache_entry_request_type_id = 140;
+const int xue_hua_navite_video_player_cache_status_data_type_id = 141;
+const int xue_hua_navite_video_player_cache_progress_data_type_id = 142;
+const int xue_hua_navite_video_player_player_event_data_type_id = 143;
 
 static gboolean xue_hua_navite_video_player_message_codec_write_xue_hua_navite_video_player_native_aspect_ratio_mode(FlStandardMessageCodec* codec, GByteArray* buffer, FlValue* value, GError** error) {
   uint8_t type = xue_hua_navite_video_player_native_aspect_ratio_mode_type_id;
@@ -2006,6 +2785,12 @@ static gboolean xue_hua_navite_video_player_message_codec_write_xue_hua_navite_v
 
 static gboolean xue_hua_navite_video_player_message_codec_write_xue_hua_navite_video_player_native_player_event_type(FlStandardMessageCodec* codec, GByteArray* buffer, FlValue* value, GError** error) {
   uint8_t type = xue_hua_navite_video_player_native_player_event_type_type_id;
+  g_byte_array_append(buffer, &type, sizeof(uint8_t));
+  return fl_standard_message_codec_write_value(codec, buffer, value, error);
+}
+
+static gboolean xue_hua_navite_video_player_message_codec_write_xue_hua_navite_video_player_native_cache_state(FlStandardMessageCodec* codec, GByteArray* buffer, FlValue* value, GError** error) {
+  uint8_t type = xue_hua_navite_video_player_native_cache_state_type_id;
   g_byte_array_append(buffer, &type, sizeof(uint8_t));
   return fl_standard_message_codec_write_value(codec, buffer, value, error);
 }
@@ -2066,6 +2851,20 @@ static gboolean xue_hua_navite_video_player_message_codec_write_xue_hua_navite_v
   return fl_standard_message_codec_write_value(codec, buffer, values, error);
 }
 
+static gboolean xue_hua_navite_video_player_message_codec_write_xue_hua_navite_video_player_cache_status_data(FlStandardMessageCodec* codec, GByteArray* buffer, XueHuaNaviteVideoPlayerCacheStatusData* value, GError** error) {
+  uint8_t type = xue_hua_navite_video_player_cache_status_data_type_id;
+  g_byte_array_append(buffer, &type, sizeof(uint8_t));
+  g_autoptr(FlValue) values = xue_hua_navite_video_player_cache_status_data_to_list(value);
+  return fl_standard_message_codec_write_value(codec, buffer, values, error);
+}
+
+static gboolean xue_hua_navite_video_player_message_codec_write_xue_hua_navite_video_player_cache_progress_data(FlStandardMessageCodec* codec, GByteArray* buffer, XueHuaNaviteVideoPlayerCacheProgressData* value, GError** error) {
+  uint8_t type = xue_hua_navite_video_player_cache_progress_data_type_id;
+  g_byte_array_append(buffer, &type, sizeof(uint8_t));
+  g_autoptr(FlValue) values = xue_hua_navite_video_player_cache_progress_data_to_list(value);
+  return fl_standard_message_codec_write_value(codec, buffer, values, error);
+}
+
 static gboolean xue_hua_navite_video_player_message_codec_write_xue_hua_navite_video_player_player_event_data(FlStandardMessageCodec* codec, GByteArray* buffer, XueHuaNaviteVideoPlayerPlayerEventData* value, GError** error) {
   uint8_t type = xue_hua_navite_video_player_player_event_data_type_id;
   g_byte_array_append(buffer, &type, sizeof(uint8_t));
@@ -2082,6 +2881,8 @@ static gboolean xue_hua_navite_video_player_message_codec_write_value(FlStandard
         return xue_hua_navite_video_player_message_codec_write_xue_hua_navite_video_player_native_cast_state(codec, buffer, reinterpret_cast<FlValue*>(const_cast<gpointer>(fl_value_get_custom_value(value))), error);
       case xue_hua_navite_video_player_native_player_event_type_type_id:
         return xue_hua_navite_video_player_message_codec_write_xue_hua_navite_video_player_native_player_event_type(codec, buffer, reinterpret_cast<FlValue*>(const_cast<gpointer>(fl_value_get_custom_value(value))), error);
+      case xue_hua_navite_video_player_native_cache_state_type_id:
+        return xue_hua_navite_video_player_message_codec_write_xue_hua_navite_video_player_native_cache_state(codec, buffer, reinterpret_cast<FlValue*>(const_cast<gpointer>(fl_value_get_custom_value(value))), error);
       case xue_hua_navite_video_player_open_media_request_type_id:
         return xue_hua_navite_video_player_message_codec_write_xue_hua_navite_video_player_open_media_request(codec, buffer, XUE_HUA_NAVITE_VIDEO_PLAYER_OPEN_MEDIA_REQUEST(fl_value_get_custom_value_object(value)), error);
       case xue_hua_navite_video_player_duration_probe_request_type_id:
@@ -2098,6 +2899,10 @@ static gboolean xue_hua_navite_video_player_message_codec_write_value(FlStandard
         return xue_hua_navite_video_player_message_codec_write_xue_hua_navite_video_player_precache_request(codec, buffer, XUE_HUA_NAVITE_VIDEO_PLAYER_PRECACHE_REQUEST(fl_value_get_custom_value_object(value)), error);
       case xue_hua_navite_video_player_cache_entry_request_type_id:
         return xue_hua_navite_video_player_message_codec_write_xue_hua_navite_video_player_cache_entry_request(codec, buffer, XUE_HUA_NAVITE_VIDEO_PLAYER_CACHE_ENTRY_REQUEST(fl_value_get_custom_value_object(value)), error);
+      case xue_hua_navite_video_player_cache_status_data_type_id:
+        return xue_hua_navite_video_player_message_codec_write_xue_hua_navite_video_player_cache_status_data(codec, buffer, XUE_HUA_NAVITE_VIDEO_PLAYER_CACHE_STATUS_DATA(fl_value_get_custom_value_object(value)), error);
+      case xue_hua_navite_video_player_cache_progress_data_type_id:
+        return xue_hua_navite_video_player_message_codec_write_xue_hua_navite_video_player_cache_progress_data(codec, buffer, XUE_HUA_NAVITE_VIDEO_PLAYER_CACHE_PROGRESS_DATA(fl_value_get_custom_value_object(value)), error);
       case xue_hua_navite_video_player_player_event_data_type_id:
         return xue_hua_navite_video_player_message_codec_write_xue_hua_navite_video_player_player_event_data(codec, buffer, XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_EVENT_DATA(fl_value_get_custom_value_object(value)), error);
     }
@@ -2116,6 +2921,10 @@ static FlValue* xue_hua_navite_video_player_message_codec_read_xue_hua_navite_vi
 
 static FlValue* xue_hua_navite_video_player_message_codec_read_xue_hua_navite_video_player_native_player_event_type(FlStandardMessageCodec* codec, GBytes* buffer, size_t* offset, GError** error) {
   return fl_value_new_custom(xue_hua_navite_video_player_native_player_event_type_type_id, fl_standard_message_codec_read_value(codec, buffer, offset, error), (GDestroyNotify)fl_value_unref);
+}
+
+static FlValue* xue_hua_navite_video_player_message_codec_read_xue_hua_navite_video_player_native_cache_state(FlStandardMessageCodec* codec, GBytes* buffer, size_t* offset, GError** error) {
+  return fl_value_new_custom(xue_hua_navite_video_player_native_cache_state_type_id, fl_standard_message_codec_read_value(codec, buffer, offset, error), (GDestroyNotify)fl_value_unref);
 }
 
 static FlValue* xue_hua_navite_video_player_message_codec_read_xue_hua_navite_video_player_open_media_request(FlStandardMessageCodec* codec, GBytes* buffer, size_t* offset, GError** error) {
@@ -2238,6 +3047,36 @@ static FlValue* xue_hua_navite_video_player_message_codec_read_xue_hua_navite_vi
   return fl_value_new_custom_object(xue_hua_navite_video_player_cache_entry_request_type_id, G_OBJECT(value));
 }
 
+static FlValue* xue_hua_navite_video_player_message_codec_read_xue_hua_navite_video_player_cache_status_data(FlStandardMessageCodec* codec, GBytes* buffer, size_t* offset, GError** error) {
+  g_autoptr(FlValue) values = fl_standard_message_codec_read_value(codec, buffer, offset, error);
+  if (values == nullptr) {
+    return nullptr;
+  }
+
+  g_autoptr(XueHuaNaviteVideoPlayerCacheStatusData) value = xue_hua_navite_video_player_cache_status_data_new_from_list(values);
+  if (value == nullptr) {
+    g_set_error(error, FL_MESSAGE_CODEC_ERROR, FL_MESSAGE_CODEC_ERROR_FAILED, "Invalid data received for MessageData");
+    return nullptr;
+  }
+
+  return fl_value_new_custom_object(xue_hua_navite_video_player_cache_status_data_type_id, G_OBJECT(value));
+}
+
+static FlValue* xue_hua_navite_video_player_message_codec_read_xue_hua_navite_video_player_cache_progress_data(FlStandardMessageCodec* codec, GBytes* buffer, size_t* offset, GError** error) {
+  g_autoptr(FlValue) values = fl_standard_message_codec_read_value(codec, buffer, offset, error);
+  if (values == nullptr) {
+    return nullptr;
+  }
+
+  g_autoptr(XueHuaNaviteVideoPlayerCacheProgressData) value = xue_hua_navite_video_player_cache_progress_data_new_from_list(values);
+  if (value == nullptr) {
+    g_set_error(error, FL_MESSAGE_CODEC_ERROR, FL_MESSAGE_CODEC_ERROR_FAILED, "Invalid data received for MessageData");
+    return nullptr;
+  }
+
+  return fl_value_new_custom_object(xue_hua_navite_video_player_cache_progress_data_type_id, G_OBJECT(value));
+}
+
 static FlValue* xue_hua_navite_video_player_message_codec_read_xue_hua_navite_video_player_player_event_data(FlStandardMessageCodec* codec, GBytes* buffer, size_t* offset, GError** error) {
   g_autoptr(FlValue) values = fl_standard_message_codec_read_value(codec, buffer, offset, error);
   if (values == nullptr) {
@@ -2261,6 +3100,8 @@ static FlValue* xue_hua_navite_video_player_message_codec_read_value_of_type(FlS
       return xue_hua_navite_video_player_message_codec_read_xue_hua_navite_video_player_native_cast_state(codec, buffer, offset, error);
     case xue_hua_navite_video_player_native_player_event_type_type_id:
       return xue_hua_navite_video_player_message_codec_read_xue_hua_navite_video_player_native_player_event_type(codec, buffer, offset, error);
+    case xue_hua_navite_video_player_native_cache_state_type_id:
+      return xue_hua_navite_video_player_message_codec_read_xue_hua_navite_video_player_native_cache_state(codec, buffer, offset, error);
     case xue_hua_navite_video_player_open_media_request_type_id:
       return xue_hua_navite_video_player_message_codec_read_xue_hua_navite_video_player_open_media_request(codec, buffer, offset, error);
     case xue_hua_navite_video_player_duration_probe_request_type_id:
@@ -2277,6 +3118,10 @@ static FlValue* xue_hua_navite_video_player_message_codec_read_value_of_type(FlS
       return xue_hua_navite_video_player_message_codec_read_xue_hua_navite_video_player_precache_request(codec, buffer, offset, error);
     case xue_hua_navite_video_player_cache_entry_request_type_id:
       return xue_hua_navite_video_player_message_codec_read_xue_hua_navite_video_player_cache_entry_request(codec, buffer, offset, error);
+    case xue_hua_navite_video_player_cache_status_data_type_id:
+      return xue_hua_navite_video_player_message_codec_read_xue_hua_navite_video_player_cache_status_data(codec, buffer, offset, error);
+    case xue_hua_navite_video_player_cache_progress_data_type_id:
+      return xue_hua_navite_video_player_message_codec_read_xue_hua_navite_video_player_cache_progress_data(codec, buffer, offset, error);
     case xue_hua_navite_video_player_player_event_data_type_id:
       return xue_hua_navite_video_player_message_codec_read_xue_hua_navite_video_player_player_event_data(codec, buffer, offset, error);
     default:
@@ -3118,6 +3963,43 @@ XueHuaNaviteVideoPlayerPlayerHostApiCancelPrecacheResponse* xue_hua_navite_video
   return self;
 }
 
+struct _XueHuaNaviteVideoPlayerPlayerHostApiCancelAllPrecachesResponse {
+  GObject parent_instance;
+
+  FlValue* value;
+};
+
+G_DEFINE_TYPE(XueHuaNaviteVideoPlayerPlayerHostApiCancelAllPrecachesResponse, xue_hua_navite_video_player_player_host_api_cancel_all_precaches_response, G_TYPE_OBJECT)
+
+static void xue_hua_navite_video_player_player_host_api_cancel_all_precaches_response_dispose(GObject* object) {
+  XueHuaNaviteVideoPlayerPlayerHostApiCancelAllPrecachesResponse* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_HOST_API_CANCEL_ALL_PRECACHES_RESPONSE(object);
+  g_clear_pointer(&self->value, fl_value_unref);
+  G_OBJECT_CLASS(xue_hua_navite_video_player_player_host_api_cancel_all_precaches_response_parent_class)->dispose(object);
+}
+
+static void xue_hua_navite_video_player_player_host_api_cancel_all_precaches_response_init(XueHuaNaviteVideoPlayerPlayerHostApiCancelAllPrecachesResponse* self) {
+}
+
+static void xue_hua_navite_video_player_player_host_api_cancel_all_precaches_response_class_init(XueHuaNaviteVideoPlayerPlayerHostApiCancelAllPrecachesResponseClass* klass) {
+  G_OBJECT_CLASS(klass)->dispose = xue_hua_navite_video_player_player_host_api_cancel_all_precaches_response_dispose;
+}
+
+XueHuaNaviteVideoPlayerPlayerHostApiCancelAllPrecachesResponse* xue_hua_navite_video_player_player_host_api_cancel_all_precaches_response_new() {
+  XueHuaNaviteVideoPlayerPlayerHostApiCancelAllPrecachesResponse* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_HOST_API_CANCEL_ALL_PRECACHES_RESPONSE(g_object_new(xue_hua_navite_video_player_player_host_api_cancel_all_precaches_response_get_type(), nullptr));
+  self->value = fl_value_new_list();
+  fl_value_append_take(self->value, fl_value_new_null());
+  return self;
+}
+
+XueHuaNaviteVideoPlayerPlayerHostApiCancelAllPrecachesResponse* xue_hua_navite_video_player_player_host_api_cancel_all_precaches_response_new_error(const gchar* code, const gchar* message, FlValue* details) {
+  XueHuaNaviteVideoPlayerPlayerHostApiCancelAllPrecachesResponse* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_HOST_API_CANCEL_ALL_PRECACHES_RESPONSE(g_object_new(xue_hua_navite_video_player_player_host_api_cancel_all_precaches_response_get_type(), nullptr));
+  self->value = fl_value_new_list();
+  fl_value_append_take(self->value, fl_value_new_string(code));
+  fl_value_append_take(self->value, fl_value_new_string(message != nullptr ? message : ""));
+  fl_value_append_take(self->value, details != nullptr ? fl_value_ref(details) : fl_value_new_null());
+  return self;
+}
+
 G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerPlayerHostApiIsCachedResponse, xue_hua_navite_video_player_player_host_api_is_cached_response, XUE_HUA_NAVITE_VIDEO_PLAYER, PLAYER_HOST_API_IS_CACHED_RESPONSE, GObject)
 
 struct _XueHuaNaviteVideoPlayerPlayerHostApiIsCachedResponse {
@@ -3150,6 +4032,45 @@ static XueHuaNaviteVideoPlayerPlayerHostApiIsCachedResponse* xue_hua_navite_vide
 
 static XueHuaNaviteVideoPlayerPlayerHostApiIsCachedResponse* xue_hua_navite_video_player_player_host_api_is_cached_response_new_error(const gchar* code, const gchar* message, FlValue* details) {
   XueHuaNaviteVideoPlayerPlayerHostApiIsCachedResponse* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_HOST_API_IS_CACHED_RESPONSE(g_object_new(xue_hua_navite_video_player_player_host_api_is_cached_response_get_type(), nullptr));
+  self->value = fl_value_new_list();
+  fl_value_append_take(self->value, fl_value_new_string(code));
+  fl_value_append_take(self->value, fl_value_new_string(message != nullptr ? message : ""));
+  fl_value_append_take(self->value, details != nullptr ? fl_value_ref(details) : fl_value_new_null());
+  return self;
+}
+
+G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerPlayerHostApiGetCacheStatusResponse, xue_hua_navite_video_player_player_host_api_get_cache_status_response, XUE_HUA_NAVITE_VIDEO_PLAYER, PLAYER_HOST_API_GET_CACHE_STATUS_RESPONSE, GObject)
+
+struct _XueHuaNaviteVideoPlayerPlayerHostApiGetCacheStatusResponse {
+  GObject parent_instance;
+
+  FlValue* value;
+};
+
+G_DEFINE_TYPE(XueHuaNaviteVideoPlayerPlayerHostApiGetCacheStatusResponse, xue_hua_navite_video_player_player_host_api_get_cache_status_response, G_TYPE_OBJECT)
+
+static void xue_hua_navite_video_player_player_host_api_get_cache_status_response_dispose(GObject* object) {
+  XueHuaNaviteVideoPlayerPlayerHostApiGetCacheStatusResponse* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_HOST_API_GET_CACHE_STATUS_RESPONSE(object);
+  g_clear_pointer(&self->value, fl_value_unref);
+  G_OBJECT_CLASS(xue_hua_navite_video_player_player_host_api_get_cache_status_response_parent_class)->dispose(object);
+}
+
+static void xue_hua_navite_video_player_player_host_api_get_cache_status_response_init(XueHuaNaviteVideoPlayerPlayerHostApiGetCacheStatusResponse* self) {
+}
+
+static void xue_hua_navite_video_player_player_host_api_get_cache_status_response_class_init(XueHuaNaviteVideoPlayerPlayerHostApiGetCacheStatusResponseClass* klass) {
+  G_OBJECT_CLASS(klass)->dispose = xue_hua_navite_video_player_player_host_api_get_cache_status_response_dispose;
+}
+
+static XueHuaNaviteVideoPlayerPlayerHostApiGetCacheStatusResponse* xue_hua_navite_video_player_player_host_api_get_cache_status_response_new(XueHuaNaviteVideoPlayerCacheStatusData* return_value) {
+  XueHuaNaviteVideoPlayerPlayerHostApiGetCacheStatusResponse* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_HOST_API_GET_CACHE_STATUS_RESPONSE(g_object_new(xue_hua_navite_video_player_player_host_api_get_cache_status_response_get_type(), nullptr));
+  self->value = fl_value_new_list();
+  fl_value_append_take(self->value, fl_value_new_custom_object(xue_hua_navite_video_player_cache_status_data_type_id, G_OBJECT(return_value)));
+  return self;
+}
+
+static XueHuaNaviteVideoPlayerPlayerHostApiGetCacheStatusResponse* xue_hua_navite_video_player_player_host_api_get_cache_status_response_new_error(const gchar* code, const gchar* message, FlValue* details) {
+  XueHuaNaviteVideoPlayerPlayerHostApiGetCacheStatusResponse* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_HOST_API_GET_CACHE_STATUS_RESPONSE(g_object_new(xue_hua_navite_video_player_player_host_api_get_cache_status_response_get_type(), nullptr));
   self->value = fl_value_new_list();
   fl_value_append_take(self->value, fl_value_new_string(code));
   fl_value_append_take(self->value, fl_value_new_string(message != nullptr ? message : ""));
@@ -3267,6 +4188,45 @@ static XueHuaNaviteVideoPlayerPlayerHostApiClearCacheResponse* xue_hua_navite_vi
 
 static XueHuaNaviteVideoPlayerPlayerHostApiClearCacheResponse* xue_hua_navite_video_player_player_host_api_clear_cache_response_new_error(const gchar* code, const gchar* message, FlValue* details) {
   XueHuaNaviteVideoPlayerPlayerHostApiClearCacheResponse* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_HOST_API_CLEAR_CACHE_RESPONSE(g_object_new(xue_hua_navite_video_player_player_host_api_clear_cache_response_get_type(), nullptr));
+  self->value = fl_value_new_list();
+  fl_value_append_take(self->value, fl_value_new_string(code));
+  fl_value_append_take(self->value, fl_value_new_string(message != nullptr ? message : ""));
+  fl_value_append_take(self->value, details != nullptr ? fl_value_ref(details) : fl_value_new_null());
+  return self;
+}
+
+G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerPlayerHostApiClearExpiredCacheResponse, xue_hua_navite_video_player_player_host_api_clear_expired_cache_response, XUE_HUA_NAVITE_VIDEO_PLAYER, PLAYER_HOST_API_CLEAR_EXPIRED_CACHE_RESPONSE, GObject)
+
+struct _XueHuaNaviteVideoPlayerPlayerHostApiClearExpiredCacheResponse {
+  GObject parent_instance;
+
+  FlValue* value;
+};
+
+G_DEFINE_TYPE(XueHuaNaviteVideoPlayerPlayerHostApiClearExpiredCacheResponse, xue_hua_navite_video_player_player_host_api_clear_expired_cache_response, G_TYPE_OBJECT)
+
+static void xue_hua_navite_video_player_player_host_api_clear_expired_cache_response_dispose(GObject* object) {
+  XueHuaNaviteVideoPlayerPlayerHostApiClearExpiredCacheResponse* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_HOST_API_CLEAR_EXPIRED_CACHE_RESPONSE(object);
+  g_clear_pointer(&self->value, fl_value_unref);
+  G_OBJECT_CLASS(xue_hua_navite_video_player_player_host_api_clear_expired_cache_response_parent_class)->dispose(object);
+}
+
+static void xue_hua_navite_video_player_player_host_api_clear_expired_cache_response_init(XueHuaNaviteVideoPlayerPlayerHostApiClearExpiredCacheResponse* self) {
+}
+
+static void xue_hua_navite_video_player_player_host_api_clear_expired_cache_response_class_init(XueHuaNaviteVideoPlayerPlayerHostApiClearExpiredCacheResponseClass* klass) {
+  G_OBJECT_CLASS(klass)->dispose = xue_hua_navite_video_player_player_host_api_clear_expired_cache_response_dispose;
+}
+
+static XueHuaNaviteVideoPlayerPlayerHostApiClearExpiredCacheResponse* xue_hua_navite_video_player_player_host_api_clear_expired_cache_response_new(int64_t return_value) {
+  XueHuaNaviteVideoPlayerPlayerHostApiClearExpiredCacheResponse* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_HOST_API_CLEAR_EXPIRED_CACHE_RESPONSE(g_object_new(xue_hua_navite_video_player_player_host_api_clear_expired_cache_response_get_type(), nullptr));
+  self->value = fl_value_new_list();
+  fl_value_append_take(self->value, fl_value_new_int(return_value));
+  return self;
+}
+
+static XueHuaNaviteVideoPlayerPlayerHostApiClearExpiredCacheResponse* xue_hua_navite_video_player_player_host_api_clear_expired_cache_response_new_error(const gchar* code, const gchar* message, FlValue* details) {
+  XueHuaNaviteVideoPlayerPlayerHostApiClearExpiredCacheResponse* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_HOST_API_CLEAR_EXPIRED_CACHE_RESPONSE(g_object_new(xue_hua_navite_video_player_player_host_api_clear_expired_cache_response_get_type(), nullptr));
   self->value = fl_value_new_list();
   fl_value_append_take(self->value, fl_value_new_string(code));
   fl_value_append_take(self->value, fl_value_new_string(message != nullptr ? message : ""));
@@ -3755,6 +4715,25 @@ static void xue_hua_navite_video_player_player_host_api_cancel_precache_cb(FlBas
   }
 }
 
+static void xue_hua_navite_video_player_player_host_api_cancel_all_precaches_cb(FlBasicMessageChannel* channel, FlValue* message_, FlBasicMessageChannelResponseHandle* response_handle, gpointer user_data) {
+  XueHuaNaviteVideoPlayerPlayerHostApi* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_HOST_API(user_data);
+
+  if (self->vtable == nullptr || self->vtable->cancel_all_precaches == nullptr) {
+    return;
+  }
+
+  g_autoptr(XueHuaNaviteVideoPlayerPlayerHostApiCancelAllPrecachesResponse) response = self->vtable->cancel_all_precaches(self->user_data);
+  if (response == nullptr) {
+    g_warning("No response returned to %s.%s", "PlayerHostApi", "cancelAllPrecaches");
+    return;
+  }
+
+  g_autoptr(GError) error = NULL;
+  if (!fl_basic_message_channel_respond(channel, response_handle, response->value, &error)) {
+    g_warning("Failed to send response to %s.%s: %s", "PlayerHostApi", "cancelAllPrecaches", error->message);
+  }
+}
+
 static void xue_hua_navite_video_player_player_host_api_is_cached_cb(FlBasicMessageChannel* channel, FlValue* message_, FlBasicMessageChannelResponseHandle* response_handle, gpointer user_data) {
   XueHuaNaviteVideoPlayerPlayerHostApi* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_HOST_API(user_data);
 
@@ -3766,6 +4745,19 @@ static void xue_hua_navite_video_player_player_host_api_is_cached_cb(FlBasicMess
   XueHuaNaviteVideoPlayerCacheEntryRequest* request = XUE_HUA_NAVITE_VIDEO_PLAYER_CACHE_ENTRY_REQUEST(fl_value_get_custom_value_object(value0));
   g_autoptr(XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle) handle = xue_hua_navite_video_player_player_host_api_response_handle_new(channel, response_handle);
   self->vtable->is_cached(request, handle, self->user_data);
+}
+
+static void xue_hua_navite_video_player_player_host_api_get_cache_status_cb(FlBasicMessageChannel* channel, FlValue* message_, FlBasicMessageChannelResponseHandle* response_handle, gpointer user_data) {
+  XueHuaNaviteVideoPlayerPlayerHostApi* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_HOST_API(user_data);
+
+  if (self->vtable == nullptr || self->vtable->get_cache_status == nullptr) {
+    return;
+  }
+
+  FlValue* value0 = fl_value_get_list_value(message_, 0);
+  XueHuaNaviteVideoPlayerCacheEntryRequest* request = XUE_HUA_NAVITE_VIDEO_PLAYER_CACHE_ENTRY_REQUEST(fl_value_get_custom_value_object(value0));
+  g_autoptr(XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle) handle = xue_hua_navite_video_player_player_host_api_response_handle_new(channel, response_handle);
+  self->vtable->get_cache_status(request, handle, self->user_data);
 }
 
 static void xue_hua_navite_video_player_player_host_api_get_cache_size_cb(FlBasicMessageChannel* channel, FlValue* message_, FlBasicMessageChannelResponseHandle* response_handle, gpointer user_data) {
@@ -3805,6 +4797,19 @@ static void xue_hua_navite_video_player_player_host_api_clear_cache_cb(FlBasicMe
   const gchar* cache_dir = fl_value_get_string(value0);
   g_autoptr(XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle) handle = xue_hua_navite_video_player_player_host_api_response_handle_new(channel, response_handle);
   self->vtable->clear_cache(cache_dir, handle, self->user_data);
+}
+
+static void xue_hua_navite_video_player_player_host_api_clear_expired_cache_cb(FlBasicMessageChannel* channel, FlValue* message_, FlBasicMessageChannelResponseHandle* response_handle, gpointer user_data) {
+  XueHuaNaviteVideoPlayerPlayerHostApi* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_HOST_API(user_data);
+
+  if (self->vtable == nullptr || self->vtable->clear_expired_cache == nullptr) {
+    return;
+  }
+
+  FlValue* value0 = fl_value_get_list_value(message_, 0);
+  const gchar* cache_dir = fl_value_get_string(value0);
+  g_autoptr(XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle) handle = xue_hua_navite_video_player_player_host_api_response_handle_new(channel, response_handle);
+  self->vtable->clear_expired_cache(cache_dir, handle, self->user_data);
 }
 
 static void xue_hua_navite_video_player_player_host_api_pin_cache_key_cb(FlBasicMessageChannel* channel, FlValue* message_, FlBasicMessageChannelResponseHandle* response_handle, gpointer user_data) {
@@ -3917,9 +4922,15 @@ void xue_hua_navite_video_player_player_host_api_set_method_handlers(FlBinaryMes
   g_autofree gchar* cancel_precache_channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.cancelPrecache%s", dot_suffix);
   g_autoptr(FlBasicMessageChannel) cancel_precache_channel = fl_basic_message_channel_new(messenger, cancel_precache_channel_name, FL_MESSAGE_CODEC(codec));
   fl_basic_message_channel_set_message_handler(cancel_precache_channel, xue_hua_navite_video_player_player_host_api_cancel_precache_cb, g_object_ref(api_data), g_object_unref);
+  g_autofree gchar* cancel_all_precaches_channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.cancelAllPrecaches%s", dot_suffix);
+  g_autoptr(FlBasicMessageChannel) cancel_all_precaches_channel = fl_basic_message_channel_new(messenger, cancel_all_precaches_channel_name, FL_MESSAGE_CODEC(codec));
+  fl_basic_message_channel_set_message_handler(cancel_all_precaches_channel, xue_hua_navite_video_player_player_host_api_cancel_all_precaches_cb, g_object_ref(api_data), g_object_unref);
   g_autofree gchar* is_cached_channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.isCached%s", dot_suffix);
   g_autoptr(FlBasicMessageChannel) is_cached_channel = fl_basic_message_channel_new(messenger, is_cached_channel_name, FL_MESSAGE_CODEC(codec));
   fl_basic_message_channel_set_message_handler(is_cached_channel, xue_hua_navite_video_player_player_host_api_is_cached_cb, g_object_ref(api_data), g_object_unref);
+  g_autofree gchar* get_cache_status_channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.getCacheStatus%s", dot_suffix);
+  g_autoptr(FlBasicMessageChannel) get_cache_status_channel = fl_basic_message_channel_new(messenger, get_cache_status_channel_name, FL_MESSAGE_CODEC(codec));
+  fl_basic_message_channel_set_message_handler(get_cache_status_channel, xue_hua_navite_video_player_player_host_api_get_cache_status_cb, g_object_ref(api_data), g_object_unref);
   g_autofree gchar* get_cache_size_channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.getCacheSize%s", dot_suffix);
   g_autoptr(FlBasicMessageChannel) get_cache_size_channel = fl_basic_message_channel_new(messenger, get_cache_size_channel_name, FL_MESSAGE_CODEC(codec));
   fl_basic_message_channel_set_message_handler(get_cache_size_channel, xue_hua_navite_video_player_player_host_api_get_cache_size_cb, g_object_ref(api_data), g_object_unref);
@@ -3929,6 +4940,9 @@ void xue_hua_navite_video_player_player_host_api_set_method_handlers(FlBinaryMes
   g_autofree gchar* clear_cache_channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.clearCache%s", dot_suffix);
   g_autoptr(FlBasicMessageChannel) clear_cache_channel = fl_basic_message_channel_new(messenger, clear_cache_channel_name, FL_MESSAGE_CODEC(codec));
   fl_basic_message_channel_set_message_handler(clear_cache_channel, xue_hua_navite_video_player_player_host_api_clear_cache_cb, g_object_ref(api_data), g_object_unref);
+  g_autofree gchar* clear_expired_cache_channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.clearExpiredCache%s", dot_suffix);
+  g_autoptr(FlBasicMessageChannel) clear_expired_cache_channel = fl_basic_message_channel_new(messenger, clear_expired_cache_channel_name, FL_MESSAGE_CODEC(codec));
+  fl_basic_message_channel_set_message_handler(clear_expired_cache_channel, xue_hua_navite_video_player_player_host_api_clear_expired_cache_cb, g_object_ref(api_data), g_object_unref);
   g_autofree gchar* pin_cache_key_channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.pinCacheKey%s", dot_suffix);
   g_autoptr(FlBasicMessageChannel) pin_cache_key_channel = fl_basic_message_channel_new(messenger, pin_cache_key_channel_name, FL_MESSAGE_CODEC(codec));
   fl_basic_message_channel_set_message_handler(pin_cache_key_channel, xue_hua_navite_video_player_player_host_api_pin_cache_key_cb, g_object_ref(api_data), g_object_unref);
@@ -4004,9 +5018,15 @@ void xue_hua_navite_video_player_player_host_api_clear_method_handlers(FlBinaryM
   g_autofree gchar* cancel_precache_channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.cancelPrecache%s", dot_suffix);
   g_autoptr(FlBasicMessageChannel) cancel_precache_channel = fl_basic_message_channel_new(messenger, cancel_precache_channel_name, FL_MESSAGE_CODEC(codec));
   fl_basic_message_channel_set_message_handler(cancel_precache_channel, nullptr, nullptr, nullptr);
+  g_autofree gchar* cancel_all_precaches_channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.cancelAllPrecaches%s", dot_suffix);
+  g_autoptr(FlBasicMessageChannel) cancel_all_precaches_channel = fl_basic_message_channel_new(messenger, cancel_all_precaches_channel_name, FL_MESSAGE_CODEC(codec));
+  fl_basic_message_channel_set_message_handler(cancel_all_precaches_channel, nullptr, nullptr, nullptr);
   g_autofree gchar* is_cached_channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.isCached%s", dot_suffix);
   g_autoptr(FlBasicMessageChannel) is_cached_channel = fl_basic_message_channel_new(messenger, is_cached_channel_name, FL_MESSAGE_CODEC(codec));
   fl_basic_message_channel_set_message_handler(is_cached_channel, nullptr, nullptr, nullptr);
+  g_autofree gchar* get_cache_status_channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.getCacheStatus%s", dot_suffix);
+  g_autoptr(FlBasicMessageChannel) get_cache_status_channel = fl_basic_message_channel_new(messenger, get_cache_status_channel_name, FL_MESSAGE_CODEC(codec));
+  fl_basic_message_channel_set_message_handler(get_cache_status_channel, nullptr, nullptr, nullptr);
   g_autofree gchar* get_cache_size_channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.getCacheSize%s", dot_suffix);
   g_autoptr(FlBasicMessageChannel) get_cache_size_channel = fl_basic_message_channel_new(messenger, get_cache_size_channel_name, FL_MESSAGE_CODEC(codec));
   fl_basic_message_channel_set_message_handler(get_cache_size_channel, nullptr, nullptr, nullptr);
@@ -4016,6 +5036,9 @@ void xue_hua_navite_video_player_player_host_api_clear_method_handlers(FlBinaryM
   g_autofree gchar* clear_cache_channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.clearCache%s", dot_suffix);
   g_autoptr(FlBasicMessageChannel) clear_cache_channel = fl_basic_message_channel_new(messenger, clear_cache_channel_name, FL_MESSAGE_CODEC(codec));
   fl_basic_message_channel_set_message_handler(clear_cache_channel, nullptr, nullptr, nullptr);
+  g_autofree gchar* clear_expired_cache_channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.clearExpiredCache%s", dot_suffix);
+  g_autoptr(FlBasicMessageChannel) clear_expired_cache_channel = fl_basic_message_channel_new(messenger, clear_expired_cache_channel_name, FL_MESSAGE_CODEC(codec));
+  fl_basic_message_channel_set_message_handler(clear_expired_cache_channel, nullptr, nullptr, nullptr);
   g_autofree gchar* pin_cache_key_channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.pinCacheKey%s", dot_suffix);
   g_autoptr(FlBasicMessageChannel) pin_cache_key_channel = fl_basic_message_channel_new(messenger, pin_cache_key_channel_name, FL_MESSAGE_CODEC(codec));
   fl_basic_message_channel_set_message_handler(pin_cache_key_channel, nullptr, nullptr, nullptr);
@@ -4152,6 +5175,22 @@ void xue_hua_navite_video_player_player_host_api_respond_error_is_cached(XueHuaN
   }
 }
 
+void xue_hua_navite_video_player_player_host_api_respond_get_cache_status(XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, XueHuaNaviteVideoPlayerCacheStatusData* return_value) {
+  g_autoptr(XueHuaNaviteVideoPlayerPlayerHostApiGetCacheStatusResponse) response = xue_hua_navite_video_player_player_host_api_get_cache_status_response_new(return_value);
+  g_autoptr(GError) error = nullptr;
+  if (!fl_basic_message_channel_respond(response_handle->channel, response_handle->response_handle, response->value, &error)) {
+    g_warning("Failed to send response to %s.%s: %s", "PlayerHostApi", "getCacheStatus", error->message);
+  }
+}
+
+void xue_hua_navite_video_player_player_host_api_respond_error_get_cache_status(XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, const gchar* code, const gchar* message, FlValue* details) {
+  g_autoptr(XueHuaNaviteVideoPlayerPlayerHostApiGetCacheStatusResponse) response = xue_hua_navite_video_player_player_host_api_get_cache_status_response_new_error(code, message, details);
+  g_autoptr(GError) error = nullptr;
+  if (!fl_basic_message_channel_respond(response_handle->channel, response_handle->response_handle, response->value, &error)) {
+    g_warning("Failed to send response to %s.%s: %s", "PlayerHostApi", "getCacheStatus", error->message);
+  }
+}
+
 void xue_hua_navite_video_player_player_host_api_respond_get_cache_size(XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, int64_t return_value) {
   g_autoptr(XueHuaNaviteVideoPlayerPlayerHostApiGetCacheSizeResponse) response = xue_hua_navite_video_player_player_host_api_get_cache_size_response_new(return_value);
   g_autoptr(GError) error = nullptr;
@@ -4197,6 +5236,22 @@ void xue_hua_navite_video_player_player_host_api_respond_error_clear_cache(XueHu
   g_autoptr(GError) error = nullptr;
   if (!fl_basic_message_channel_respond(response_handle->channel, response_handle->response_handle, response->value, &error)) {
     g_warning("Failed to send response to %s.%s: %s", "PlayerHostApi", "clearCache", error->message);
+  }
+}
+
+void xue_hua_navite_video_player_player_host_api_respond_clear_expired_cache(XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, int64_t return_value) {
+  g_autoptr(XueHuaNaviteVideoPlayerPlayerHostApiClearExpiredCacheResponse) response = xue_hua_navite_video_player_player_host_api_clear_expired_cache_response_new(return_value);
+  g_autoptr(GError) error = nullptr;
+  if (!fl_basic_message_channel_respond(response_handle->channel, response_handle->response_handle, response->value, &error)) {
+    g_warning("Failed to send response to %s.%s: %s", "PlayerHostApi", "clearExpiredCache", error->message);
+  }
+}
+
+void xue_hua_navite_video_player_player_host_api_respond_error_clear_expired_cache(XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, const gchar* code, const gchar* message, FlValue* details) {
+  g_autoptr(XueHuaNaviteVideoPlayerPlayerHostApiClearExpiredCacheResponse) response = xue_hua_navite_video_player_player_host_api_clear_expired_cache_response_new_error(code, message, details);
+  g_autoptr(GError) error = nullptr;
+  if (!fl_basic_message_channel_respond(response_handle->channel, response_handle->response_handle, response->value, &error)) {
+    g_warning("Failed to send response to %s.%s: %s", "PlayerHostApi", "clearExpiredCache", error->message);
   }
 }
 
@@ -4386,4 +5441,83 @@ XueHuaNaviteVideoPlayerPlayerFlutterApiOnWindowFullscreenResponse* xue_hua_navit
     return nullptr;
   }
   return xue_hua_navite_video_player_player_flutter_api_on_window_fullscreen_response_new(response);
+}
+
+struct _XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse {
+  GObject parent_instance;
+
+  FlValue* error;
+};
+
+G_DEFINE_TYPE(XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse, xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response, G_TYPE_OBJECT)
+
+static void xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_dispose(GObject* object) {
+  XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_FLUTTER_API_ON_CACHE_PROGRESS_RESPONSE(object);
+  g_clear_pointer(&self->error, fl_value_unref);
+  G_OBJECT_CLASS(xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_parent_class)->dispose(object);
+}
+
+static void xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_init(XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse* self) {
+}
+
+static void xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_class_init(XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponseClass* klass) {
+  G_OBJECT_CLASS(klass)->dispose = xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_dispose;
+}
+
+static XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse* xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_new(FlValue* response) {
+  XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse* self = XUE_HUA_NAVITE_VIDEO_PLAYER_PLAYER_FLUTTER_API_ON_CACHE_PROGRESS_RESPONSE(g_object_new(xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_get_type(), nullptr));
+  if (fl_value_get_length(response) > 1) {
+    self->error = fl_value_ref(response);
+  }
+  return self;
+}
+
+gboolean xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_is_error(XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_PLAYER_FLUTTER_API_ON_CACHE_PROGRESS_RESPONSE(self), FALSE);
+  return self->error != nullptr;
+}
+
+const gchar* xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_get_error_code(XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_PLAYER_FLUTTER_API_ON_CACHE_PROGRESS_RESPONSE(self), nullptr);
+  g_assert(xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_is_error(self));
+  return fl_value_get_string(fl_value_get_list_value(self->error, 0));
+}
+
+const gchar* xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_get_error_message(XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_PLAYER_FLUTTER_API_ON_CACHE_PROGRESS_RESPONSE(self), nullptr);
+  g_assert(xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_is_error(self));
+  return fl_value_get_string(fl_value_get_list_value(self->error, 1));
+}
+
+FlValue* xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_get_error_details(XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse* self) {
+  g_return_val_if_fail(XUE_HUA_NAVITE_VIDEO_PLAYER_IS_PLAYER_FLUTTER_API_ON_CACHE_PROGRESS_RESPONSE(self), nullptr);
+  g_assert(xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_is_error(self));
+  return fl_value_get_list_value(self->error, 2);
+}
+
+static void xue_hua_navite_video_player_player_flutter_api_on_cache_progress_cb(GObject* object, GAsyncResult* result, gpointer user_data) {
+  GTask* task = G_TASK(user_data);
+  g_task_return_pointer(task, result, g_object_unref);
+}
+
+void xue_hua_navite_video_player_player_flutter_api_on_cache_progress(XueHuaNaviteVideoPlayerPlayerFlutterApi* self, XueHuaNaviteVideoPlayerCacheProgressData* progress, GCancellable* cancellable, GAsyncReadyCallback callback, gpointer user_data) {
+  g_autoptr(FlValue) args = fl_value_new_list();
+  fl_value_append_take(args, fl_value_new_custom_object(xue_hua_navite_video_player_cache_progress_data_type_id, G_OBJECT(progress)));
+  g_autofree gchar* channel_name = g_strdup_printf("dev.flutter.pigeon.xue_hua_navite_video_player.PlayerFlutterApi.onCacheProgress%s", self->suffix);
+  g_autoptr(XueHuaNaviteVideoPlayerMessageCodec) codec = xue_hua_navite_video_player_message_codec_new();
+  FlBasicMessageChannel* channel = fl_basic_message_channel_new(self->messenger, channel_name, FL_MESSAGE_CODEC(codec));
+  GTask* task = g_task_new(self, cancellable, callback, user_data);
+  g_task_set_task_data(task, channel, g_object_unref);
+  fl_basic_message_channel_send(channel, args, cancellable, xue_hua_navite_video_player_player_flutter_api_on_cache_progress_cb, task);
+}
+
+XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse* xue_hua_navite_video_player_player_flutter_api_on_cache_progress_finish(XueHuaNaviteVideoPlayerPlayerFlutterApi* self, GAsyncResult* result, GError** error) {
+  g_autoptr(GTask) task = G_TASK(result);
+  GAsyncResult* r = G_ASYNC_RESULT(g_task_propagate_pointer(task, nullptr));
+  FlBasicMessageChannel* channel = FL_BASIC_MESSAGE_CHANNEL(g_task_get_task_data(task));
+  g_autoptr(FlValue) response = fl_basic_message_channel_send_finish(channel, r, error);
+  if (response == nullptr) { 
+    return nullptr;
+  }
+  return xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_new(response);
 }

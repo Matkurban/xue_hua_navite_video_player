@@ -370,102 +370,334 @@ extern "C" {
 #if defined(__OBJC__)
 
 @class NSString;
+@class NSNumber;
+/// 同步至原生缓存引擎的全局磁盘缓存与多线程分片下载配置请求。
+/// Global disk cache and multi-threaded segmented download configuration synced to native engines.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 SWIFT_CLASS("_TtC27xue_hua_navite_video_player24CacheConfigRequestBridge")
 @interface CacheConfigRequestBridge : NSObject
-- (nonnull instancetype)initWithEnabled:(BOOL)enabled maxCacheBytes:(int64_t)maxCacheBytes maxSingleFileBytes:(int64_t)maxSingleFileBytes cacheDir:(NSString * _Nullable)cacheDir OBJC_DESIGNATED_INITIALIZER;
+- (nonnull instancetype)initWithEnabled:(BOOL)enabled maxCacheBytes:(int64_t)maxCacheBytes maxSingleFileBytes:(int64_t)maxSingleFileBytes cacheDir:(NSString * _Nullable)cacheDir enableSegmentedDownload:(BOOL)enableSegmentedDownload concurrentDownloadThreads:(int64_t)concurrentDownloadThreads segmentSizeBytes:(int64_t)segmentSizeBytes minSegmentedFileSizeBytes:(int64_t)minSegmentedFileSizeBytes prefetchAheadSegments:(int64_t)prefetchAheadSegments connectTimeoutMs:(int64_t)connectTimeoutMs readTimeoutMs:(int64_t)readTimeoutMs maxRetryCount:(int64_t)maxRetryCount retryBaseDelayMs:(int64_t)retryBaseDelayMs maxConcurrentPrecacheTasks:(int64_t)maxConcurrentPrecacheTasks defaultHeaders:(NSDictionary<id <NSCopying>, NSObject *> * _Nullable)defaultHeaders maxCacheAgeMs:(NSNumber * _Nullable)maxCacheAgeMs validateContentIntegrity:(BOOL)validateContentIntegrity OBJC_DESIGNATED_INITIALIZER;
+/// 是否全局启用磁盘缓存。
+/// Whether disk caching is globally enabled.
 @property (nonatomic) BOOL enabled;
+/// 磁盘缓存总容量上限（字节）。
+/// Maximum total disk cache capacity in bytes.
 @property (nonatomic) int64_t maxCacheBytes;
+/// 单个文件允许写入缓存的最大字节数。
+/// Maximum single-file size in bytes eligible for caching.
 @property (nonatomic) int64_t maxSingleFileBytes;
+/// 可选自定义缓存根目录路径。
+/// Optional custom cache root directory path.
 @property (nonatomic, strong) NSString * _Nullable cacheDir;
+/// 是否启用多线程分片并发下载。
+/// Whether multi-threaded segmented downloading is enabled.
+@property (nonatomic) BOOL enableSegmentedDownload;
+/// 单媒体最大并发下载线程数（<code>1..16</code>，默认 <code>3</code>）。
+/// Maximum concurrent download threads per media item (<code>1..16</code>, default <code>3</code>).
+@property (nonatomic) int64_t concurrentDownloadThreads;
+/// 固定分片大小（字节，默认 2 MiB）。
+/// Fixed segment size in bytes (default 2 MiB).
+@property (nonatomic) int64_t segmentSizeBytes;
+/// 启用多线程分片下载的最小文件体积阈值（字节，默认 4 MiB）。
+/// Minimum file size in bytes required to activate segmented mode (default 4 MiB).
+@property (nonatomic) int64_t minSegmentedFileSizeBytes;
+/// 播放游标前方并发预取的分片数量（默认 <code>3</code>）。
+/// Number of lookahead segments ahead of the playback cursor to prefetch (default <code>3</code>).
+@property (nonatomic) int64_t prefetchAheadSegments;
+/// HTTP 建立连接超时时长（毫秒，默认 <code>15000</code>）。
+/// HTTP connection timeout in milliseconds (default <code>15000</code>).
+@property (nonatomic) int64_t connectTimeoutMs;
+/// HTTP 读取分片数据超时时长（毫秒，默认 <code>20000</code>）。
+/// HTTP socket read timeout in milliseconds (default <code>20000</code>).
+@property (nonatomic) int64_t readTimeoutMs;
+/// 单分片遭遇瞬时错误时的最大重试次数（默认 <code>3</code>）。
+/// Maximum retry attempts per segment on transient errors (default <code>3</code>).
+@property (nonatomic) int64_t maxRetryCount;
+/// 指数退避重试的基础延迟时间（毫秒，默认 <code>500</code>）。
+/// Base delay in milliseconds for exponential retry backoff (default <code>500</code>).
+@property (nonatomic) int64_t retryBaseDelayMs;
+/// 全局并发预加载任务队列上限（默认 <code>2</code>）。
+/// Global maximum concurrent precache tasks (default <code>2</code>).
+@property (nonatomic) int64_t maxConcurrentPrecacheTasks;
+/// 可选全局默认 HTTP 请求头。
+/// Optional global default HTTP request headers.
+@property (nonatomic, copy) NSDictionary<id <NSCopying>, NSObject *> * _Nullable defaultHeaders;
+/// 可选缓存过期时间 TTL（毫秒，<code>null</code> 表示永不过期）。
+/// Optional cache entry TTL in milliseconds (<code>null</code> means never expire).
+@property (nonatomic, strong) NSNumber * _Nullable maxCacheAgeMs;
+/// 断点续传时是否校验 <code>ETag</code> / <code>Last-Modified</code> / <code>Content-Length</code> 一致性（默认 <code>true</code>）。
+/// Whether to validate <code>ETag</code> / <code>Last-Modified</code> / <code>Content-Length</code> on resume (default <code>true</code>).
+@property (nonatomic) BOOL validateContentIntegrity;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
 
+/// 查询或删除单条磁盘缓存记录的请求参数对象。
+/// Request payload identifying a single cache entry for query or removal.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 SWIFT_CLASS("_TtC27xue_hua_navite_video_player23CacheEntryRequestBridge")
 @interface CacheEntryRequestBridge : NSObject
 - (nonnull instancetype)initWithUrl:(NSString * _Nonnull)url cacheKey:(NSString * _Nullable)cacheKey cacheDir:(NSString * _Nullable)cacheDir OBJC_DESIGNATED_INITIALIZER;
+/// 媒体原始 URL。
+/// Original media URL.
 @property (nonatomic, strong) NSString * _Nonnull url;
+/// 可选 40 位 SHA-1 缓存键。
+/// Optional 40-character SHA-1 cache key.
 @property (nonatomic, strong) NSString * _Nullable cacheKey;
+/// 可选缓存根目录路径。
+/// Optional cache root directory path.
 @property (nonatomic, strong) NSString * _Nullable cacheDir;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
 
+SWIFT_ENUM_FWD_DECL(NSInteger, NativeCacheState)
+/// 后台预加载实时进度推送数据。
+/// Real-time background precache progress event payload pushed from native to Flutter.
+/// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
+SWIFT_CLASS("_TtC27xue_hua_navite_video_player23CacheProgressDataBridge")
+@interface CacheProgressDataBridge : NSObject
+- (nonnull instancetype)initWithUrl:(NSString * _Nonnull)url cacheKey:(NSString * _Nonnull)cacheKey state:(enum NativeCacheState)state cachedBytes:(int64_t)cachedBytes totalBytes:(NSNumber * _Nullable)totalBytes completedSegments:(int64_t)completedSegments totalSegments:(NSNumber * _Nullable)totalSegments activeThreads:(int64_t)activeThreads bytesPerSecond:(double)bytesPerSecond errorMessage:(NSString * _Nullable)errorMessage OBJC_DESIGNATED_INITIALIZER;
+/// 目标网络媒体 URL。
+/// Target network media URL.
+@property (nonatomic, strong) NSString * _Nonnull url;
+/// 40 位十六进制 SHA-1 缓存键。
+/// 40-character hexadecimal SHA-1 cache key.
+@property (nonatomic, strong) NSString * _Nonnull cacheKey;
+/// 当前缓存状态。
+/// Current cache state.
+@property (nonatomic) enum NativeCacheState state;
+/// 当前已缓存字节数。
+/// Total cached bytes so far.
+@property (nonatomic) int64_t cachedBytes;
+/// 媒体总字节数（未知时为 <code>null</code>）。
+/// Total media length in bytes, or <code>null</code> if unknown.
+@property (nonatomic, strong) NSNumber * _Nullable totalBytes;
+/// 已完成分片数。
+/// Number of completed segments.
+@property (nonatomic) int64_t completedSegments;
+/// 总分片数（未知时为 <code>null</code>）。
+/// Total number of segments, or <code>null</code> if unknown.
+@property (nonatomic, strong) NSNumber * _Nullable totalSegments;
+/// 当前活跃并发下载线程数。
+/// Number of currently active download threads.
+@property (nonatomic) int64_t activeThreads;
+/// 当前估算下载速率（字节/秒）。
+/// Rolling download throughput in bytes per second.
+@property (nonatomic) double bytesPerSecond;
+/// 失败时的错误描述信息。
+/// Optional error message if the precache task failed.
+@property (nonatomic, strong) NSString * _Nullable errorMessage;
+- (nonnull instancetype)init SWIFT_UNAVAILABLE;
++ (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
+@end
+
+/// 单条媒体缓存的当前状态与分片落盘快照数据。
+/// Snapshot of the current on-disk cache state and segment counts for a media entry.
+/// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
+SWIFT_CLASS("_TtC27xue_hua_navite_video_player21CacheStatusDataBridge")
+@interface CacheStatusDataBridge : NSObject
+- (nonnull instancetype)initWithCacheKey:(NSString * _Nonnull)cacheKey state:(enum NativeCacheState)state cachedBytes:(int64_t)cachedBytes totalBytes:(NSNumber * _Nullable)totalBytes completedSegments:(int64_t)completedSegments totalSegments:(NSNumber * _Nullable)totalSegments lastModifiedMs:(NSNumber * _Nullable)lastModifiedMs OBJC_DESIGNATED_INITIALIZER;
+/// 40 位十六进制 SHA-1 缓存键。
+/// 40-character hexadecimal SHA-1 cache key.
+@property (nonatomic, strong) NSString * _Nonnull cacheKey;
+/// 当前缓存状态。
+/// Current cache entry state.
+@property (nonatomic) enum NativeCacheState state;
+/// 当前已落盘的有效字节数。
+/// Number of valid cached bytes currently on disk.
+@property (nonatomic) int64_t cachedBytes;
+/// 媒体总字节数（未知时为 <code>null</code>）。
+/// Total media size in bytes, or <code>null</code> when unknown.
+@property (nonatomic, strong) NSNumber * _Nullable totalBytes;
+/// 已完成的分片数量。
+/// Number of completed segments.
+@property (nonatomic) int64_t completedSegments;
+/// 总分片数量（未知时为 <code>null</code>）。
+/// Total number of segments, or <code>null</code> when unknown.
+@property (nonatomic, strong) NSNumber * _Nullable totalSegments;
+/// 最近修改时间（Unix 毫秒时间戳）。
+/// Last modification timestamp in Unix epoch milliseconds.
+@property (nonatomic, strong) NSNumber * _Nullable lastModifiedMs;
+- (nonnull instancetype)init SWIFT_UNAVAILABLE;
++ (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
+@end
+
+/// 不起播抽取视频候选封面帧的请求参数对象。
+/// Request payload for extracting candidate video cover frames without playback.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 SWIFT_CLASS("_TtC27xue_hua_navite_video_player25CoverExtractRequestBridge")
 @interface CoverExtractRequestBridge : NSObject
 - (nonnull instancetype)initWithUrl:(NSString * _Nonnull)url count:(int64_t)count candidates:(int64_t)candidates minBrightness:(double)minBrightness outputDir:(NSString * _Nonnull)outputDir cacheKey:(NSString * _Nullable)cacheKey headers:(NSDictionary<id <NSCopying>, NSObject *> * _Nullable)headers OBJC_DESIGNATED_INITIALIZER;
+/// 目标媒体地址。
+/// Target media URL or local file path.
 @property (nonatomic, strong) NSString * _Nonnull url;
+/// 期望返回的封面帧数量。
+/// Desired number of returned cover frames.
 @property (nonatomic) int64_t count;
+/// 内部采样候选帧总数。
+/// Total number of candidate timestamps sampled.
 @property (nonatomic) int64_t candidates;
+/// 过滤暗帧/黑帧的最小平均亮度阈值（<code>0.0..1.0</code>）。
+/// Minimum average brightness threshold (<code>0.0..1.0</code>) to reject dark frames.
 @property (nonatomic) double minBrightness;
+/// 提取出的封面图落盘目录。
+/// Output directory where extracted cover PNG files are saved.
 @property (nonatomic, strong) NSString * _Nonnull outputDir;
+/// 可选缓存键。
+/// Optional cache key.
 @property (nonatomic, strong) NSString * _Nullable cacheKey;
+/// 可选自定义 HTTP 请求头。
+/// Optional custom HTTP request headers.
 @property (nonatomic, copy) NSDictionary<id <NSCopying>, NSObject *> * _Nullable headers;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
 
+/// 单张抽取出的视频封面候选帧数据。
+/// Metadata and file location of a single extracted candidate cover frame.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 SWIFT_CLASS("_TtC27xue_hua_navite_video_player20CoverFrameDataBridge")
 @interface CoverFrameDataBridge : NSObject
 - (nonnull instancetype)initWithPath:(NSString * _Nonnull)path positionMs:(int64_t)positionMs brightness:(double)brightness OBJC_DESIGNATED_INITIALIZER;
+/// 封面图文件路径或 Data URI。
+/// Cover image file path or Data URI.
 @property (nonatomic, strong) NSString * _Nonnull path;
+/// 帧采样位置（毫秒）。
+/// Frame timestamp in milliseconds.
 @property (nonatomic) int64_t positionMs;
+/// 画面 Rec.601 平均亮度（<code>0.0..1.0</code>）。
+/// Average Rec.601 frame luminance (<code>0.0..1.0</code>).
 @property (nonatomic) double brightness;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
 
+/// 不起播探测媒体总时长的请求参数对象。
+/// Request payload for probing media duration without starting playback.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 SWIFT_CLASS("_TtC27xue_hua_navite_video_player26DurationProbeRequestBridge")
 @interface DurationProbeRequestBridge : NSObject
 - (nonnull instancetype)initWithUrl:(NSString * _Nonnull)url timeoutMs:(int64_t)timeoutMs cacheKey:(NSString * _Nullable)cacheKey headers:(NSDictionary<id <NSCopying>, NSObject *> * _Nullable)headers OBJC_DESIGNATED_INITIALIZER;
+/// 目标媒体地址。
+/// Target media URL or local file path.
 @property (nonatomic, strong) NSString * _Nonnull url;
+/// 探测超时时间（毫秒）。
+/// Probe timeout in milliseconds.
 @property (nonatomic) int64_t timeoutMs;
+/// 可选缓存键。
+/// Optional cache key.
 @property (nonatomic, strong) NSString * _Nullable cacheKey;
+/// 可选自定义 HTTP 请求头。
+/// Optional custom HTTP request headers.
 @property (nonatomic, copy) NSDictionary<id <NSCopying>, NSObject *> * _Nullable headers;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
 
+/// 画面宽高比适应模式枚举。
+/// Native video aspect-ratio scaling mode enum.
 typedef SWIFT_ENUM(NSInteger, NativeAspectRatioMode, closed) {
+/// 保持宽高比完整适应容器（可能出现黑边）。
+/// Scales video proportionally to fit inside the viewport (letterbox/pillarbox).
   NativeAspectRatioModeFit = 0,
+/// 保持宽高比填满整个容器（可能裁剪边缘）。
+/// Scales video proportionally to fill the viewport (cropping overflow).
   NativeAspectRatioModeFill = 1,
+/// 不保持宽高比直接拉伸至填满容器。
+/// Stretches video to match the viewport bounds without preserving aspect ratio.
   NativeAspectRatioModeStretch = 2,
 };
 
+/// 原生磁盘缓存条目状态枚举。
+/// Native on-disk cache entry state enum.
+typedef SWIFT_ENUM(NSInteger, NativeCacheState, closed) {
+/// 磁盘中不存在该媒体的缓存数据。
+/// No cached data exists on disk for this media entry.
+  NativeCacheStateNotCached = 0,
+/// 磁盘中已存在部分分片缓存，尚未完整落盘且当前无活跃下载任务。
+/// One or more segments are cached on disk, not yet complete, and idle.
+  NativeCacheStatePartial = 1,
+/// 正在活跃下载或后台预加载该媒体的分片数据。
+/// Actively downloading or precaching segments for this media entry.
+  NativeCacheStateDownloading = 2,
+/// 该媒体已 100% 完整缓存并提升为可直接播放的本地文件。
+/// Media is 100% cached and promoted to a complete playable local file.
+  NativeCacheStateComplete = 3,
+};
+
+/// 无线投屏会话状态枚举。
+/// Native wireless cast session state enum.
 typedef SWIFT_ENUM(NSInteger, NativeCastState, closed) {
+/// 当前设备或环境不支持无线投屏。
+/// Wireless casting is unavailable on the current platform or environment.
   NativeCastStateUnavailable = 0,
+/// 投屏功能可用但尚未连接任何设备。
+/// Casting is available and currently disconnected.
   NativeCastStateNotConnected = 1,
+/// 正在建立与远程投屏设备的连接。
+/// Connecting to a remote cast receiver.
   NativeCastStateConnecting = 2,
+/// 已成功连接至远程投屏设备。
+/// Connected to a remote cast receiver.
   NativeCastStateConnected = 3,
+/// 正在断开与远程投屏设备的连接。
+/// Disconnecting from a remote cast receiver.
   NativeCastStateDisconnecting = 4,
 };
 
+/// 原生播放器事件类型枚举。
+/// Native player event type enum.
 typedef SWIFT_ENUM(NSInteger, NativePlayerEventType, closed) {
+/// 当前播放进度位置更新事件（毫秒）。
+/// Current playback position update event (milliseconds).
   NativePlayerEventTypePosition = 0,
+/// 当前已缓冲进度位置更新事件（毫秒）。
+/// Current buffered position update event (milliseconds).
   NativePlayerEventTypeBuffered = 1,
+/// 媒体总时长解析完成事件（毫秒）。
+/// Total media duration resolved event (milliseconds).
   NativePlayerEventTypeDuration = 2,
+/// 播放/暂停状态变更事件。
+/// Playing/paused state change event.
   NativePlayerEventTypePlaying = 3,
+/// 缓冲加载状态变更事件。
+/// Buffering state change event.
   NativePlayerEventTypeBuffering = 4,
+/// 播放错误事件。
+/// Playback error event.
   NativePlayerEventTypeError = 5,
+/// 媒体播放完成事件。
+/// Playback completion event.
   NativePlayerEventTypeCompleted = 6,
+/// 视频固有分辨率与旋转角度变更事件。
+/// Intrinsic video dimensions and rotation change event.
   NativePlayerEventTypeVideoSize = 7,
+/// 无线投屏状态与设备名称变更事件。
+/// Wireless cast state and receiver name change event.
   NativePlayerEventTypeCastState = 8,
 };
 
-@class NSNumber;
+/// 打开媒体播放源的请求参数对象。
+/// Request payload for opening a media source in the native player.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 SWIFT_CLASS("_TtC27xue_hua_navite_video_player22OpenMediaRequestBridge")
 @interface OpenMediaRequestBridge : NSObject
 - (nonnull instancetype)initWithUrl:(NSString * _Nonnull)url castUrl:(NSString * _Nullable)castUrl cacheKey:(NSString * _Nullable)cacheKey headers:(NSDictionary<id <NSCopying>, NSObject *> * _Nullable)headers enableCache:(NSNumber * _Nullable)enableCache OBJC_DESIGNATED_INITIALIZER;
+/// 待播放的媒体地址（<code>http(s)://</code>、<code>file://</code> 或本地回环代理地址）。
+/// Media URL to open (<code>http(s)://</code>, <code>file://</code>, or loopback proxy URL).
 @property (nonatomic, strong) NSString * _Nonnull url;
+/// 无线投屏接收端使用的原始远程地址。
+/// Original remote URL reserved for wireless casting receivers.
 @property (nonatomic, strong) NSString * _Nullable castUrl;
+/// 40 位十六进制 SHA-1 缓存键。
+/// 40-character hexadecimal SHA-1 cache key.
 @property (nonatomic, strong) NSString * _Nullable cacheKey;
+/// 自定义 HTTP 请求头映射。
+/// Optional custom HTTP request headers.
 @property (nonatomic, copy) NSDictionary<id <NSCopying>, NSObject *> * _Nullable headers;
+/// 本次打开是否启用缓存。
+/// Whether caching is enabled for this open request.
 @property (nonatomic, strong) NSNumber * _Nullable enableCache;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
@@ -508,28 +740,58 @@ SWIFT_CLASS("_TtC27xue_hua_navite_video_player24PlayerApiPigeonTypedData")
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
 
+/// 原生播放器上报至 Flutter 的通用事件载荷。
+/// Generic event payload emitted by the native player to Flutter.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 SWIFT_CLASS("_TtC27xue_hua_navite_video_player21PlayerEventDataBridge")
 @interface PlayerEventDataBridge : NSObject
 - (nonnull instancetype)initWithKind:(enum NativePlayerEventType)kind intValue:(NSNumber * _Nullable)intValue boolValue:(NSNumber * _Nullable)boolValue message:(NSString * _Nullable)message width:(NSNumber * _Nullable)width height:(NSNumber * _Nullable)height rotationDegrees:(NSNumber * _Nullable)rotationDegrees castState:(NSNumber * _Nullable)castState castDeviceName:(NSString * _Nullable)castDeviceName OBJC_DESIGNATED_INITIALIZER;
+/// 事件类型标识。
+/// Event kind discriminator.
 @property (nonatomic) enum NativePlayerEventType kind;
+/// 整型载荷（位置/缓冲/时长，单位毫秒）。
+/// Integer value payload (position/buffered/duration in ms).
 @property (nonatomic, strong) NSNumber * _Nullable intValue;
+/// 布尔载荷（播放中/缓冲中）。
+/// Boolean value payload (playing/buffering).
 @property (nonatomic, strong) NSNumber * _Nullable boolValue;
+/// 文本消息（错误原因等）。
+/// Optional error or diagnostic message.
 @property (nonatomic, strong) NSString * _Nullable message;
+/// 视频固有宽度（像素）。
+/// Intrinsic video width in pixels.
 @property (nonatomic, strong) NSNumber * _Nullable width;
+/// 视频固有高度（像素）。
+/// Intrinsic video height in pixels.
 @property (nonatomic, strong) NSNumber * _Nullable height;
+/// 视频旋转角度（<code>0</code>/<code>90</code>/<code>180</code>/<code>270</code>）。
+/// Video rotation angle in degrees (<code>0</code>/<code>90</code>/<code>180</code>/<code>270</code>).
 @property (nonatomic, strong) NSNumber * _Nullable rotationDegrees;
+/// 当前无线投屏状态。
+/// Current wireless cast state.
 @property (nonatomic, strong) NSNumber * _Nullable castState;
+/// 已连接的无线投屏设备名称。
+/// Name of the connected cast receiver device.
 @property (nonatomic, strong) NSString * _Nullable castDeviceName;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
 
+/// 原生宿主向 Flutter 主动推送事件与预缓存进度的 Pigeon 回调接口。
+/// Pigeon Flutter API invoked by native hosts to push player events, window
+/// fullscreen notifications, and background precache progress updates.
 /// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
 SWIFT_PROTOCOL("_TtP27xue_hua_navite_video_player22PlayerFlutterApiBridge_")
 @protocol PlayerFlutterApiBridge
+/// 推送播放器生命周期与状态事件 [event]。
+/// Dispatches a native player lifecycle or state [event] to Flutter.
 - (void)onPlayerEventWithPigeonVar_args:(NSData * _Nonnull)pigeonVar_args error:(PigeonError * _Nonnull)error completionHandler:(void (^ _Nonnull)(void))completionHandler;
+/// 推送原生桌面窗口全屏状态变更 [isFullscreen]。
+/// Dispatches a native desktop window fullscreen change [isFullscreen] to Flutter.
 - (void)onWindowFullscreenWithIsFullscreen:(BOOL)isFullscreenArg error:(PigeonError * _Nonnull)error completionHandler:(void (^ _Nonnull)(void))completionHandler;
+/// 推送后台预加载实时进度更新 [progress]。
+/// Dispatches a real-time background precache [progress] update to Flutter.
+- (void)onCacheProgressWithPigeonVar_args:(NSData * _Nonnull)pigeonVar_args error:(PigeonError * _Nonnull)error completionHandler:(void (^ _Nonnull)(void))completionHandler;
 @end
 
 SWIFT_CLASS("_TtC27xue_hua_navite_video_player25PlayerFlutterApiRegistrar")
@@ -559,55 +821,143 @@ SWIFT_CLASS("_TtC27xue_hua_navite_video_player18PlayerHostApiSetup")
 + (PlayerHostApiSetup * _Nullable)pigeonResolveInstanceWithEngineId:(int64_t)engineId affinityKey:(int64_t)affinityKey name:(NSString * _Nonnull)name SWIFT_WARN_UNUSED_RESULT;
 /// Returns the engine key <code>instance</code> was registered with, or <code>Int64.min</code> if unknown.
 + (int64_t)pigeonEngineKeyOf:(PlayerHostApiSetup * _Nonnull)instance SWIFT_WARN_UNUSED_RESULT;
+/// 创建原生播放器实例并返回纹理 ID（PlatformView 平台返回 <code>0</code>）。
+/// Creates the native player instance and returns a texture ID (<code>0</code> for PlatformView).
 - (void)createWithWrappedError:(PigeonError * _Nonnull)wrappedError completionHandler:(void (^ _Nonnull)(NSNumber * _Nullable))completionHandler;
+/// 打开指定媒体播放源请求 [request]。
+/// Opens the media source described by [request].
 - (void)openWithPigeonVar_args:(NSData * _Nonnull)pigeonVar_args wrappedError:(PigeonError * _Nonnull)wrappedError completionHandler:(void (^ _Nonnull)(void))completionHandler;
+/// 开始或恢复播放。
+/// Starts or resumes playback.
 - (void)playWithWrappedError:(PigeonError * _Nonnull)wrappedError;
+/// 暂停播放。
+/// Pauses playback.
 - (void)pauseWithWrappedError:(PigeonError * _Nonnull)wrappedError;
+/// 跳转至指定时间位置 [positionMs]（毫秒）。
+/// Seeks to [positionMs] in milliseconds.
 - (void)seekWithPositionMs:(int64_t)positionMsArg wrappedError:(PigeonError * _Nonnull)wrappedError;
+/// 设置播放音量 [volume]（<code>0.0..1.0</code>）。
+/// Sets audio output [volume] (<code>0.0..1.0</code>).
 - (void)setVolumeWithVolume:(double)volumeArg wrappedError:(PigeonError * _Nonnull)wrappedError;
+/// 设置播放倍速 [speed]。
+/// Sets playback rate [speed].
 - (void)setSpeedWithSpeed:(double)speedArg wrappedError:(PigeonError * _Nonnull)wrappedError;
+/// 设置视频画面宽高比适应模式 [mode]。
+/// Sets video scaling [mode].
 - (void)setAspectRatioModeWithMode:(int64_t)modeArg wrappedError:(PigeonError * _Nonnull)wrappedError;
+/// 上报 Flutter 视频视图尺寸与像素比（供桌面纹理渲染适配）。
+/// Reports Flutter view [width], [height], and [devicePixelRatio] to native hosts.
 - (void)setVideoViewSizeWithWidth:(double)widthArg height:(double)heightArg devicePixelRatio:(double)devicePixelRatioArg wrappedError:(PigeonError * _Nonnull)wrappedError;
+/// 唤起系统原生无线投屏选择器。
+/// Presents the native wireless cast route picker.
 - (void)showCastPickerWithWrappedError:(PigeonError * _Nonnull)wrappedError;
+/// 停止无线投屏并恢复本地播放。
+/// Disconnects wireless casting and returns playback locally.
 - (void)stopCastingWithWrappedError:(PigeonError * _Nonnull)wrappedError;
+/// 释放底层原生播放器资源。
+/// Disposes the native player and frees its resources.
 - (void)disposeWithWrappedError:(PigeonError * _Nonnull)wrappedError;
+/// 读取当前屏幕亮度（<code>0.0..1.0</code>）。
+/// Reads current screen brightness (<code>0.0..1.0</code>).
 - (NSNumber * _Nullable)getBrightnessWithWrappedError:(PigeonError * _Nonnull)wrappedError SWIFT_WARN_UNUSED_RESULT;
+/// 设置当前屏幕亮度 [value]（<code>0.0..1.0</code>）。
+/// Sets current screen brightness to [value] (<code>0.0..1.0</code>).
 - (void)setBrightnessWithValue:(double)valueArg wrappedError:(PigeonError * _Nonnull)wrappedError;
+/// 切换原生桌面窗口全屏状态 [value]。
+/// Toggles native desktop window fullscreen state to [value].
 - (void)setWindowFullscreenWithValue:(BOOL)valueArg wrappedError:(PigeonError * _Nonnull)wrappedError;
+/// 截取当前视频画面帧，返回 [SnapshotData]（失败返回 <code>null</code>）。
+/// Captures the current video frame as [SnapshotData], or <code>null</code> if unavailable.
 - (void)takeSnapshotWithWrappedError:(PigeonError * _Nonnull)wrappedError completionHandler:(void (^ _Nonnull)(NSData * _Nullable))completionHandler;
+/// 不起播探测媒体总时长（毫秒），失败或超时返回 <code>null</code>。
+/// Probes total media duration in milliseconds for [request], or <code>null</code> on failure/timeout.
 - (void)getDurationWithPigeonVar_args:(NSData * _Nonnull)pigeonVar_args wrappedError:(PigeonError * _Nonnull)wrappedError completionHandler:(void (^ _Nonnull)(NSNumber * _Nullable))completionHandler;
+/// 不起播抽取非黑候选封面帧列表。
+/// Extracts non-black candidate cover frames for [request].
 - (void)extractCoversWithPigeonVar_args:(NSData * _Nonnull)pigeonVar_args wrappedError:(PigeonError * _Nonnull)wrappedError completionHandler:(void (^ _Nonnull)(NSData * _Nullable))completionHandler;
+/// 同步全局缓存配置 [request] 至原生缓存引擎。
+/// Synchronizes global cache configuration [request] to the native cache engine.
 - (void)configureCacheWithPigeonVar_args:(NSData * _Nonnull)pigeonVar_args wrappedError:(PigeonError * _Nonnull)wrappedError completionHandler:(void (^ _Nonnull)(void))completionHandler;
+/// 启动后台预缓存任务 [request]。
+/// Starts a background precache task for [request].
 - (void)precacheWithPigeonVar_args:(NSData * _Nonnull)pigeonVar_args wrappedError:(PigeonError * _Nonnull)wrappedError completionHandler:(void (^ _Nonnull)(void))completionHandler;
+/// 取消指定 [cacheKey] 对应的进行中预缓存任务。
+/// Cancels an active precache task matching [cacheKey].
 - (void)cancelPrecacheWithCacheKey:(NSString * _Nonnull)cacheKeyArg wrappedError:(PigeonError * _Nonnull)wrappedError;
+/// 取消全部活跃与排队中的后台预缓存任务。
+/// Cancels all active and queued background precache tasks.
+- (void)cancelAllPrecachesWithWrappedError:(PigeonError * _Nonnull)wrappedError;
+/// 查询 [request] 对应的媒体是否已完成 100% 本地缓存。
+/// Returns <code>true</code> if the entry in [request] is 100% cached on disk.
 - (void)isCachedWithPigeonVar_args:(NSData * _Nonnull)pigeonVar_args wrappedError:(PigeonError * _Nonnull)wrappedError completionHandler:(void (^ _Nonnull)(NSNumber * _Nullable))completionHandler;
+/// 查询 [request] 对应的媒体缓存详细状态与分片进度快照。
+/// Returns a detailed [CacheStatusData] snapshot for the entry in [request].
+- (void)getCacheStatusWithPigeonVar_args:(NSData * _Nonnull)pigeonVar_args wrappedError:(PigeonError * _Nonnull)wrappedError completionHandler:(void (^ _Nonnull)(NSData * _Nullable))completionHandler;
+/// 获取指定缓存目录 [cacheDir] 当前占用的总字节数。
+/// Returns total disk bytes used under [cacheDir] (or the active default directory).
 - (void)getCacheSizeWithCacheDir:(NSString * _Nullable)cacheDirArg wrappedError:(PigeonError * _Nonnull)wrappedError completionHandler:(void (^ _Nonnull)(NSNumber * _Nullable))completionHandler;
+/// 删除 [request] 对应的单条磁盘缓存记录。
+/// Removes the single cached entry identified by [request].
 - (void)removeCacheWithPigeonVar_args:(NSData * _Nonnull)pigeonVar_args wrappedError:(PigeonError * _Nonnull)wrappedError completionHandler:(void (^ _Nonnull)(void))completionHandler;
+/// 清空指定缓存目录 [cacheDir] 下的所有非活跃缓存。
+/// Clears all non-pinned cached entries under [cacheDir].
 - (void)clearCacheWithCacheDir:(NSString * _Nullable)cacheDirArg wrappedError:(PigeonError * _Nonnull)wrappedError completionHandler:(void (^ _Nonnull)(void))completionHandler;
+/// 清理所有超过 TTL（<code>maxCacheAge</code>）且未被固定的过期缓存，返回释放的字节总数。
+/// Purges all non-pinned cached entries older than <code>maxCacheAge</code> and returns total freed bytes.
+- (void)clearExpiredCacheWithCacheDir:(NSString * _Nullable)cacheDirArg wrappedError:(PigeonError * _Nonnull)wrappedError completionHandler:(void (^ _Nonnull)(NSNumber * _Nullable))completionHandler;
+/// 引用计数加一，固定 [cacheKey] 防止活跃播放期间被 LRU 淘汰。
+/// Increments the pin reference count for [cacheKey] to protect it from LRU eviction.
 - (void)pinCacheKeyWithCacheKey:(NSString * _Nonnull)cacheKeyArg wrappedError:(PigeonError * _Nonnull)wrappedError;
+/// 引用计数减一，归零后解除 [cacheKey] 的 LRU 淘汰保护。
+/// Decrements the pin reference count for [cacheKey], releasing protection at zero.
 - (void)unpinCacheKeyWithCacheKey:(NSString * _Nonnull)cacheKeyArg wrappedError:(PigeonError * _Nonnull)wrappedError;
 @end
 
+/// 后台预缓存指定网络媒体的请求参数对象。
+/// Request payload for background precaching of a network media entry.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 SWIFT_CLASS("_TtC27xue_hua_navite_video_player21PrecacheRequestBridge")
 @interface PrecacheRequestBridge : NSObject
-- (nonnull instancetype)initWithUrl:(NSString * _Nonnull)url cacheKey:(NSString * _Nullable)cacheKey cacheDir:(NSString * _Nullable)cacheDir headers:(NSDictionary<id <NSCopying>, NSObject *> * _Nullable)headers preloadBytes:(NSNumber * _Nullable)preloadBytes maxSingleFileBytes:(int64_t)maxSingleFileBytes maxCacheBytes:(int64_t)maxCacheBytes OBJC_DESIGNATED_INITIALIZER;
+- (nonnull instancetype)initWithUrl:(NSString * _Nonnull)url cacheKey:(NSString * _Nullable)cacheKey cacheDir:(NSString * _Nullable)cacheDir headers:(NSDictionary<id <NSCopying>, NSObject *> * _Nullable)headers preloadBytes:(NSNumber * _Nullable)preloadBytes maxSingleFileBytes:(int64_t)maxSingleFileBytes maxCacheBytes:(int64_t)maxCacheBytes forceEnable:(BOOL)forceEnable OBJC_DESIGNATED_INITIALIZER;
+/// 目标网络媒体地址。
+/// Target network media URL.
 @property (nonatomic, strong) NSString * _Nonnull url;
+/// 可选 40 位 SHA-1 缓存键。
+/// Optional 40-character SHA-1 cache key.
 @property (nonatomic, strong) NSString * _Nullable cacheKey;
+/// 可选缓存根目录路径。
+/// Optional cache root directory path.
 @property (nonatomic, strong) NSString * _Nullable cacheDir;
+/// 可选自定义 HTTP 请求头。
+/// Optional custom HTTP request headers.
 @property (nonatomic, copy) NSDictionary<id <NSCopying>, NSObject *> * _Nullable headers;
+/// 可选预加载字节数上限（<code>null</code> 表示完整下载）。
+/// Optional byte limit for head precaching (<code>null</code> for full file).
 @property (nonatomic, strong) NSNumber * _Nullable preloadBytes;
+/// 单文件缓存上限（字节）。
+/// Maximum single-file size in bytes.
 @property (nonatomic) int64_t maxSingleFileBytes;
+/// 缓存总容量上限（字节）。
+/// Maximum total cache capacity in bytes.
 @property (nonatomic) int64_t maxCacheBytes;
+/// 是否忽略全局 <code>enabled == false</code> 强制允许本次单源预热。
+/// Whether to honor per-source <code>enableCache: true</code> even when global caching is disabled.
+@property (nonatomic) BOOL forceEnable;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
 
+/// 视频当前画面截图结果数据。
+/// Result payload returned by a video snapshot capture.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 SWIFT_CLASS("_TtC27xue_hua_navite_video_player18SnapshotDataBridge")
 @interface SnapshotDataBridge : NSObject
 - (nonnull instancetype)initWithBytes:(PlayerApiPigeonTypedData * _Nullable)bytes dataUri:(NSString * _Nullable)dataUri OBJC_DESIGNATED_INITIALIZER;
+/// PNG 编码的截图二进制字节。
+/// PNG-encoded snapshot image bytes.
 @property (nonatomic, strong) PlayerApiPigeonTypedData * _Nullable bytes;
+/// Base64 编码的 Data URI 字符串。
+/// Base64-encoded Data URI string.
 @property (nonatomic, strong) NSString * _Nullable dataUri;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");

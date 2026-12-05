@@ -132,7 +132,7 @@ See [CONTEXT.md](CONTEXT.md) for domain notes.
 
 ```yaml
 dependencies:
-  xue_hua_navite_video_player: ^2.9.1
+  xue_hua_navite_video_player: ^3.0.0
 ```
 
 ```bash
@@ -143,7 +143,7 @@ flutter pub get
 import 'package:xue_hua_navite_video_player/xue_hua_navite_video_player.dart';
 ```
 
-Public exports include: `VideoSource`, `VideoCacheConfig`, `VideoPlayerController`, `VideoPlayer`, `CorePlayer`, `LivePhotoPlayer`, `LivePhotoSource`, `VideoPlayerTheme`, `PlayState`, `CastState`, `AspectRatioMode`, `SkipSecondType`, `FullscreenGestureSideMapping`, `PlayerLockButtonPosition`, `PlayerHudKind`, `PlayerGestureHudContext`, `PlayerGestureHud`, `PlayerLockButton`, `VideoCoverFrame`, `NaviteFile`, `XueHuaNaviteVideoPlayer`, `PlayerScrubberSlider`, and `VideoPlayerSlotContext`.
+Public exports include: `VideoSource`, `VideoCacheConfig`, `VideoCacheState`, `VideoCacheStatus`, `VideoCacheProgress`, `VideoPlayerController`, `VideoPlayer`, `CorePlayer`, `LivePhotoPlayer`, `LivePhotoSource`, `VideoPlayerTheme`, `PlayState`, `CastState`, `AspectRatioMode`, `SkipSecondType`, `FullscreenGestureSideMapping`, `PlayerLockButtonPosition`, `PlayerHudKind`, `PlayerGestureHudContext`, `PlayerGestureHud`, `PlayerLockButton`, `VideoCoverFrame`, `NaviteFile`, `XueHuaNaviteVideoPlayer`, `PlayerScrubberSlider`, and `VideoPlayerSlotContext`.
 
 ---
 
@@ -336,18 +336,19 @@ flutter:
 
 ---
 
-## Media caching (play-while-caching & instant offline replay)
+## Media caching (multi-threaded segmented caching & instant offline replay)
 
-On-disk media caching is **enabled by default** (`maxCacheBytes = 512 MiB`, `maxSingleFileBytes = 256 MiB`). Existing `playNetwork(url)` calls automatically stream and persist segments on the first play and open instantly with zero network traffic on subsequent plays.
+On-disk multi-threaded segmented media caching is **enabled by default** (`maxCacheBytes = 512 MiB`, `maxSingleFileBytes = 256 MiB`, `concurrentDownloadThreads = 3`, `segmentSizeBytes = 2 MiB`, `minSegmentedFileSizeBytes = 4 MiB`, `prefetchAheadSegments = 3`). Existing `playNetwork(url)` calls automatically download segments concurrently with playback-cursor priority, seek preemption, intra-chunk breakpoint resume, and atomic promotion for zero-network instant replay.
 
-| Platform | Caching engine |
-| -------- | -------------- |
-| Android | Media3 `CacheDataSource` + `SimpleCache` + `LeastRecentlyUsedCacheEvictor` |
-| iOS / macOS | `file://` fast path when complete; `AVAssetResourceLoaderDelegate` sparse Range segments while streaming |
-| Windows / Linux | `file://` fast path when complete; `127.0.0.1` HTTP `206` Range proxy + `.seg` sparse segments while streaming |
-| Web | In-memory `Blob` LRU (`URL.createObjectURL`) when CORS allows, seamlessly falling back to `<video>` otherwise |
+| Platform | Caching engine (Schema v2) |
+| -------- | -------------------------- |
+| Android | Multi-threaded `ChunkedMediaDataSource` + `SegmentedDownloadScheduler` (`file://` fast path when complete; Media3 `SimpleCache` fallback for HLS/DASH) |
+| iOS / macOS | `file://` fast path when complete; streaming `URLSessionDataDelegate` multi-threaded `AVAssetResourceLoaderDelegate` segmented engine |
+| Windows / Linux | `file://` fast path when complete; `127.0.0.1` HTTP `206` Range proxy + multi-threaded `SegmentedDownloadScheduler` |
+| Web | Bounded-memory Range/segmented `Blob` LRU (`URL.createObjectURL`) when CORS allows, seamlessly falling back to `<video>` otherwise |
 
-- **Live / manifest bypass**: `.m3u8` (HLS), `.mpd` (DASH), and unknown-length live streams automatically bypass disk caching.
+- **Integrity & TTL**: Optional `ETag` / `Last-Modified` / `Content-Length` integrity checks on resume (`validateContentIntegrity: true`) and TTL expiration (`maxCacheAge`, `clearExpiredCache()`).
+- **Reference-counted pinning**: Active playback and `MediaProbe` calls use reference-counted `pin` / `unpin` so active entries are never evicted prematurely.
 - **Wireless Cast isolation**: Chromecast, AirPlay, and Windows Cast always receive the original remote `https://` URL even when local playback reads from `file://` or `127.0.0.1`.
 - **Live Photo reuse**: `LivePhotoSource.network` single-file Motion Photos and paired video tracks share the same cache governance (`cacheKey`, `headers`, `enableCache`).
 
@@ -358,21 +359,34 @@ await XueHuaNaviteVideoPlayer.instance.initialize(
     enabled: true,
     maxCacheBytes: 1024 * 1024 * 1024, // 1 GiB
     maxSingleFileBytes: 512 * 1024 * 1024, // 512 MiB
+    enableSegmentedDownload: true,
+    concurrentDownloadThreads: 3,
+    segmentSizeBytes: 2 * 1024 * 1024, // 2 MiB
+    prefetchAheadSegments: 3,
+    maxCacheAge: const Duration(days: 7),
     cacheKeyBuilder: (uri) => uri.replace(query: '').toString(),
   ),
 );
 
-// 2. Feed preloading (precache head bytes for instant first frame, or full file when preloadBytes is null)
+// 2. Feed preloading with real-time progress stream / per-call callback
 final nextSource = VideoSource.network('https://example.com/feed_2.mp4');
+final sub = XueHuaNaviteVideoPlayer.instance.precacheProgressStream.listen((p) {
+  debugPrint('${p.cacheKey}: ${p.state} ${p.progress} (${p.bytesPerSecond} B/s)');
+});
 await XueHuaNaviteVideoPlayer.instance.precache(
   nextSource,
-  preloadBytes: 2 * 1024 * 1024,
+  preloadBytes: 4 * 1024 * 1024,
+  onProgress: (p) => debugPrint('Active threads: ${p.activeThreads}'),
 );
 await XueHuaNaviteVideoPlayer.instance.cancelPrecache(nextSource);
+await XueHuaNaviteVideoPlayer.instance.cancelAllPrecaches();
+await sub.cancel();
 
-// 3. Query & manage cache (actively playing entries are automatically pinned against eviction)
+// 3. Query status & manage cache
+final VideoCacheStatus status = await XueHuaNaviteVideoPlayer.instance.getCacheStatus(nextSource);
 final bool hit = await XueHuaNaviteVideoPlayer.instance.isCached(nextSource);
 final int totalBytes = await XueHuaNaviteVideoPlayer.instance.getCacheSize();
+final int freedBytes = await XueHuaNaviteVideoPlayer.instance.clearExpiredCache();
 await XueHuaNaviteVideoPlayer.instance.removeCache(nextSource);
 await XueHuaNaviteVideoPlayer.instance.clearCache();
 ```

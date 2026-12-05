@@ -82,6 +82,8 @@ private func wrapNumber(number: Any) -> PlayerApiNumberWrapper {
       return PlayerApiNumberWrapper(number: NSNumber(value: value.rawValue), type: 5)
     case let value as NativePlayerEventType:
       return PlayerApiNumberWrapper(number: NSNumber(value: value.rawValue), type: 6)
+    case let value as NativeCacheState:
+      return PlayerApiNumberWrapper(number: NSNumber(value: value.rawValue), type: 7)
     default:
       return PlayerApiNumberWrapper(number: NSNumber(value: 0), type: 0)
   }
@@ -101,6 +103,8 @@ private func unwrapNumber(wrappedNumber: PlayerApiNumberWrapper) -> Any {
       return NativeCastState(rawValue: wrappedNumber.number.intValue)!
     case 6:
       return NativePlayerEventType(rawValue: wrappedNumber.number.intValue)!
+    case 7:
+      return NativeCacheState(rawValue: wrappedNumber.number.intValue)!
     default:
       return wrappedNumber.number.int64Value
   }
@@ -386,38 +390,139 @@ fileprivate enum PigeonEngineKeys {
   #endif
 }
 
+/// 画面宽高比适应模式枚举。
+///
+/// Native video aspect-ratio scaling mode enum.
 @objc enum NativeAspectRatioMode: Int, CaseIterable {
+  /// 保持宽高比完整适应容器（可能出现黑边）。
+  ///
+  /// Scales video proportionally to fit inside the viewport (letterbox/pillarbox).
   case fit = 0
+  /// 保持宽高比填满整个容器（可能裁剪边缘）。
+  ///
+  /// Scales video proportionally to fill the viewport (cropping overflow).
   case fill = 1
+  /// 不保持宽高比直接拉伸至填满容器。
+  ///
+  /// Stretches video to match the viewport bounds without preserving aspect ratio.
   case stretch = 2
 }
 
+/// 无线投屏会话状态枚举。
+///
+/// Native wireless cast session state enum.
 @objc enum NativeCastState: Int, CaseIterable {
+  /// 当前设备或环境不支持无线投屏。
+  ///
+  /// Wireless casting is unavailable on the current platform or environment.
   case unavailable = 0
+  /// 投屏功能可用但尚未连接任何设备。
+  ///
+  /// Casting is available and currently disconnected.
   case notConnected = 1
+  /// 正在建立与远程投屏设备的连接。
+  ///
+  /// Connecting to a remote cast receiver.
   case connecting = 2
+  /// 已成功连接至远程投屏设备。
+  ///
+  /// Connected to a remote cast receiver.
   case connected = 3
+  /// 正在断开与远程投屏设备的连接。
+  ///
+  /// Disconnecting from a remote cast receiver.
   case disconnecting = 4
 }
 
+/// 原生播放器事件类型枚举。
+///
+/// Native player event type enum.
 @objc enum NativePlayerEventType: Int, CaseIterable {
+  /// 当前播放进度位置更新事件（毫秒）。
+  ///
+  /// Current playback position update event (milliseconds).
   case position = 0
+  /// 当前已缓冲进度位置更新事件（毫秒）。
+  ///
+  /// Current buffered position update event (milliseconds).
   case buffered = 1
+  /// 媒体总时长解析完成事件（毫秒）。
+  ///
+  /// Total media duration resolved event (milliseconds).
   case duration = 2
+  /// 播放/暂停状态变更事件。
+  ///
+  /// Playing/paused state change event.
   case playing = 3
+  /// 缓冲加载状态变更事件。
+  ///
+  /// Buffering state change event.
   case buffering = 4
+  /// 播放错误事件。
+  ///
+  /// Playback error event.
   case error = 5
+  /// 媒体播放完成事件。
+  ///
+  /// Playback completion event.
   case completed = 6
+  /// 视频固有分辨率与旋转角度变更事件。
+  ///
+  /// Intrinsic video dimensions and rotation change event.
   case videoSize = 7
+  /// 无线投屏状态与设备名称变更事件。
+  ///
+  /// Wireless cast state and receiver name change event.
   case castState = 8
 }
 
+/// 原生磁盘缓存条目状态枚举。
+///
+/// Native on-disk cache entry state enum.
+@objc enum NativeCacheState: Int, CaseIterable {
+  /// 磁盘中不存在该媒体的缓存数据。
+  ///
+  /// No cached data exists on disk for this media entry.
+  case notCached = 0
+  /// 磁盘中已存在部分分片缓存，尚未完整落盘且当前无活跃下载任务。
+  ///
+  /// One or more segments are cached on disk, not yet complete, and idle.
+  case partial = 1
+  /// 正在活跃下载或后台预加载该媒体的分片数据。
+  ///
+  /// Actively downloading or precaching segments for this media entry.
+  case downloading = 2
+  /// 该媒体已 100% 完整缓存并提升为可直接播放的本地文件。
+  ///
+  /// Media is 100% cached and promoted to a complete playable local file.
+  case complete = 3
+}
+
+/// 打开媒体播放源的请求参数对象。
+///
+/// Request payload for opening a media source in the native player.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct OpenMediaRequest: Hashable, CustomStringConvertible {
+  /// 待播放的媒体地址（`http(s)://`、`file://` 或本地回环代理地址）。
+  ///
+  /// Media URL to open (`http(s)://`, `file://`, or loopback proxy URL).
   var url: String
+  /// 无线投屏接收端使用的原始远程地址。
+  ///
+  /// Original remote URL reserved for wireless casting receivers.
   var castUrl: String? = nil
+  /// 40 位十六进制 SHA-1 缓存键。
+  ///
+  /// 40-character hexadecimal SHA-1 cache key.
   var cacheKey: String? = nil
+  /// 自定义 HTTP 请求头映射。
+  ///
+  /// Optional custom HTTP request headers.
   var headers: [String: String]? = nil
+  /// 本次打开是否启用缓存。
+  ///
+  /// Whether caching is enabled for this open request.
   var enableCache: Bool? = nil
 
 
@@ -467,6 +572,10 @@ struct OpenMediaRequest: Hashable, CustomStringConvertible {
   }
 }
 
+/// 打开媒体播放源的请求参数对象。
+///
+/// Request payload for opening a media source in the native player.
+///
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 @objc class OpenMediaRequestBridge: NSObject {
   @objc init(
@@ -482,10 +591,25 @@ struct OpenMediaRequest: Hashable, CustomStringConvertible {
     self.headers = headers
     self.enableCache = enableCache
   }
+  /// 待播放的媒体地址（`http(s)://`、`file://` 或本地回环代理地址）。
+  ///
+  /// Media URL to open (`http(s)://`, `file://`, or loopback proxy URL).
   @objc var url: NSString
+  /// 无线投屏接收端使用的原始远程地址。
+  ///
+  /// Original remote URL reserved for wireless casting receivers.
   @objc var castUrl: NSString? = nil
+  /// 40 位十六进制 SHA-1 缓存键。
+  ///
+  /// 40-character hexadecimal SHA-1 cache key.
   @objc var cacheKey: NSString? = nil
+  /// 自定义 HTTP 请求头映射。
+  ///
+  /// Optional custom HTTP request headers.
   @objc var headers: [NSObject: NSObject]? = nil
+  /// 本次打开是否启用缓存。
+  ///
+  /// Whether caching is enabled for this open request.
   @objc var enableCache: NSNumber? = nil
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -512,11 +636,27 @@ struct OpenMediaRequest: Hashable, CustomStringConvertible {
   }
 }
 
+/// 不起播探测媒体总时长的请求参数对象。
+///
+/// Request payload for probing media duration without starting playback.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct DurationProbeRequest: Hashable, CustomStringConvertible {
+  /// 目标媒体地址。
+  ///
+  /// Target media URL or local file path.
   var url: String
+  /// 探测超时时间（毫秒）。
+  ///
+  /// Probe timeout in milliseconds.
   var timeoutMs: Int64
+  /// 可选缓存键。
+  ///
+  /// Optional cache key.
   var cacheKey: String? = nil
+  /// 可选自定义 HTTP 请求头。
+  ///
+  /// Optional custom HTTP request headers.
   var headers: [String: String]? = nil
 
 
@@ -562,6 +702,10 @@ struct DurationProbeRequest: Hashable, CustomStringConvertible {
   }
 }
 
+/// 不起播探测媒体总时长的请求参数对象。
+///
+/// Request payload for probing media duration without starting playback.
+///
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 @objc class DurationProbeRequestBridge: NSObject {
   @objc init(
@@ -575,9 +719,21 @@ struct DurationProbeRequest: Hashable, CustomStringConvertible {
     self.cacheKey = cacheKey
     self.headers = headers
   }
+  /// 目标媒体地址。
+  ///
+  /// Target media URL or local file path.
   @objc var url: NSString
+  /// 探测超时时间（毫秒）。
+  ///
+  /// Probe timeout in milliseconds.
   @objc var timeoutMs: Int64
+  /// 可选缓存键。
+  ///
+  /// Optional cache key.
   @objc var cacheKey: NSString? = nil
+  /// 可选自定义 HTTP 请求头。
+  ///
+  /// Optional custom HTTP request headers.
   @objc var headers: [NSObject: NSObject]? = nil
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -602,14 +758,39 @@ struct DurationProbeRequest: Hashable, CustomStringConvertible {
   }
 }
 
+/// 不起播抽取视频候选封面帧的请求参数对象。
+///
+/// Request payload for extracting candidate video cover frames without playback.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct CoverExtractRequest: Hashable, CustomStringConvertible {
+  /// 目标媒体地址。
+  ///
+  /// Target media URL or local file path.
   var url: String
+  /// 期望返回的封面帧数量。
+  ///
+  /// Desired number of returned cover frames.
   var count: Int64
+  /// 内部采样候选帧总数。
+  ///
+  /// Total number of candidate timestamps sampled.
   var candidates: Int64
+  /// 过滤暗帧/黑帧的最小平均亮度阈值（`0.0..1.0`）。
+  ///
+  /// Minimum average brightness threshold (`0.0..1.0`) to reject dark frames.
   var minBrightness: Double
+  /// 提取出的封面图落盘目录。
+  ///
+  /// Output directory where extracted cover PNG files are saved.
   var outputDir: String
+  /// 可选缓存键。
+  ///
+  /// Optional cache key.
   var cacheKey: String? = nil
+  /// 可选自定义 HTTP 请求头。
+  ///
+  /// Optional custom HTTP request headers.
   var headers: [String: String]? = nil
 
 
@@ -667,6 +848,10 @@ struct CoverExtractRequest: Hashable, CustomStringConvertible {
   }
 }
 
+/// 不起播抽取视频候选封面帧的请求参数对象。
+///
+/// Request payload for extracting candidate video cover frames without playback.
+///
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 @objc class CoverExtractRequestBridge: NSObject {
   @objc init(
@@ -686,12 +871,33 @@ struct CoverExtractRequest: Hashable, CustomStringConvertible {
     self.cacheKey = cacheKey
     self.headers = headers
   }
+  /// 目标媒体地址。
+  ///
+  /// Target media URL or local file path.
   @objc var url: NSString
+  /// 期望返回的封面帧数量。
+  ///
+  /// Desired number of returned cover frames.
   @objc var count: Int64
+  /// 内部采样候选帧总数。
+  ///
+  /// Total number of candidate timestamps sampled.
   @objc var candidates: Int64
+  /// 过滤暗帧/黑帧的最小平均亮度阈值（`0.0..1.0`）。
+  ///
+  /// Minimum average brightness threshold (`0.0..1.0`) to reject dark frames.
   @objc var minBrightness: Double
+  /// 提取出的封面图落盘目录。
+  ///
+  /// Output directory where extracted cover PNG files are saved.
   @objc var outputDir: NSString
+  /// 可选缓存键。
+  ///
+  /// Optional cache key.
   @objc var cacheKey: NSString? = nil
+  /// 可选自定义 HTTP 请求头。
+  ///
+  /// Optional custom HTTP request headers.
   @objc var headers: [NSObject: NSObject]? = nil
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -722,10 +928,23 @@ struct CoverExtractRequest: Hashable, CustomStringConvertible {
   }
 }
 
+/// 单张抽取出的视频封面候选帧数据。
+///
+/// Metadata and file location of a single extracted candidate cover frame.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct CoverFrameData: Hashable, CustomStringConvertible {
+  /// 封面图文件路径或 Data URI。
+  ///
+  /// Cover image file path or Data URI.
   var path: String
+  /// 帧采样位置（毫秒）。
+  ///
+  /// Frame timestamp in milliseconds.
   var positionMs: Int64
+  /// 画面 Rec.601 平均亮度（`0.0..1.0`）。
+  ///
+  /// Average Rec.601 frame luminance (`0.0..1.0`).
   var brightness: Double
 
 
@@ -767,6 +986,10 @@ struct CoverFrameData: Hashable, CustomStringConvertible {
   }
 }
 
+/// 单张抽取出的视频封面候选帧数据。
+///
+/// Metadata and file location of a single extracted candidate cover frame.
+///
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 @objc class CoverFrameDataBridge: NSObject {
   @objc init(
@@ -778,8 +1001,17 @@ struct CoverFrameData: Hashable, CustomStringConvertible {
     self.positionMs = positionMs
     self.brightness = brightness
   }
+  /// 封面图文件路径或 Data URI。
+  ///
+  /// Cover image file path or Data URI.
   @objc var path: NSString
+  /// 帧采样位置（毫秒）。
+  ///
+  /// Frame timestamp in milliseconds.
   @objc var positionMs: Int64
+  /// 画面 Rec.601 平均亮度（`0.0..1.0`）。
+  ///
+  /// Average Rec.601 frame luminance (`0.0..1.0`).
   @objc var brightness: Double
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -802,9 +1034,19 @@ struct CoverFrameData: Hashable, CustomStringConvertible {
   }
 }
 
+/// 视频当前画面截图结果数据。
+///
+/// Result payload returned by a video snapshot capture.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct SnapshotData: Hashable, CustomStringConvertible {
+  /// PNG 编码的截图二进制字节。
+  ///
+  /// PNG-encoded snapshot image bytes.
   var bytes: [UInt8]? = nil
+  /// Base64 编码的 Data URI 字符串。
+  ///
+  /// Base64-encoded Data URI string.
   var dataUri: String? = nil
 
 
@@ -842,6 +1084,10 @@ struct SnapshotData: Hashable, CustomStringConvertible {
   }
 }
 
+/// 视频当前画面截图结果数据。
+///
+/// Result payload returned by a video snapshot capture.
+///
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 @objc class SnapshotDataBridge: NSObject {
   @objc init(
@@ -851,7 +1097,13 @@ struct SnapshotData: Hashable, CustomStringConvertible {
     self.bytes = bytes
     self.dataUri = dataUri
   }
+  /// PNG 编码的截图二进制字节。
+  ///
+  /// PNG-encoded snapshot image bytes.
   @objc var bytes: PlayerApiPigeonTypedData? = nil
+  /// Base64 编码的 Data URI 字符串。
+  ///
+  /// Base64-encoded Data URI string.
   @objc var dataUri: NSString? = nil
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -872,12 +1124,80 @@ struct SnapshotData: Hashable, CustomStringConvertible {
   }
 }
 
+/// 同步至原生缓存引擎的全局磁盘缓存与多线程分片下载配置请求。
+///
+/// Global disk cache and multi-threaded segmented download configuration synced to native engines.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct CacheConfigRequest: Hashable, CustomStringConvertible {
+  /// 是否全局启用磁盘缓存。
+  ///
+  /// Whether disk caching is globally enabled.
   var enabled: Bool
+  /// 磁盘缓存总容量上限（字节）。
+  ///
+  /// Maximum total disk cache capacity in bytes.
   var maxCacheBytes: Int64
+  /// 单个文件允许写入缓存的最大字节数。
+  ///
+  /// Maximum single-file size in bytes eligible for caching.
   var maxSingleFileBytes: Int64
+  /// 可选自定义缓存根目录路径。
+  ///
+  /// Optional custom cache root directory path.
   var cacheDir: String? = nil
+  /// 是否启用多线程分片并发下载。
+  ///
+  /// Whether multi-threaded segmented downloading is enabled.
+  var enableSegmentedDownload: Bool
+  /// 单媒体最大并发下载线程数（`1..16`，默认 `3`）。
+  ///
+  /// Maximum concurrent download threads per media item (`1..16`, default `3`).
+  var concurrentDownloadThreads: Int64
+  /// 固定分片大小（字节，默认 2 MiB）。
+  ///
+  /// Fixed segment size in bytes (default 2 MiB).
+  var segmentSizeBytes: Int64
+  /// 启用多线程分片下载的最小文件体积阈值（字节，默认 4 MiB）。
+  ///
+  /// Minimum file size in bytes required to activate segmented mode (default 4 MiB).
+  var minSegmentedFileSizeBytes: Int64
+  /// 播放游标前方并发预取的分片数量（默认 `3`）。
+  ///
+  /// Number of lookahead segments ahead of the playback cursor to prefetch (default `3`).
+  var prefetchAheadSegments: Int64
+  /// HTTP 建立连接超时时长（毫秒，默认 `15000`）。
+  ///
+  /// HTTP connection timeout in milliseconds (default `15000`).
+  var connectTimeoutMs: Int64
+  /// HTTP 读取分片数据超时时长（毫秒，默认 `20000`）。
+  ///
+  /// HTTP socket read timeout in milliseconds (default `20000`).
+  var readTimeoutMs: Int64
+  /// 单分片遭遇瞬时错误时的最大重试次数（默认 `3`）。
+  ///
+  /// Maximum retry attempts per segment on transient errors (default `3`).
+  var maxRetryCount: Int64
+  /// 指数退避重试的基础延迟时间（毫秒，默认 `500`）。
+  ///
+  /// Base delay in milliseconds for exponential retry backoff (default `500`).
+  var retryBaseDelayMs: Int64
+  /// 全局并发预加载任务队列上限（默认 `2`）。
+  ///
+  /// Global maximum concurrent precache tasks (default `2`).
+  var maxConcurrentPrecacheTasks: Int64
+  /// 可选全局默认 HTTP 请求头。
+  ///
+  /// Optional global default HTTP request headers.
+  var defaultHeaders: [String: String]? = nil
+  /// 可选缓存过期时间 TTL（毫秒，`null` 表示永不过期）。
+  ///
+  /// Optional cache entry TTL in milliseconds (`null` means never expire).
+  var maxCacheAgeMs: Int64? = nil
+  /// 断点续传时是否校验 `ETag` / `Last-Modified` / `Content-Length` 一致性（默认 `true`）。
+  ///
+  /// Whether to validate `ETag` / `Last-Modified` / `Content-Length` on resume (default `true`).
+  var validateContentIntegrity: Bool
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -886,12 +1206,38 @@ struct CacheConfigRequest: Hashable, CustomStringConvertible {
     let maxCacheBytes = pigeonVar_list[1] as! Int64
     let maxSingleFileBytes = pigeonVar_list[2] as! Int64
     let cacheDir: String? = nilOrValue(pigeonVar_list[3])
+    let enableSegmentedDownload = pigeonVar_list[4] as! Bool
+    let concurrentDownloadThreads = pigeonVar_list[5] as! Int64
+    let segmentSizeBytes = pigeonVar_list[6] as! Int64
+    let minSegmentedFileSizeBytes = pigeonVar_list[7] as! Int64
+    let prefetchAheadSegments = pigeonVar_list[8] as! Int64
+    let connectTimeoutMs = pigeonVar_list[9] as! Int64
+    let readTimeoutMs = pigeonVar_list[10] as! Int64
+    let maxRetryCount = pigeonVar_list[11] as! Int64
+    let retryBaseDelayMs = pigeonVar_list[12] as! Int64
+    let maxConcurrentPrecacheTasks = pigeonVar_list[13] as! Int64
+    let defaultHeaders: [String: String]? = nilOrValue(pigeonVar_list[14])
+    let maxCacheAgeMs: Int64? = nilOrValue(pigeonVar_list[15])
+    let validateContentIntegrity = pigeonVar_list[16] as! Bool
 
     return CacheConfigRequest(
       enabled: enabled,
       maxCacheBytes: maxCacheBytes,
       maxSingleFileBytes: maxSingleFileBytes,
-      cacheDir: cacheDir
+      cacheDir: cacheDir,
+      enableSegmentedDownload: enableSegmentedDownload,
+      concurrentDownloadThreads: concurrentDownloadThreads,
+      segmentSizeBytes: segmentSizeBytes,
+      minSegmentedFileSizeBytes: minSegmentedFileSizeBytes,
+      prefetchAheadSegments: prefetchAheadSegments,
+      connectTimeoutMs: connectTimeoutMs,
+      readTimeoutMs: readTimeoutMs,
+      maxRetryCount: maxRetryCount,
+      retryBaseDelayMs: retryBaseDelayMs,
+      maxConcurrentPrecacheTasks: maxConcurrentPrecacheTasks,
+      defaultHeaders: defaultHeaders,
+      maxCacheAgeMs: maxCacheAgeMs,
+      validateContentIntegrity: validateContentIntegrity
     )
   }
   func toList() -> [Any?] {
@@ -900,13 +1246,26 @@ struct CacheConfigRequest: Hashable, CustomStringConvertible {
       maxCacheBytes,
       maxSingleFileBytes,
       cacheDir,
+      enableSegmentedDownload,
+      concurrentDownloadThreads,
+      segmentSizeBytes,
+      minSegmentedFileSizeBytes,
+      prefetchAheadSegments,
+      connectTimeoutMs,
+      readTimeoutMs,
+      maxRetryCount,
+      retryBaseDelayMs,
+      maxConcurrentPrecacheTasks,
+      defaultHeaders,
+      maxCacheAgeMs,
+      validateContentIntegrity,
     ]
   }
   static func == (lhs: CacheConfigRequest, rhs: CacheConfigRequest) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return PlayerApiPigeonInternal.deepEquals(lhs.enabled, rhs.enabled) && PlayerApiPigeonInternal.deepEquals(lhs.maxCacheBytes, rhs.maxCacheBytes) && PlayerApiPigeonInternal.deepEquals(lhs.maxSingleFileBytes, rhs.maxSingleFileBytes) && PlayerApiPigeonInternal.deepEquals(lhs.cacheDir, rhs.cacheDir)
+    return PlayerApiPigeonInternal.deepEquals(lhs.enabled, rhs.enabled) && PlayerApiPigeonInternal.deepEquals(lhs.maxCacheBytes, rhs.maxCacheBytes) && PlayerApiPigeonInternal.deepEquals(lhs.maxSingleFileBytes, rhs.maxSingleFileBytes) && PlayerApiPigeonInternal.deepEquals(lhs.cacheDir, rhs.cacheDir) && PlayerApiPigeonInternal.deepEquals(lhs.enableSegmentedDownload, rhs.enableSegmentedDownload) && PlayerApiPigeonInternal.deepEquals(lhs.concurrentDownloadThreads, rhs.concurrentDownloadThreads) && PlayerApiPigeonInternal.deepEquals(lhs.segmentSizeBytes, rhs.segmentSizeBytes) && PlayerApiPigeonInternal.deepEquals(lhs.minSegmentedFileSizeBytes, rhs.minSegmentedFileSizeBytes) && PlayerApiPigeonInternal.deepEquals(lhs.prefetchAheadSegments, rhs.prefetchAheadSegments) && PlayerApiPigeonInternal.deepEquals(lhs.connectTimeoutMs, rhs.connectTimeoutMs) && PlayerApiPigeonInternal.deepEquals(lhs.readTimeoutMs, rhs.readTimeoutMs) && PlayerApiPigeonInternal.deepEquals(lhs.maxRetryCount, rhs.maxRetryCount) && PlayerApiPigeonInternal.deepEquals(lhs.retryBaseDelayMs, rhs.retryBaseDelayMs) && PlayerApiPigeonInternal.deepEquals(lhs.maxConcurrentPrecacheTasks, rhs.maxConcurrentPrecacheTasks) && PlayerApiPigeonInternal.deepEquals(lhs.defaultHeaders, rhs.defaultHeaders) && PlayerApiPigeonInternal.deepEquals(lhs.maxCacheAgeMs, rhs.maxCacheAgeMs) && PlayerApiPigeonInternal.deepEquals(lhs.validateContentIntegrity, rhs.validateContentIntegrity)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -915,30 +1274,137 @@ struct CacheConfigRequest: Hashable, CustomStringConvertible {
     PlayerApiPigeonInternal.deepHash(value: maxCacheBytes, hasher: &hasher)
     PlayerApiPigeonInternal.deepHash(value: maxSingleFileBytes, hasher: &hasher)
     PlayerApiPigeonInternal.deepHash(value: cacheDir, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: enableSegmentedDownload, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: concurrentDownloadThreads, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: segmentSizeBytes, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: minSegmentedFileSizeBytes, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: prefetchAheadSegments, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: connectTimeoutMs, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: readTimeoutMs, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: maxRetryCount, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: retryBaseDelayMs, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: maxConcurrentPrecacheTasks, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: defaultHeaders, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: maxCacheAgeMs, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: validateContentIntegrity, hasher: &hasher)
   }
 
   public var description: String {
-    return "CacheConfigRequest(enabled: \(String(describing: enabled)), maxCacheBytes: \(String(describing: maxCacheBytes)), maxSingleFileBytes: \(String(describing: maxSingleFileBytes)), cacheDir: \(String(describing: cacheDir)))"
+    return "CacheConfigRequest(enabled: \(String(describing: enabled)), maxCacheBytes: \(String(describing: maxCacheBytes)), maxSingleFileBytes: \(String(describing: maxSingleFileBytes)), cacheDir: \(String(describing: cacheDir)), enableSegmentedDownload: \(String(describing: enableSegmentedDownload)), concurrentDownloadThreads: \(String(describing: concurrentDownloadThreads)), segmentSizeBytes: \(String(describing: segmentSizeBytes)), minSegmentedFileSizeBytes: \(String(describing: minSegmentedFileSizeBytes)), prefetchAheadSegments: \(String(describing: prefetchAheadSegments)), connectTimeoutMs: \(String(describing: connectTimeoutMs)), readTimeoutMs: \(String(describing: readTimeoutMs)), maxRetryCount: \(String(describing: maxRetryCount)), retryBaseDelayMs: \(String(describing: retryBaseDelayMs)), maxConcurrentPrecacheTasks: \(String(describing: maxConcurrentPrecacheTasks)), defaultHeaders: \(String(describing: defaultHeaders)), maxCacheAgeMs: \(String(describing: maxCacheAgeMs)), validateContentIntegrity: \(String(describing: validateContentIntegrity)))"
   }
 }
 
+/// 同步至原生缓存引擎的全局磁盘缓存与多线程分片下载配置请求。
+///
+/// Global disk cache and multi-threaded segmented download configuration synced to native engines.
+///
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 @objc class CacheConfigRequestBridge: NSObject {
   @objc init(
     enabled: Bool,
     maxCacheBytes: Int64,
     maxSingleFileBytes: Int64,
-    cacheDir: NSString? = nil
+    cacheDir: NSString? = nil,
+    enableSegmentedDownload: Bool,
+    concurrentDownloadThreads: Int64,
+    segmentSizeBytes: Int64,
+    minSegmentedFileSizeBytes: Int64,
+    prefetchAheadSegments: Int64,
+    connectTimeoutMs: Int64,
+    readTimeoutMs: Int64,
+    maxRetryCount: Int64,
+    retryBaseDelayMs: Int64,
+    maxConcurrentPrecacheTasks: Int64,
+    defaultHeaders: [NSObject: NSObject]? = nil,
+    maxCacheAgeMs: NSNumber? = nil,
+    validateContentIntegrity: Bool
   ) {
     self.enabled = enabled
     self.maxCacheBytes = maxCacheBytes
     self.maxSingleFileBytes = maxSingleFileBytes
     self.cacheDir = cacheDir
+    self.enableSegmentedDownload = enableSegmentedDownload
+    self.concurrentDownloadThreads = concurrentDownloadThreads
+    self.segmentSizeBytes = segmentSizeBytes
+    self.minSegmentedFileSizeBytes = minSegmentedFileSizeBytes
+    self.prefetchAheadSegments = prefetchAheadSegments
+    self.connectTimeoutMs = connectTimeoutMs
+    self.readTimeoutMs = readTimeoutMs
+    self.maxRetryCount = maxRetryCount
+    self.retryBaseDelayMs = retryBaseDelayMs
+    self.maxConcurrentPrecacheTasks = maxConcurrentPrecacheTasks
+    self.defaultHeaders = defaultHeaders
+    self.maxCacheAgeMs = maxCacheAgeMs
+    self.validateContentIntegrity = validateContentIntegrity
   }
+  /// 是否全局启用磁盘缓存。
+  ///
+  /// Whether disk caching is globally enabled.
   @objc var enabled: Bool
+  /// 磁盘缓存总容量上限（字节）。
+  ///
+  /// Maximum total disk cache capacity in bytes.
   @objc var maxCacheBytes: Int64
+  /// 单个文件允许写入缓存的最大字节数。
+  ///
+  /// Maximum single-file size in bytes eligible for caching.
   @objc var maxSingleFileBytes: Int64
+  /// 可选自定义缓存根目录路径。
+  ///
+  /// Optional custom cache root directory path.
   @objc var cacheDir: NSString? = nil
+  /// 是否启用多线程分片并发下载。
+  ///
+  /// Whether multi-threaded segmented downloading is enabled.
+  @objc var enableSegmentedDownload: Bool
+  /// 单媒体最大并发下载线程数（`1..16`，默认 `3`）。
+  ///
+  /// Maximum concurrent download threads per media item (`1..16`, default `3`).
+  @objc var concurrentDownloadThreads: Int64
+  /// 固定分片大小（字节，默认 2 MiB）。
+  ///
+  /// Fixed segment size in bytes (default 2 MiB).
+  @objc var segmentSizeBytes: Int64
+  /// 启用多线程分片下载的最小文件体积阈值（字节，默认 4 MiB）。
+  ///
+  /// Minimum file size in bytes required to activate segmented mode (default 4 MiB).
+  @objc var minSegmentedFileSizeBytes: Int64
+  /// 播放游标前方并发预取的分片数量（默认 `3`）。
+  ///
+  /// Number of lookahead segments ahead of the playback cursor to prefetch (default `3`).
+  @objc var prefetchAheadSegments: Int64
+  /// HTTP 建立连接超时时长（毫秒，默认 `15000`）。
+  ///
+  /// HTTP connection timeout in milliseconds (default `15000`).
+  @objc var connectTimeoutMs: Int64
+  /// HTTP 读取分片数据超时时长（毫秒，默认 `20000`）。
+  ///
+  /// HTTP socket read timeout in milliseconds (default `20000`).
+  @objc var readTimeoutMs: Int64
+  /// 单分片遭遇瞬时错误时的最大重试次数（默认 `3`）。
+  ///
+  /// Maximum retry attempts per segment on transient errors (default `3`).
+  @objc var maxRetryCount: Int64
+  /// 指数退避重试的基础延迟时间（毫秒，默认 `500`）。
+  ///
+  /// Base delay in milliseconds for exponential retry backoff (default `500`).
+  @objc var retryBaseDelayMs: Int64
+  /// 全局并发预加载任务队列上限（默认 `2`）。
+  ///
+  /// Global maximum concurrent precache tasks (default `2`).
+  @objc var maxConcurrentPrecacheTasks: Int64
+  /// 可选全局默认 HTTP 请求头。
+  ///
+  /// Optional global default HTTP request headers.
+  @objc var defaultHeaders: [NSObject: NSObject]? = nil
+  /// 可选缓存过期时间 TTL（毫秒，`null` 表示永不过期）。
+  ///
+  /// Optional cache entry TTL in milliseconds (`null` means never expire).
+  @objc var maxCacheAgeMs: NSNumber? = nil
+  /// 断点续传时是否校验 `ETag` / `Last-Modified` / `Content-Length` 一致性（默认 `true`）。
+  ///
+  /// Whether to validate `ETag` / `Last-Modified` / `Content-Length` on resume (default `true`).
+  @objc var validateContentIntegrity: Bool
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
   static func fromSwift(_ pigeonVar_Class: CacheConfigRequest?) -> CacheConfigRequestBridge? {
@@ -950,6 +1416,19 @@ struct CacheConfigRequest: Hashable, CustomStringConvertible {
       maxCacheBytes: pigeonVar_Class!.maxCacheBytes,
       maxSingleFileBytes: pigeonVar_Class!.maxSingleFileBytes,
       cacheDir: pigeonVar_Class!.cacheDir as NSString?,
+      enableSegmentedDownload: pigeonVar_Class!.enableSegmentedDownload,
+      concurrentDownloadThreads: pigeonVar_Class!.concurrentDownloadThreads,
+      segmentSizeBytes: pigeonVar_Class!.segmentSizeBytes,
+      minSegmentedFileSizeBytes: pigeonVar_Class!.minSegmentedFileSizeBytes,
+      prefetchAheadSegments: pigeonVar_Class!.prefetchAheadSegments,
+      connectTimeoutMs: pigeonVar_Class!.connectTimeoutMs,
+      readTimeoutMs: pigeonVar_Class!.readTimeoutMs,
+      maxRetryCount: pigeonVar_Class!.maxRetryCount,
+      retryBaseDelayMs: pigeonVar_Class!.retryBaseDelayMs,
+      maxConcurrentPrecacheTasks: pigeonVar_Class!.maxConcurrentPrecacheTasks,
+      defaultHeaders: _PigeonFfiCodec.writeValue(value: pigeonVar_Class!.defaultHeaders) as? [NSObject: NSObject],
+      maxCacheAgeMs: PlayerApiPigeonInternal.isNullish(pigeonVar_Class!.maxCacheAgeMs) ? nil : NSNumber(value: pigeonVar_Class!.maxCacheAgeMs!),
+      validateContentIntegrity: pigeonVar_Class!.validateContentIntegrity,
     )
   }
   func toSwift() -> CacheConfigRequest {
@@ -958,19 +1437,61 @@ struct CacheConfigRequest: Hashable, CustomStringConvertible {
       maxCacheBytes: maxCacheBytes,
       maxSingleFileBytes: maxSingleFileBytes,
       cacheDir: cacheDir as String?,
+      enableSegmentedDownload: enableSegmentedDownload,
+      concurrentDownloadThreads: concurrentDownloadThreads,
+      segmentSizeBytes: segmentSizeBytes,
+      minSegmentedFileSizeBytes: minSegmentedFileSizeBytes,
+      prefetchAheadSegments: prefetchAheadSegments,
+      connectTimeoutMs: connectTimeoutMs,
+      readTimeoutMs: readTimeoutMs,
+      maxRetryCount: maxRetryCount,
+      retryBaseDelayMs: retryBaseDelayMs,
+      maxConcurrentPrecacheTasks: maxConcurrentPrecacheTasks,
+      defaultHeaders: _PigeonFfiCodec.readValue(value: defaultHeaders as NSObject?, type: "String", type2: "String") as? [String: String],
+      maxCacheAgeMs: PlayerApiPigeonInternal.isNullish(maxCacheAgeMs) ? nil : maxCacheAgeMs!.int64Value,
+      validateContentIntegrity: validateContentIntegrity,
     )
   }
 }
 
+/// 后台预缓存指定网络媒体的请求参数对象。
+///
+/// Request payload for background precaching of a network media entry.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct PrecacheRequest: Hashable, CustomStringConvertible {
+  /// 目标网络媒体地址。
+  ///
+  /// Target network media URL.
   var url: String
+  /// 可选 40 位 SHA-1 缓存键。
+  ///
+  /// Optional 40-character SHA-1 cache key.
   var cacheKey: String? = nil
+  /// 可选缓存根目录路径。
+  ///
+  /// Optional cache root directory path.
   var cacheDir: String? = nil
+  /// 可选自定义 HTTP 请求头。
+  ///
+  /// Optional custom HTTP request headers.
   var headers: [String: String]? = nil
+  /// 可选预加载字节数上限（`null` 表示完整下载）。
+  ///
+  /// Optional byte limit for head precaching (`null` for full file).
   var preloadBytes: Int64? = nil
+  /// 单文件缓存上限（字节）。
+  ///
+  /// Maximum single-file size in bytes.
   var maxSingleFileBytes: Int64
+  /// 缓存总容量上限（字节）。
+  ///
+  /// Maximum total cache capacity in bytes.
   var maxCacheBytes: Int64
+  /// 是否忽略全局 `enabled == false` 强制允许本次单源预热。
+  ///
+  /// Whether to honor per-source `enableCache: true` even when global caching is disabled.
+  var forceEnable: Bool
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -982,6 +1503,7 @@ struct PrecacheRequest: Hashable, CustomStringConvertible {
     let preloadBytes: Int64? = nilOrValue(pigeonVar_list[4])
     let maxSingleFileBytes = pigeonVar_list[5] as! Int64
     let maxCacheBytes = pigeonVar_list[6] as! Int64
+    let forceEnable = pigeonVar_list[7] as! Bool
 
     return PrecacheRequest(
       url: url,
@@ -990,7 +1512,8 @@ struct PrecacheRequest: Hashable, CustomStringConvertible {
       headers: headers,
       preloadBytes: preloadBytes,
       maxSingleFileBytes: maxSingleFileBytes,
-      maxCacheBytes: maxCacheBytes
+      maxCacheBytes: maxCacheBytes,
+      forceEnable: forceEnable
     )
   }
   func toList() -> [Any?] {
@@ -1002,13 +1525,14 @@ struct PrecacheRequest: Hashable, CustomStringConvertible {
       preloadBytes,
       maxSingleFileBytes,
       maxCacheBytes,
+      forceEnable,
     ]
   }
   static func == (lhs: PrecacheRequest, rhs: PrecacheRequest) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return PlayerApiPigeonInternal.deepEquals(lhs.url, rhs.url) && PlayerApiPigeonInternal.deepEquals(lhs.cacheKey, rhs.cacheKey) && PlayerApiPigeonInternal.deepEquals(lhs.cacheDir, rhs.cacheDir) && PlayerApiPigeonInternal.deepEquals(lhs.headers, rhs.headers) && PlayerApiPigeonInternal.deepEquals(lhs.preloadBytes, rhs.preloadBytes) && PlayerApiPigeonInternal.deepEquals(lhs.maxSingleFileBytes, rhs.maxSingleFileBytes) && PlayerApiPigeonInternal.deepEquals(lhs.maxCacheBytes, rhs.maxCacheBytes)
+    return PlayerApiPigeonInternal.deepEquals(lhs.url, rhs.url) && PlayerApiPigeonInternal.deepEquals(lhs.cacheKey, rhs.cacheKey) && PlayerApiPigeonInternal.deepEquals(lhs.cacheDir, rhs.cacheDir) && PlayerApiPigeonInternal.deepEquals(lhs.headers, rhs.headers) && PlayerApiPigeonInternal.deepEquals(lhs.preloadBytes, rhs.preloadBytes) && PlayerApiPigeonInternal.deepEquals(lhs.maxSingleFileBytes, rhs.maxSingleFileBytes) && PlayerApiPigeonInternal.deepEquals(lhs.maxCacheBytes, rhs.maxCacheBytes) && PlayerApiPigeonInternal.deepEquals(lhs.forceEnable, rhs.forceEnable)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -1020,13 +1544,18 @@ struct PrecacheRequest: Hashable, CustomStringConvertible {
     PlayerApiPigeonInternal.deepHash(value: preloadBytes, hasher: &hasher)
     PlayerApiPigeonInternal.deepHash(value: maxSingleFileBytes, hasher: &hasher)
     PlayerApiPigeonInternal.deepHash(value: maxCacheBytes, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: forceEnable, hasher: &hasher)
   }
 
   public var description: String {
-    return "PrecacheRequest(url: \(String(describing: url)), cacheKey: \(String(describing: cacheKey)), cacheDir: \(String(describing: cacheDir)), headers: \(String(describing: headers)), preloadBytes: \(String(describing: preloadBytes)), maxSingleFileBytes: \(String(describing: maxSingleFileBytes)), maxCacheBytes: \(String(describing: maxCacheBytes)))"
+    return "PrecacheRequest(url: \(String(describing: url)), cacheKey: \(String(describing: cacheKey)), cacheDir: \(String(describing: cacheDir)), headers: \(String(describing: headers)), preloadBytes: \(String(describing: preloadBytes)), maxSingleFileBytes: \(String(describing: maxSingleFileBytes)), maxCacheBytes: \(String(describing: maxCacheBytes)), forceEnable: \(String(describing: forceEnable)))"
   }
 }
 
+/// 后台预缓存指定网络媒体的请求参数对象。
+///
+/// Request payload for background precaching of a network media entry.
+///
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 @objc class PrecacheRequestBridge: NSObject {
   @objc init(
@@ -1036,7 +1565,8 @@ struct PrecacheRequest: Hashable, CustomStringConvertible {
     headers: [NSObject: NSObject]? = nil,
     preloadBytes: NSNumber? = nil,
     maxSingleFileBytes: Int64,
-    maxCacheBytes: Int64
+    maxCacheBytes: Int64,
+    forceEnable: Bool
   ) {
     self.url = url
     self.cacheKey = cacheKey
@@ -1045,14 +1575,40 @@ struct PrecacheRequest: Hashable, CustomStringConvertible {
     self.preloadBytes = preloadBytes
     self.maxSingleFileBytes = maxSingleFileBytes
     self.maxCacheBytes = maxCacheBytes
+    self.forceEnable = forceEnable
   }
+  /// 目标网络媒体地址。
+  ///
+  /// Target network media URL.
   @objc var url: NSString
+  /// 可选 40 位 SHA-1 缓存键。
+  ///
+  /// Optional 40-character SHA-1 cache key.
   @objc var cacheKey: NSString? = nil
+  /// 可选缓存根目录路径。
+  ///
+  /// Optional cache root directory path.
   @objc var cacheDir: NSString? = nil
+  /// 可选自定义 HTTP 请求头。
+  ///
+  /// Optional custom HTTP request headers.
   @objc var headers: [NSObject: NSObject]? = nil
+  /// 可选预加载字节数上限（`null` 表示完整下载）。
+  ///
+  /// Optional byte limit for head precaching (`null` for full file).
   @objc var preloadBytes: NSNumber? = nil
+  /// 单文件缓存上限（字节）。
+  ///
+  /// Maximum single-file size in bytes.
   @objc var maxSingleFileBytes: Int64
+  /// 缓存总容量上限（字节）。
+  ///
+  /// Maximum total cache capacity in bytes.
   @objc var maxCacheBytes: Int64
+  /// 是否忽略全局 `enabled == false` 强制允许本次单源预热。
+  ///
+  /// Whether to honor per-source `enableCache: true` even when global caching is disabled.
+  @objc var forceEnable: Bool
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
   static func fromSwift(_ pigeonVar_Class: PrecacheRequest?) -> PrecacheRequestBridge? {
@@ -1067,6 +1623,7 @@ struct PrecacheRequest: Hashable, CustomStringConvertible {
       preloadBytes: PlayerApiPigeonInternal.isNullish(pigeonVar_Class!.preloadBytes) ? nil : NSNumber(value: pigeonVar_Class!.preloadBytes!),
       maxSingleFileBytes: pigeonVar_Class!.maxSingleFileBytes,
       maxCacheBytes: pigeonVar_Class!.maxCacheBytes,
+      forceEnable: pigeonVar_Class!.forceEnable,
     )
   }
   func toSwift() -> PrecacheRequest {
@@ -1078,14 +1635,28 @@ struct PrecacheRequest: Hashable, CustomStringConvertible {
       preloadBytes: PlayerApiPigeonInternal.isNullish(preloadBytes) ? nil : preloadBytes!.int64Value,
       maxSingleFileBytes: maxSingleFileBytes,
       maxCacheBytes: maxCacheBytes,
+      forceEnable: forceEnable,
     )
   }
 }
 
+/// 查询或删除单条磁盘缓存记录的请求参数对象。
+///
+/// Request payload identifying a single cache entry for query or removal.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct CacheEntryRequest: Hashable, CustomStringConvertible {
+  /// 媒体原始 URL。
+  ///
+  /// Original media URL.
   var url: String
+  /// 可选 40 位 SHA-1 缓存键。
+  ///
+  /// Optional 40-character SHA-1 cache key.
   var cacheKey: String? = nil
+  /// 可选缓存根目录路径。
+  ///
+  /// Optional cache root directory path.
   var cacheDir: String? = nil
 
 
@@ -1127,6 +1698,10 @@ struct CacheEntryRequest: Hashable, CustomStringConvertible {
   }
 }
 
+/// 查询或删除单条磁盘缓存记录的请求参数对象。
+///
+/// Request payload identifying a single cache entry for query or removal.
+///
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 @objc class CacheEntryRequestBridge: NSObject {
   @objc init(
@@ -1138,8 +1713,17 @@ struct CacheEntryRequest: Hashable, CustomStringConvertible {
     self.cacheKey = cacheKey
     self.cacheDir = cacheDir
   }
+  /// 媒体原始 URL。
+  ///
+  /// Original media URL.
   @objc var url: NSString
+  /// 可选 40 位 SHA-1 缓存键。
+  ///
+  /// Optional 40-character SHA-1 cache key.
   @objc var cacheKey: NSString? = nil
+  /// 可选缓存根目录路径。
+  ///
+  /// Optional cache root directory path.
   @objc var cacheDir: NSString? = nil
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -1162,16 +1746,435 @@ struct CacheEntryRequest: Hashable, CustomStringConvertible {
   }
 }
 
+/// 单条媒体缓存的当前状态与分片落盘快照数据。
+///
+/// Snapshot of the current on-disk cache state and segment counts for a media entry.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct CacheStatusData: Hashable, CustomStringConvertible {
+  /// 40 位十六进制 SHA-1 缓存键。
+  ///
+  /// 40-character hexadecimal SHA-1 cache key.
+  var cacheKey: String
+  /// 当前缓存状态。
+  ///
+  /// Current cache entry state.
+  var state: NativeCacheState
+  /// 当前已落盘的有效字节数。
+  ///
+  /// Number of valid cached bytes currently on disk.
+  var cachedBytes: Int64
+  /// 媒体总字节数（未知时为 `null`）。
+  ///
+  /// Total media size in bytes, or `null` when unknown.
+  var totalBytes: Int64? = nil
+  /// 已完成的分片数量。
+  ///
+  /// Number of completed segments.
+  var completedSegments: Int64
+  /// 总分片数量（未知时为 `null`）。
+  ///
+  /// Total number of segments, or `null` when unknown.
+  var totalSegments: Int64? = nil
+  /// 最近修改时间（Unix 毫秒时间戳）。
+  ///
+  /// Last modification timestamp in Unix epoch milliseconds.
+  var lastModifiedMs: Int64? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> CacheStatusData? {
+    let cacheKey = pigeonVar_list[0] as! String
+    let state = pigeonVar_list[1] as! NativeCacheState
+    let cachedBytes = pigeonVar_list[2] as! Int64
+    let totalBytes: Int64? = nilOrValue(pigeonVar_list[3])
+    let completedSegments = pigeonVar_list[4] as! Int64
+    let totalSegments: Int64? = nilOrValue(pigeonVar_list[5])
+    let lastModifiedMs: Int64? = nilOrValue(pigeonVar_list[6])
+
+    return CacheStatusData(
+      cacheKey: cacheKey,
+      state: state,
+      cachedBytes: cachedBytes,
+      totalBytes: totalBytes,
+      completedSegments: completedSegments,
+      totalSegments: totalSegments,
+      lastModifiedMs: lastModifiedMs
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      cacheKey,
+      state,
+      cachedBytes,
+      totalBytes,
+      completedSegments,
+      totalSegments,
+      lastModifiedMs,
+    ]
+  }
+  static func == (lhs: CacheStatusData, rhs: CacheStatusData) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return PlayerApiPigeonInternal.deepEquals(lhs.cacheKey, rhs.cacheKey) && PlayerApiPigeonInternal.deepEquals(lhs.state, rhs.state) && PlayerApiPigeonInternal.deepEquals(lhs.cachedBytes, rhs.cachedBytes) && PlayerApiPigeonInternal.deepEquals(lhs.totalBytes, rhs.totalBytes) && PlayerApiPigeonInternal.deepEquals(lhs.completedSegments, rhs.completedSegments) && PlayerApiPigeonInternal.deepEquals(lhs.totalSegments, rhs.totalSegments) && PlayerApiPigeonInternal.deepEquals(lhs.lastModifiedMs, rhs.lastModifiedMs)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("CacheStatusData")
+    PlayerApiPigeonInternal.deepHash(value: cacheKey, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: state, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: cachedBytes, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: totalBytes, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: completedSegments, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: totalSegments, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: lastModifiedMs, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "CacheStatusData(cacheKey: \(String(describing: cacheKey)), state: \(String(describing: state)), cachedBytes: \(String(describing: cachedBytes)), totalBytes: \(String(describing: totalBytes)), completedSegments: \(String(describing: completedSegments)), totalSegments: \(String(describing: totalSegments)), lastModifiedMs: \(String(describing: lastModifiedMs)))"
+  }
+}
+
+/// 单条媒体缓存的当前状态与分片落盘快照数据。
+///
+/// Snapshot of the current on-disk cache state and segment counts for a media entry.
+///
+/// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
+@objc class CacheStatusDataBridge: NSObject {
+  @objc init(
+    cacheKey: NSString,
+    state: NativeCacheState,
+    cachedBytes: Int64,
+    totalBytes: NSNumber? = nil,
+    completedSegments: Int64,
+    totalSegments: NSNumber? = nil,
+    lastModifiedMs: NSNumber? = nil
+  ) {
+    self.cacheKey = cacheKey
+    self.state = state
+    self.cachedBytes = cachedBytes
+    self.totalBytes = totalBytes
+    self.completedSegments = completedSegments
+    self.totalSegments = totalSegments
+    self.lastModifiedMs = lastModifiedMs
+  }
+  /// 40 位十六进制 SHA-1 缓存键。
+  ///
+  /// 40-character hexadecimal SHA-1 cache key.
+  @objc var cacheKey: NSString
+  /// 当前缓存状态。
+  ///
+  /// Current cache entry state.
+  @objc var state: NativeCacheState
+  /// 当前已落盘的有效字节数。
+  ///
+  /// Number of valid cached bytes currently on disk.
+  @objc var cachedBytes: Int64
+  /// 媒体总字节数（未知时为 `null`）。
+  ///
+  /// Total media size in bytes, or `null` when unknown.
+  @objc var totalBytes: NSNumber? = nil
+  /// 已完成的分片数量。
+  ///
+  /// Number of completed segments.
+  @objc var completedSegments: Int64
+  /// 总分片数量（未知时为 `null`）。
+  ///
+  /// Total number of segments, or `null` when unknown.
+  @objc var totalSegments: NSNumber? = nil
+  /// 最近修改时间（Unix 毫秒时间戳）。
+  ///
+  /// Last modification timestamp in Unix epoch milliseconds.
+  @objc var lastModifiedMs: NSNumber? = nil
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromSwift(_ pigeonVar_Class: CacheStatusData?) -> CacheStatusDataBridge? {
+    if (PlayerApiPigeonInternal.isNullish(pigeonVar_Class)) {
+      return nil
+    }
+    return CacheStatusDataBridge(
+      cacheKey: pigeonVar_Class!.cacheKey as NSString,
+      state: pigeonVar_Class!.state,
+      cachedBytes: pigeonVar_Class!.cachedBytes,
+      totalBytes: PlayerApiPigeonInternal.isNullish(pigeonVar_Class!.totalBytes) ? nil : NSNumber(value: pigeonVar_Class!.totalBytes!),
+      completedSegments: pigeonVar_Class!.completedSegments,
+      totalSegments: PlayerApiPigeonInternal.isNullish(pigeonVar_Class!.totalSegments) ? nil : NSNumber(value: pigeonVar_Class!.totalSegments!),
+      lastModifiedMs: PlayerApiPigeonInternal.isNullish(pigeonVar_Class!.lastModifiedMs) ? nil : NSNumber(value: pigeonVar_Class!.lastModifiedMs!),
+    )
+  }
+  func toSwift() -> CacheStatusData {
+    return CacheStatusData (
+      cacheKey: cacheKey as String,
+      state: state,
+      cachedBytes: cachedBytes,
+      totalBytes: PlayerApiPigeonInternal.isNullish(totalBytes) ? nil : totalBytes!.int64Value,
+      completedSegments: completedSegments,
+      totalSegments: PlayerApiPigeonInternal.isNullish(totalSegments) ? nil : totalSegments!.int64Value,
+      lastModifiedMs: PlayerApiPigeonInternal.isNullish(lastModifiedMs) ? nil : lastModifiedMs!.int64Value,
+    )
+  }
+}
+
+/// 后台预加载实时进度推送数据。
+///
+/// Real-time background precache progress event payload pushed from native to Flutter.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct CacheProgressData: Hashable, CustomStringConvertible {
+  /// 目标网络媒体 URL。
+  ///
+  /// Target network media URL.
+  var url: String
+  /// 40 位十六进制 SHA-1 缓存键。
+  ///
+  /// 40-character hexadecimal SHA-1 cache key.
+  var cacheKey: String
+  /// 当前缓存状态。
+  ///
+  /// Current cache state.
+  var state: NativeCacheState
+  /// 当前已缓存字节数。
+  ///
+  /// Total cached bytes so far.
+  var cachedBytes: Int64
+  /// 媒体总字节数（未知时为 `null`）。
+  ///
+  /// Total media length in bytes, or `null` if unknown.
+  var totalBytes: Int64? = nil
+  /// 已完成分片数。
+  ///
+  /// Number of completed segments.
+  var completedSegments: Int64
+  /// 总分片数（未知时为 `null`）。
+  ///
+  /// Total number of segments, or `null` if unknown.
+  var totalSegments: Int64? = nil
+  /// 当前活跃并发下载线程数。
+  ///
+  /// Number of currently active download threads.
+  var activeThreads: Int64
+  /// 当前估算下载速率（字节/秒）。
+  ///
+  /// Rolling download throughput in bytes per second.
+  var bytesPerSecond: Double
+  /// 失败时的错误描述信息。
+  ///
+  /// Optional error message if the precache task failed.
+  var errorMessage: String? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> CacheProgressData? {
+    let url = pigeonVar_list[0] as! String
+    let cacheKey = pigeonVar_list[1] as! String
+    let state = pigeonVar_list[2] as! NativeCacheState
+    let cachedBytes = pigeonVar_list[3] as! Int64
+    let totalBytes: Int64? = nilOrValue(pigeonVar_list[4])
+    let completedSegments = pigeonVar_list[5] as! Int64
+    let totalSegments: Int64? = nilOrValue(pigeonVar_list[6])
+    let activeThreads = pigeonVar_list[7] as! Int64
+    let bytesPerSecond = pigeonVar_list[8] as! Double
+    let errorMessage: String? = nilOrValue(pigeonVar_list[9])
+
+    return CacheProgressData(
+      url: url,
+      cacheKey: cacheKey,
+      state: state,
+      cachedBytes: cachedBytes,
+      totalBytes: totalBytes,
+      completedSegments: completedSegments,
+      totalSegments: totalSegments,
+      activeThreads: activeThreads,
+      bytesPerSecond: bytesPerSecond,
+      errorMessage: errorMessage
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      url,
+      cacheKey,
+      state,
+      cachedBytes,
+      totalBytes,
+      completedSegments,
+      totalSegments,
+      activeThreads,
+      bytesPerSecond,
+      errorMessage,
+    ]
+  }
+  static func == (lhs: CacheProgressData, rhs: CacheProgressData) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return PlayerApiPigeonInternal.deepEquals(lhs.url, rhs.url) && PlayerApiPigeonInternal.deepEquals(lhs.cacheKey, rhs.cacheKey) && PlayerApiPigeonInternal.deepEquals(lhs.state, rhs.state) && PlayerApiPigeonInternal.deepEquals(lhs.cachedBytes, rhs.cachedBytes) && PlayerApiPigeonInternal.deepEquals(lhs.totalBytes, rhs.totalBytes) && PlayerApiPigeonInternal.deepEquals(lhs.completedSegments, rhs.completedSegments) && PlayerApiPigeonInternal.deepEquals(lhs.totalSegments, rhs.totalSegments) && PlayerApiPigeonInternal.deepEquals(lhs.activeThreads, rhs.activeThreads) && PlayerApiPigeonInternal.deepEquals(lhs.bytesPerSecond, rhs.bytesPerSecond) && PlayerApiPigeonInternal.deepEquals(lhs.errorMessage, rhs.errorMessage)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("CacheProgressData")
+    PlayerApiPigeonInternal.deepHash(value: url, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: cacheKey, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: state, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: cachedBytes, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: totalBytes, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: completedSegments, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: totalSegments, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: activeThreads, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: bytesPerSecond, hasher: &hasher)
+    PlayerApiPigeonInternal.deepHash(value: errorMessage, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "CacheProgressData(url: \(String(describing: url)), cacheKey: \(String(describing: cacheKey)), state: \(String(describing: state)), cachedBytes: \(String(describing: cachedBytes)), totalBytes: \(String(describing: totalBytes)), completedSegments: \(String(describing: completedSegments)), totalSegments: \(String(describing: totalSegments)), activeThreads: \(String(describing: activeThreads)), bytesPerSecond: \(String(describing: bytesPerSecond)), errorMessage: \(String(describing: errorMessage)))"
+  }
+}
+
+/// 后台预加载实时进度推送数据。
+///
+/// Real-time background precache progress event payload pushed from native to Flutter.
+///
+/// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
+@objc class CacheProgressDataBridge: NSObject {
+  @objc init(
+    url: NSString,
+    cacheKey: NSString,
+    state: NativeCacheState,
+    cachedBytes: Int64,
+    totalBytes: NSNumber? = nil,
+    completedSegments: Int64,
+    totalSegments: NSNumber? = nil,
+    activeThreads: Int64,
+    bytesPerSecond: Double,
+    errorMessage: NSString? = nil
+  ) {
+    self.url = url
+    self.cacheKey = cacheKey
+    self.state = state
+    self.cachedBytes = cachedBytes
+    self.totalBytes = totalBytes
+    self.completedSegments = completedSegments
+    self.totalSegments = totalSegments
+    self.activeThreads = activeThreads
+    self.bytesPerSecond = bytesPerSecond
+    self.errorMessage = errorMessage
+  }
+  /// 目标网络媒体 URL。
+  ///
+  /// Target network media URL.
+  @objc var url: NSString
+  /// 40 位十六进制 SHA-1 缓存键。
+  ///
+  /// 40-character hexadecimal SHA-1 cache key.
+  @objc var cacheKey: NSString
+  /// 当前缓存状态。
+  ///
+  /// Current cache state.
+  @objc var state: NativeCacheState
+  /// 当前已缓存字节数。
+  ///
+  /// Total cached bytes so far.
+  @objc var cachedBytes: Int64
+  /// 媒体总字节数（未知时为 `null`）。
+  ///
+  /// Total media length in bytes, or `null` if unknown.
+  @objc var totalBytes: NSNumber? = nil
+  /// 已完成分片数。
+  ///
+  /// Number of completed segments.
+  @objc var completedSegments: Int64
+  /// 总分片数（未知时为 `null`）。
+  ///
+  /// Total number of segments, or `null` if unknown.
+  @objc var totalSegments: NSNumber? = nil
+  /// 当前活跃并发下载线程数。
+  ///
+  /// Number of currently active download threads.
+  @objc var activeThreads: Int64
+  /// 当前估算下载速率（字节/秒）。
+  ///
+  /// Rolling download throughput in bytes per second.
+  @objc var bytesPerSecond: Double
+  /// 失败时的错误描述信息。
+  ///
+  /// Optional error message if the precache task failed.
+  @objc var errorMessage: NSString? = nil
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromSwift(_ pigeonVar_Class: CacheProgressData?) -> CacheProgressDataBridge? {
+    if (PlayerApiPigeonInternal.isNullish(pigeonVar_Class)) {
+      return nil
+    }
+    return CacheProgressDataBridge(
+      url: pigeonVar_Class!.url as NSString,
+      cacheKey: pigeonVar_Class!.cacheKey as NSString,
+      state: pigeonVar_Class!.state,
+      cachedBytes: pigeonVar_Class!.cachedBytes,
+      totalBytes: PlayerApiPigeonInternal.isNullish(pigeonVar_Class!.totalBytes) ? nil : NSNumber(value: pigeonVar_Class!.totalBytes!),
+      completedSegments: pigeonVar_Class!.completedSegments,
+      totalSegments: PlayerApiPigeonInternal.isNullish(pigeonVar_Class!.totalSegments) ? nil : NSNumber(value: pigeonVar_Class!.totalSegments!),
+      activeThreads: pigeonVar_Class!.activeThreads,
+      bytesPerSecond: pigeonVar_Class!.bytesPerSecond,
+      errorMessage: pigeonVar_Class!.errorMessage as NSString?,
+    )
+  }
+  func toSwift() -> CacheProgressData {
+    return CacheProgressData (
+      url: url as String,
+      cacheKey: cacheKey as String,
+      state: state,
+      cachedBytes: cachedBytes,
+      totalBytes: PlayerApiPigeonInternal.isNullish(totalBytes) ? nil : totalBytes!.int64Value,
+      completedSegments: completedSegments,
+      totalSegments: PlayerApiPigeonInternal.isNullish(totalSegments) ? nil : totalSegments!.int64Value,
+      activeThreads: activeThreads,
+      bytesPerSecond: bytesPerSecond,
+      errorMessage: errorMessage as String?,
+    )
+  }
+}
+
+/// 原生播放器上报至 Flutter 的通用事件载荷。
+///
+/// Generic event payload emitted by the native player to Flutter.
+///
 /// Generated class from Pigeon that represents data sent in messages.
 struct PlayerEventData: Hashable, CustomStringConvertible {
+  /// 事件类型标识。
+  ///
+  /// Event kind discriminator.
   var kind: NativePlayerEventType
+  /// 整型载荷（位置/缓冲/时长，单位毫秒）。
+  ///
+  /// Integer value payload (position/buffered/duration in ms).
   var intValue: Int64? = nil
+  /// 布尔载荷（播放中/缓冲中）。
+  ///
+  /// Boolean value payload (playing/buffering).
   var boolValue: Bool? = nil
+  /// 文本消息（错误原因等）。
+  ///
+  /// Optional error or diagnostic message.
   var message: String? = nil
+  /// 视频固有宽度（像素）。
+  ///
+  /// Intrinsic video width in pixels.
   var width: Double? = nil
+  /// 视频固有高度（像素）。
+  ///
+  /// Intrinsic video height in pixels.
   var height: Double? = nil
+  /// 视频旋转角度（`0`/`90`/`180`/`270`）。
+  ///
+  /// Video rotation angle in degrees (`0`/`90`/`180`/`270`).
   var rotationDegrees: Int64? = nil
+  /// 当前无线投屏状态。
+  ///
+  /// Current wireless cast state.
   var castState: NativeCastState? = nil
+  /// 已连接的无线投屏设备名称。
+  ///
+  /// Name of the connected cast receiver device.
   var castDeviceName: String? = nil
 
 
@@ -1237,6 +2240,10 @@ struct PlayerEventData: Hashable, CustomStringConvertible {
   }
 }
 
+/// 原生播放器上报至 Flutter 的通用事件载荷。
+///
+/// Generic event payload emitted by the native player to Flutter.
+///
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 @objc class PlayerEventDataBridge: NSObject {
   @objc init(
@@ -1260,14 +2267,41 @@ struct PlayerEventData: Hashable, CustomStringConvertible {
     self.castState = castState
     self.castDeviceName = castDeviceName
   }
+  /// 事件类型标识。
+  ///
+  /// Event kind discriminator.
   @objc var kind: NativePlayerEventType
+  /// 整型载荷（位置/缓冲/时长，单位毫秒）。
+  ///
+  /// Integer value payload (position/buffered/duration in ms).
   @objc var intValue: NSNumber? = nil
+  /// 布尔载荷（播放中/缓冲中）。
+  ///
+  /// Boolean value payload (playing/buffering).
   @objc var boolValue: NSNumber? = nil
+  /// 文本消息（错误原因等）。
+  ///
+  /// Optional error or diagnostic message.
   @objc var message: NSString? = nil
+  /// 视频固有宽度（像素）。
+  ///
+  /// Intrinsic video width in pixels.
   @objc var width: NSNumber? = nil
+  /// 视频固有高度（像素）。
+  ///
+  /// Intrinsic video height in pixels.
   @objc var height: NSNumber? = nil
+  /// 视频旋转角度（`0`/`90`/`180`/`270`）。
+  ///
+  /// Video rotation angle in degrees (`0`/`90`/`180`/`270`).
   @objc var rotationDegrees: NSNumber? = nil
+  /// 当前无线投屏状态。
+  ///
+  /// Current wireless cast state.
   @objc var castState: NSNumber? = nil
+  /// 已连接的无线投屏设备名称。
+  ///
+  /// Name of the connected cast receiver device.
   @objc var castDeviceName: NSString? = nil
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -1340,6 +2374,8 @@ private class _PigeonFfiCodec {
         return NativeCastState.init(rawValue: number.intValue)
       }       else if (type == "NativePlayerEventType") {
         return NativePlayerEventType.init(rawValue: number.intValue)
+      }       else if (type == "NativeCacheState") {
+        return NativeCacheState.init(rawValue: number.intValue)
       }
       
       return number.int64Value
@@ -1379,6 +2415,10 @@ private class _PigeonFfiCodec {
         return (value! as! PrecacheRequestBridge).toSwift();
               } else if (value is CacheEntryRequestBridge) {
         return (value! as! CacheEntryRequestBridge).toSwift();
+              } else if (value is CacheStatusDataBridge) {
+        return (value! as! CacheStatusDataBridge).toSwift();
+              } else if (value is CacheProgressDataBridge) {
+        return (value! as! CacheProgressDataBridge).toSwift();
               } else if (value is PlayerEventDataBridge) {
         return (value! as! PlayerEventDataBridge).toSwift();
         
@@ -1405,7 +2445,7 @@ private class _PigeonFfiCodec {
     if let float64Array = value as? [Double] {
       return isObject ? PlayerApiPigeonTypedData(float64Array) : float64Array as NSArray
     }
-    if (value is Bool || value is Double || value is Int || value is Int64 || value is NativeAspectRatioMode || value is NativeCastState || value is NativePlayerEventType) {
+    if (value is Bool || value is Double || value is Int || value is Int64 || value is NativeAspectRatioMode || value is NativeCastState || value is NativePlayerEventType || value is NativeCacheState) {
       if (isObject) {
         return wrapNumber(number: value!)
       }
@@ -1422,6 +2462,8 @@ private class _PigeonFfiCodec {
         return (value as! NativeCastState).rawValue
       }      else if (value is NativePlayerEventType) {
         return (value as! NativePlayerEventType).rawValue
+      }      else if (value is NativeCacheState) {
+        return (value as! NativeCacheState).rawValue
       }
     }
     if (value is [Any]) {
@@ -1458,6 +2500,10 @@ private class _PigeonFfiCodec {
         return PrecacheRequestBridge.fromSwift(value as? PrecacheRequest);
               } else if (value is CacheEntryRequest) {
         return CacheEntryRequestBridge.fromSwift(value as? CacheEntryRequest);
+              } else if (value is CacheStatusData) {
+        return CacheStatusDataBridge.fromSwift(value as? CacheStatusData);
+              } else if (value is CacheProgressData) {
+        return CacheProgressDataBridge.fromSwift(value as? CacheProgressData);
               } else if (value is PlayerEventData) {
         return PlayerEventDataBridge.fromSwift(value as? PlayerEventData);
         
@@ -1823,16 +2869,29 @@ private struct PlayerApiPigeonInteropWriter {
 
   mutating func writeCacheConfigRequest(_ value: CacheConfigRequest) {
     writeByte(PlayerApiPigeonInteropCodec.typeList)
-    writeSize(4)
+    writeSize(17)
     writeValue(value.enabled)
     writeValue(value.maxCacheBytes)
     writeValue(value.maxSingleFileBytes)
     writeValue(value.cacheDir)
+    writeValue(value.enableSegmentedDownload)
+    writeValue(value.concurrentDownloadThreads)
+    writeValue(value.segmentSizeBytes)
+    writeValue(value.minSegmentedFileSizeBytes)
+    writeValue(value.prefetchAheadSegments)
+    writeValue(value.connectTimeoutMs)
+    writeValue(value.readTimeoutMs)
+    writeValue(value.maxRetryCount)
+    writeValue(value.retryBaseDelayMs)
+    writeValue(value.maxConcurrentPrecacheTasks)
+    writeMap(value.defaultHeaders)
+    writeValue(value.maxCacheAgeMs)
+    writeValue(value.validateContentIntegrity)
   }
 
   mutating func writePrecacheRequest(_ value: PrecacheRequest) {
     writeByte(PlayerApiPigeonInteropCodec.typeList)
-    writeSize(7)
+    writeSize(8)
     writeValue(value.url)
     writeValue(value.cacheKey)
     writeValue(value.cacheDir)
@@ -1840,6 +2899,7 @@ private struct PlayerApiPigeonInteropWriter {
     writeValue(value.preloadBytes)
     writeValue(value.maxSingleFileBytes)
     writeValue(value.maxCacheBytes)
+    writeValue(value.forceEnable)
   }
 
   mutating func writeCacheEntryRequest(_ value: CacheEntryRequest) {
@@ -1848,6 +2908,33 @@ private struct PlayerApiPigeonInteropWriter {
     writeValue(value.url)
     writeValue(value.cacheKey)
     writeValue(value.cacheDir)
+  }
+
+  mutating func writeCacheStatusData(_ value: CacheStatusData) {
+    writeByte(PlayerApiPigeonInteropCodec.typeList)
+    writeSize(7)
+    writeValue(value.cacheKey)
+    writeValue(value.state)
+    writeValue(value.cachedBytes)
+    writeValue(value.totalBytes)
+    writeValue(value.completedSegments)
+    writeValue(value.totalSegments)
+    writeValue(value.lastModifiedMs)
+  }
+
+  mutating func writeCacheProgressData(_ value: CacheProgressData) {
+    writeByte(PlayerApiPigeonInteropCodec.typeList)
+    writeSize(10)
+    writeValue(value.url)
+    writeValue(value.cacheKey)
+    writeValue(value.state)
+    writeValue(value.cachedBytes)
+    writeValue(value.totalBytes)
+    writeValue(value.completedSegments)
+    writeValue(value.totalSegments)
+    writeValue(value.activeThreads)
+    writeValue(value.bytesPerSecond)
+    writeValue(value.errorMessage)
   }
 
   mutating func writePlayerEventData(_ value: PlayerEventData) {
@@ -1880,48 +2967,63 @@ private struct PlayerApiPigeonInteropWriter {
       writeValue(Int64((value as! NativePlayerEventType).rawValue))
       return true
     }
-    if valueType == OpenMediaRequest.self {
+    if valueType == NativeCacheState.self {
       writeByte(132)
+      writeValue(Int64((value as! NativeCacheState).rawValue))
+      return true
+    }
+    if valueType == OpenMediaRequest.self {
+      writeByte(133)
       writeOpenMediaRequest((value as! OpenMediaRequest))
       return true
     }
     if valueType == DurationProbeRequest.self {
-      writeByte(133)
+      writeByte(134)
       writeDurationProbeRequest((value as! DurationProbeRequest))
       return true
     }
     if valueType == CoverExtractRequest.self {
-      writeByte(134)
+      writeByte(135)
       writeCoverExtractRequest((value as! CoverExtractRequest))
       return true
     }
     if valueType == CoverFrameData.self {
-      writeByte(135)
+      writeByte(136)
       writeCoverFrameData((value as! CoverFrameData))
       return true
     }
     if valueType == SnapshotData.self {
-      writeByte(136)
+      writeByte(137)
       writeSnapshotData((value as! SnapshotData))
       return true
     }
     if valueType == CacheConfigRequest.self {
-      writeByte(137)
+      writeByte(138)
       writeCacheConfigRequest((value as! CacheConfigRequest))
       return true
     }
     if valueType == PrecacheRequest.self {
-      writeByte(138)
+      writeByte(139)
       writePrecacheRequest((value as! PrecacheRequest))
       return true
     }
     if valueType == CacheEntryRequest.self {
-      writeByte(139)
+      writeByte(140)
       writeCacheEntryRequest((value as! CacheEntryRequest))
       return true
     }
+    if valueType == CacheStatusData.self {
+      writeByte(141)
+      writeCacheStatusData((value as! CacheStatusData))
+      return true
+    }
+    if valueType == CacheProgressData.self {
+      writeByte(142)
+      writeCacheProgressData((value as! CacheProgressData))
+      return true
+    }
     if valueType == PlayerEventData.self {
-      writeByte(140)
+      writeByte(143)
       writePlayerEventData((value as! PlayerEventData))
       return true
     }
@@ -1944,48 +3046,63 @@ private struct PlayerApiPigeonInteropWriter {
       writeValue(Int64(value.rawValue))
       return true
     }
-    if let value = value as? OpenMediaRequest {
+    if let value = value as? NativeCacheState {
       writeByte(132)
+      writeValue(Int64(value.rawValue))
+      return true
+    }
+    if let value = value as? OpenMediaRequest {
+      writeByte(133)
       writeOpenMediaRequest(value)
       return true
     }
     if let value = value as? DurationProbeRequest {
-      writeByte(133)
+      writeByte(134)
       writeDurationProbeRequest(value)
       return true
     }
     if let value = value as? CoverExtractRequest {
-      writeByte(134)
+      writeByte(135)
       writeCoverExtractRequest(value)
       return true
     }
     if let value = value as? CoverFrameData {
-      writeByte(135)
+      writeByte(136)
       writeCoverFrameData(value)
       return true
     }
     if let value = value as? SnapshotData {
-      writeByte(136)
+      writeByte(137)
       writeSnapshotData(value)
       return true
     }
     if let value = value as? CacheConfigRequest {
-      writeByte(137)
+      writeByte(138)
       writeCacheConfigRequest(value)
       return true
     }
     if let value = value as? PrecacheRequest {
-      writeByte(138)
+      writeByte(139)
       writePrecacheRequest(value)
       return true
     }
     if let value = value as? CacheEntryRequest {
-      writeByte(139)
+      writeByte(140)
       writeCacheEntryRequest(value)
       return true
     }
+    if let value = value as? CacheStatusData {
+      writeByte(141)
+      writeCacheStatusData(value)
+      return true
+    }
+    if let value = value as? CacheProgressData {
+      writeByte(142)
+      writeCacheProgressData(value)
+      return true
+    }
     if let value = value as? PlayerEventData {
-      writeByte(140)
+      writeByte(143)
       writePlayerEventData(value)
       return true
     }
@@ -2268,7 +3385,20 @@ private struct PlayerApiPigeonInteropReader {
       enabled: read(Bool.self),
       maxCacheBytes: read(Int64.self),
       maxSingleFileBytes: read(Int64.self),
-      cacheDir: read(String?.self)
+      cacheDir: read(String?.self),
+      enableSegmentedDownload: read(Bool.self),
+      concurrentDownloadThreads: read(Int64.self),
+      segmentSizeBytes: read(Int64.self),
+      minSegmentedFileSizeBytes: read(Int64.self),
+      prefetchAheadSegments: read(Int64.self),
+      connectTimeoutMs: read(Int64.self),
+      readTimeoutMs: read(Int64.self),
+      maxRetryCount: read(Int64.self),
+      retryBaseDelayMs: read(Int64.self),
+      maxConcurrentPrecacheTasks: read(Int64.self),
+      defaultHeaders: read([String: String]?.self),
+      maxCacheAgeMs: read(Int64?.self),
+      validateContentIntegrity: read(Bool.self)
     )
   }
 
@@ -2281,7 +3411,8 @@ private struct PlayerApiPigeonInteropReader {
       headers: read([String: String]?.self),
       preloadBytes: read(Int64?.self),
       maxSingleFileBytes: read(Int64.self),
-      maxCacheBytes: read(Int64.self)
+      maxCacheBytes: read(Int64.self),
+      forceEnable: read(Bool.self)
     )
   }
 
@@ -2291,6 +3422,35 @@ private struct PlayerApiPigeonInteropReader {
       url: read(String.self),
       cacheKey: read(String?.self),
       cacheDir: read(String?.self)
+    )
+  }
+
+  mutating func readCacheStatusData() -> CacheStatusData {
+    readListHeader()
+    return CacheStatusData(
+      cacheKey: read(String.self),
+      state: read(NativeCacheState.self),
+      cachedBytes: read(Int64.self),
+      totalBytes: read(Int64?.self),
+      completedSegments: read(Int64.self),
+      totalSegments: read(Int64?.self),
+      lastModifiedMs: read(Int64?.self)
+    )
+  }
+
+  mutating func readCacheProgressData() -> CacheProgressData {
+    readListHeader()
+    return CacheProgressData(
+      url: read(String.self),
+      cacheKey: read(String.self),
+      state: read(NativeCacheState.self),
+      cachedBytes: read(Int64.self),
+      totalBytes: read(Int64?.self),
+      completedSegments: read(Int64.self),
+      totalSegments: read(Int64?.self),
+      activeThreads: read(Int64.self),
+      bytesPerSecond: read(Double.self),
+      errorMessage: read(String?.self)
     )
   }
 
@@ -2321,22 +3481,29 @@ private struct PlayerApiPigeonInteropReader {
       guard let raw = readValue() as? Int64 else { return nil }
       return NativePlayerEventType(rawValue: Int(raw))
     case 132:
-      return readOpenMediaRequest()
+      guard let raw = readValue() as? Int64 else { return nil }
+      return NativeCacheState(rawValue: Int(raw))
     case 133:
-      return readDurationProbeRequest()
+      return readOpenMediaRequest()
     case 134:
-      return readCoverExtractRequest()
+      return readDurationProbeRequest()
     case 135:
-      return readCoverFrameData()
+      return readCoverExtractRequest()
     case 136:
-      return readSnapshotData()
+      return readCoverFrameData()
     case 137:
-      return readCacheConfigRequest()
+      return readSnapshotData()
     case 138:
-      return readPrecacheRequest()
+      return readCacheConfigRequest()
     case 139:
-      return readCacheEntryRequest()
+      return readPrecacheRequest()
     case 140:
+      return readCacheEntryRequest()
+    case 141:
+      return readCacheStatusData()
+    case 142:
+      return readCacheProgressData()
+    case 143:
       return readPlayerEventData()
     default:
       preconditionFailure("Unsupported type: \(type)")
@@ -2415,34 +3582,132 @@ class PlayerHostApiInstanceTracker {
   /// Guards the registrations, which Native Interop calls can read from any thread.
   static let lock = NSLock()
 }
+/// Flutter 调用原生宿主播放与缓存能力的 Pigeon 主机接口。
+///
+/// Pigeon Host API exposed by native platforms to Flutter for playback,
+/// probing, window/brightness control, and disk cache governance.
+///
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol PlayerHostApi: AnyObject {
+  /// 创建原生播放器实例并返回纹理 ID（PlatformView 平台返回 `0`）。
+  ///
+  /// Creates the native player instance and returns a texture ID (`0` for PlatformView).
   func create() async throws -> Int64
+  /// 打开指定媒体播放源请求 [request]。
+  ///
+  /// Opens the media source described by [request].
   func open(request: OpenMediaRequest) async throws
+  /// 开始或恢复播放。
+  ///
+  /// Starts or resumes playback.
   func play() throws
+  /// 暂停播放。
+  ///
+  /// Pauses playback.
   func pause() throws
+  /// 跳转至指定时间位置 [positionMs]（毫秒）。
+  ///
+  /// Seeks to [positionMs] in milliseconds.
   func seek(positionMs: Int64) throws
+  /// 设置播放音量 [volume]（`0.0..1.0`）。
+  ///
+  /// Sets audio output [volume] (`0.0..1.0`).
   func setVolume(volume: Double) throws
+  /// 设置播放倍速 [speed]。
+  ///
+  /// Sets playback rate [speed].
   func setSpeed(speed: Double) throws
+  /// 设置视频画面宽高比适应模式 [mode]。
+  ///
+  /// Sets video scaling [mode].
   func setAspectRatioMode(mode: NativeAspectRatioMode) throws
+  /// 上报 Flutter 视频视图尺寸与像素比（供桌面纹理渲染适配）。
+  ///
+  /// Reports Flutter view [width], [height], and [devicePixelRatio] to native hosts.
   func setVideoViewSize(width: Double, height: Double, devicePixelRatio: Double) throws
+  /// 唤起系统原生无线投屏选择器。
+  ///
+  /// Presents the native wireless cast route picker.
   func showCastPicker() throws
+  /// 停止无线投屏并恢复本地播放。
+  ///
+  /// Disconnects wireless casting and returns playback locally.
   func stopCasting() throws
+  /// 释放底层原生播放器资源。
+  ///
+  /// Disposes the native player and frees its resources.
   func dispose() throws
+  /// 读取当前屏幕亮度（`0.0..1.0`）。
+  ///
+  /// Reads current screen brightness (`0.0..1.0`).
   func getBrightness() throws -> Double
+  /// 设置当前屏幕亮度 [value]（`0.0..1.0`）。
+  ///
+  /// Sets current screen brightness to [value] (`0.0..1.0`).
   func setBrightness(value: Double) throws
+  /// 切换原生桌面窗口全屏状态 [value]。
+  ///
+  /// Toggles native desktop window fullscreen state to [value].
   func setWindowFullscreen(value: Bool) throws
+  /// 截取当前视频画面帧，返回 [SnapshotData]（失败返回 `null`）。
+  ///
+  /// Captures the current video frame as [SnapshotData], or `null` if unavailable.
   func takeSnapshot() async throws -> SnapshotData?
+  /// 不起播探测媒体总时长（毫秒），失败或超时返回 `null`。
+  ///
+  /// Probes total media duration in milliseconds for [request], or `null` on failure/timeout.
   func getDuration(request: DurationProbeRequest) async throws -> Int64?
+  /// 不起播抽取非黑候选封面帧列表。
+  ///
+  /// Extracts non-black candidate cover frames for [request].
   func extractCovers(request: CoverExtractRequest) async throws -> [CoverFrameData]
+  /// 同步全局缓存配置 [request] 至原生缓存引擎。
+  ///
+  /// Synchronizes global cache configuration [request] to the native cache engine.
   func configureCache(request: CacheConfigRequest) async throws
+  /// 启动后台预缓存任务 [request]。
+  ///
+  /// Starts a background precache task for [request].
   func precache(request: PrecacheRequest) async throws
+  /// 取消指定 [cacheKey] 对应的进行中预缓存任务。
+  ///
+  /// Cancels an active precache task matching [cacheKey].
   func cancelPrecache(cacheKey: String) throws
+  /// 取消全部活跃与排队中的后台预缓存任务。
+  ///
+  /// Cancels all active and queued background precache tasks.
+  func cancelAllPrecaches() throws
+  /// 查询 [request] 对应的媒体是否已完成 100% 本地缓存。
+  ///
+  /// Returns `true` if the entry in [request] is 100% cached on disk.
   func isCached(request: CacheEntryRequest) async throws -> Bool
+  /// 查询 [request] 对应的媒体缓存详细状态与分片进度快照。
+  ///
+  /// Returns a detailed [CacheStatusData] snapshot for the entry in [request].
+  func getCacheStatus(request: CacheEntryRequest) async throws -> CacheStatusData
+  /// 获取指定缓存目录 [cacheDir] 当前占用的总字节数。
+  ///
+  /// Returns total disk bytes used under [cacheDir] (or the active default directory).
   func getCacheSize(cacheDir: String?) async throws -> Int64
+  /// 删除 [request] 对应的单条磁盘缓存记录。
+  ///
+  /// Removes the single cached entry identified by [request].
   func removeCache(request: CacheEntryRequest) async throws
+  /// 清空指定缓存目录 [cacheDir] 下的所有非活跃缓存。
+  ///
+  /// Clears all non-pinned cached entries under [cacheDir].
   func clearCache(cacheDir: String?) async throws
+  /// 清理所有超过 TTL（`maxCacheAge`）且未被固定的过期缓存，返回释放的字节总数。
+  ///
+  /// Purges all non-pinned cached entries older than `maxCacheAge` and returns total freed bytes.
+  func clearExpiredCache(cacheDir: String?) async throws -> Int64
+  /// 引用计数加一，固定 [cacheKey] 防止活跃播放期间被 LRU 淘汰。
+  ///
+  /// Increments the pin reference count for [cacheKey] to protect it from LRU eviction.
   func pinCacheKey(cacheKey: String) throws
+  /// 引用计数减一，归零后解除 [cacheKey] 的 LRU 淘汰保护。
+  ///
+  /// Decrements the pin reference count for [cacheKey], releasing protection at zero.
   func unpinCacheKey(cacheKey: String) throws
 }
 
@@ -2572,6 +3837,9 @@ protocol PlayerHostApi: AnyObject {
   @objc static func pigeonEngineKey(of instance: PlayerHostApiSetup) -> Int64 {
     return instance.engineKey
   }
+  /// 创建原生播放器实例并返回纹理 ID（PlatformView 平台返回 `0`）。
+  ///
+  /// Creates the native player instance and returns a texture ID (`0` for PlatformView).
   @objc func create(wrappedError: PigeonError) async -> NSNumber? {
     do {
       let activeApi = try resolveApi()
@@ -2588,6 +3856,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return nil
   }
+  /// 打开指定媒体播放源请求 [request]。
+  ///
+  /// Opens the media source described by [request].
   // swift-format-ignore: AlwaysUseLowerCamelCase
   @objc func open(pigeonVar_args: NSData, wrappedError: PigeonError) async {
     do {
@@ -2608,6 +3879,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 开始或恢复播放。
+  ///
+  /// Starts or resumes playback.
   @objc func play(wrappedError: PigeonError) {
     do {
       let activeApi = try resolveApi()
@@ -2624,6 +3898,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 暂停播放。
+  ///
+  /// Pauses playback.
   @objc func pause(wrappedError: PigeonError) {
     do {
       let activeApi = try resolveApi()
@@ -2640,6 +3917,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 跳转至指定时间位置 [positionMs]（毫秒）。
+  ///
+  /// Seeks to [positionMs] in milliseconds.
   @objc func seek(positionMs positionMsArg: Int64, wrappedError: PigeonError) {
     do {
       let activeApi = try resolveApi()
@@ -2656,6 +3936,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 设置播放音量 [volume]（`0.0..1.0`）。
+  ///
+  /// Sets audio output [volume] (`0.0..1.0`).
   @objc func setVolume(volume volumeArg: Double, wrappedError: PigeonError) {
     do {
       let activeApi = try resolveApi()
@@ -2672,6 +3955,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 设置播放倍速 [speed]。
+  ///
+  /// Sets playback rate [speed].
   @objc func setSpeed(speed speedArg: Double, wrappedError: PigeonError) {
     do {
       let activeApi = try resolveApi()
@@ -2688,6 +3974,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 设置视频画面宽高比适应模式 [mode]。
+  ///
+  /// Sets video scaling [mode].
   @objc func setAspectRatioMode(mode modeArg: Int64, wrappedError: PigeonError) {
     do {
       let activeApi = try resolveApi()
@@ -2704,6 +3993,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 上报 Flutter 视频视图尺寸与像素比（供桌面纹理渲染适配）。
+  ///
+  /// Reports Flutter view [width], [height], and [devicePixelRatio] to native hosts.
   @objc func setVideoViewSize(width widthArg: Double, height heightArg: Double, devicePixelRatio devicePixelRatioArg: Double, wrappedError: PigeonError) {
     do {
       let activeApi = try resolveApi()
@@ -2720,6 +4012,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 唤起系统原生无线投屏选择器。
+  ///
+  /// Presents the native wireless cast route picker.
   @objc func showCastPicker(wrappedError: PigeonError) {
     do {
       let activeApi = try resolveApi()
@@ -2736,6 +4031,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 停止无线投屏并恢复本地播放。
+  ///
+  /// Disconnects wireless casting and returns playback locally.
   @objc func stopCasting(wrappedError: PigeonError) {
     do {
       let activeApi = try resolveApi()
@@ -2752,6 +4050,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 释放底层原生播放器资源。
+  ///
+  /// Disposes the native player and frees its resources.
   @objc func dispose(wrappedError: PigeonError) {
     do {
       let activeApi = try resolveApi()
@@ -2768,6 +4069,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 读取当前屏幕亮度（`0.0..1.0`）。
+  ///
+  /// Reads current screen brightness (`0.0..1.0`).
   @objc func getBrightness(wrappedError: PigeonError) -> NSNumber? {
     do {
       let activeApi = try resolveApi()
@@ -2784,6 +4088,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return nil
   }
+  /// 设置当前屏幕亮度 [value]（`0.0..1.0`）。
+  ///
+  /// Sets current screen brightness to [value] (`0.0..1.0`).
   @objc func setBrightness(value valueArg: Double, wrappedError: PigeonError) {
     do {
       let activeApi = try resolveApi()
@@ -2800,6 +4107,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 切换原生桌面窗口全屏状态 [value]。
+  ///
+  /// Toggles native desktop window fullscreen state to [value].
   @objc func setWindowFullscreen(value valueArg: Bool, wrappedError: PigeonError) {
     do {
       let activeApi = try resolveApi()
@@ -2816,6 +4126,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 截取当前视频画面帧，返回 [SnapshotData]（失败返回 `null`）。
+  ///
+  /// Captures the current video frame as [SnapshotData], or `null` if unavailable.
   @objc func takeSnapshot(wrappedError: PigeonError) async -> NSData? {
     do {
       let activeApi = try resolveApi()
@@ -2832,6 +4145,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return nil
   }
+  /// 不起播探测媒体总时长（毫秒），失败或超时返回 `null`。
+  ///
+  /// Probes total media duration in milliseconds for [request], or `null` on failure/timeout.
   // swift-format-ignore: AlwaysUseLowerCamelCase
   @objc func getDuration(pigeonVar_args: NSData, wrappedError: PigeonError) async -> NSNumber? {
     do {
@@ -2852,6 +4168,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return nil
   }
+  /// 不起播抽取非黑候选封面帧列表。
+  ///
+  /// Extracts non-black candidate cover frames for [request].
   // swift-format-ignore: AlwaysUseLowerCamelCase
   @objc func extractCovers(pigeonVar_args: NSData, wrappedError: PigeonError) async -> NSData? {
     do {
@@ -2872,6 +4191,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return nil
   }
+  /// 同步全局缓存配置 [request] 至原生缓存引擎。
+  ///
+  /// Synchronizes global cache configuration [request] to the native cache engine.
   // swift-format-ignore: AlwaysUseLowerCamelCase
   @objc func configureCache(pigeonVar_args: NSData, wrappedError: PigeonError) async {
     do {
@@ -2892,6 +4214,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 启动后台预缓存任务 [request]。
+  ///
+  /// Starts a background precache task for [request].
   // swift-format-ignore: AlwaysUseLowerCamelCase
   @objc func precache(pigeonVar_args: NSData, wrappedError: PigeonError) async {
     do {
@@ -2912,6 +4237,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 取消指定 [cacheKey] 对应的进行中预缓存任务。
+  ///
+  /// Cancels an active precache task matching [cacheKey].
   @objc func cancelPrecache(cacheKey cacheKeyArg: NSString, wrappedError: PigeonError) {
     do {
       let activeApi = try resolveApi()
@@ -2928,6 +4256,28 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 取消全部活跃与排队中的后台预缓存任务。
+  ///
+  /// Cancels all active and queued background precache tasks.
+  @objc func cancelAllPrecaches(wrappedError: PigeonError) {
+    do {
+      let activeApi = try resolveApi()
+      try activeApi.cancelAllPrecaches()
+      return
+    } catch let error as PigeonError {
+      wrappedError.code = error.code
+      wrappedError.message = error.message
+      wrappedError.details = error.details
+    } catch let error {
+      wrappedError.code = "\(error)"
+      wrappedError.message = "\(Swift.type(of: error))"
+      wrappedError.details = "Stacktrace: \(Thread.callStackSymbols)"
+    }
+    return
+  }
+  /// 查询 [request] 对应的媒体是否已完成 100% 本地缓存。
+  ///
+  /// Returns `true` if the entry in [request] is 100% cached on disk.
   // swift-format-ignore: AlwaysUseLowerCamelCase
   @objc func isCached(pigeonVar_args: NSData, wrappedError: PigeonError) async -> NSNumber? {
     do {
@@ -2948,6 +4298,32 @@ protocol PlayerHostApi: AnyObject {
     }
     return nil
   }
+  /// 查询 [request] 对应的媒体缓存详细状态与分片进度快照。
+  ///
+  /// Returns a detailed [CacheStatusData] snapshot for the entry in [request].
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  @objc func getCacheStatus(pigeonVar_args: NSData, wrappedError: PigeonError) async -> NSData? {
+    do {
+      let activeApi = try resolveApi()
+      var reader = PlayerApiPigeonInteropReader(pigeonVar_args)
+      reader.readListHeader()
+      let requestArg = reader.read(CacheEntryRequest.self)
+      let res: CacheStatusData = try await activeApi.getCacheStatus(request: requestArg)
+      return PlayerApiPigeonInteropCodec.encodeOrNil(res)
+    } catch let error as PigeonError {
+      wrappedError.code = error.code
+      wrappedError.message = error.message
+      wrappedError.details = error.details
+    } catch let error {
+      wrappedError.code = "\(error)"
+      wrappedError.message = "\(Swift.type(of: error))"
+      wrappedError.details = "Stacktrace: \(Thread.callStackSymbols)"
+    }
+    return nil
+  }
+  /// 获取指定缓存目录 [cacheDir] 当前占用的总字节数。
+  ///
+  /// Returns total disk bytes used under [cacheDir] (or the active default directory).
   @objc func getCacheSize(cacheDir cacheDirArg: NSString?, wrappedError: PigeonError) async -> NSNumber? {
     do {
       let activeApi = try resolveApi()
@@ -2964,6 +4340,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return nil
   }
+  /// 删除 [request] 对应的单条磁盘缓存记录。
+  ///
+  /// Removes the single cached entry identified by [request].
   // swift-format-ignore: AlwaysUseLowerCamelCase
   @objc func removeCache(pigeonVar_args: NSData, wrappedError: PigeonError) async {
     do {
@@ -2984,6 +4363,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 清空指定缓存目录 [cacheDir] 下的所有非活跃缓存。
+  ///
+  /// Clears all non-pinned cached entries under [cacheDir].
   @objc func clearCache(cacheDir cacheDirArg: NSString?, wrappedError: PigeonError) async {
     do {
       let activeApi = try resolveApi()
@@ -3000,6 +4382,28 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 清理所有超过 TTL（`maxCacheAge`）且未被固定的过期缓存，返回释放的字节总数。
+  ///
+  /// Purges all non-pinned cached entries older than `maxCacheAge` and returns total freed bytes.
+  @objc func clearExpiredCache(cacheDir cacheDirArg: NSString?, wrappedError: PigeonError) async -> NSNumber? {
+    do {
+      let activeApi = try resolveApi()
+      let res: Int64 = try await activeApi.clearExpiredCache(cacheDir: cacheDirArg as String?)
+      return NSNumber(value: res)
+    } catch let error as PigeonError {
+      wrappedError.code = error.code
+      wrappedError.message = error.message
+      wrappedError.details = error.details
+    } catch let error {
+      wrappedError.code = "\(error)"
+      wrappedError.message = "\(Swift.type(of: error))"
+      wrappedError.details = "Stacktrace: \(Thread.callStackSymbols)"
+    }
+    return nil
+  }
+  /// 引用计数加一，固定 [cacheKey] 防止活跃播放期间被 LRU 淘汰。
+  ///
+  /// Increments the pin reference count for [cacheKey] to protect it from LRU eviction.
   @objc func pinCacheKey(cacheKey cacheKeyArg: NSString, wrappedError: PigeonError) {
     do {
       let activeApi = try resolveApi()
@@ -3016,6 +4420,9 @@ protocol PlayerHostApi: AnyObject {
     }
     return
   }
+  /// 引用计数减一，归零后解除 [cacheKey] 的 LRU 淘汰保护。
+  ///
+  /// Decrements the pin reference count for [cacheKey], releasing protection at zero.
   @objc func unpinCacheKey(cacheKey cacheKeyArg: NSString, wrappedError: PigeonError) {
     do {
       let activeApi = try resolveApi()
@@ -3034,11 +4441,27 @@ protocol PlayerHostApi: AnyObject {
   }
 }
 
+/// 原生宿主向 Flutter 主动推送事件与预缓存进度的 Pigeon 回调接口。
+///
+/// Pigeon Flutter API invoked by native hosts to push player events, window
+/// fullscreen notifications, and background precache progress updates.
+///
 /// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
 @objc protocol PlayerFlutterApiBridge {
+  /// 推送播放器生命周期与状态事件 [event]。
+  ///
+  /// Dispatches a native player lifecycle or state [event] to Flutter.
   // swift-format-ignore: AlwaysUseLowerCamelCase
   @objc func onPlayerEvent(pigeonVar_args: NSData, error: PigeonError) async
+  /// 推送原生桌面窗口全屏状态变更 [isFullscreen]。
+  ///
+  /// Dispatches a native desktop window fullscreen change [isFullscreen] to Flutter.
   @objc func onWindowFullscreen(isFullscreen isFullscreenArg: Bool, error: PigeonError) async
+  /// 推送后台预加载实时进度更新 [progress]。
+  ///
+  /// Dispatches a real-time background precache [progress] update to Flutter.
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  @objc func onCacheProgress(pigeonVar_args: NSData, error: PigeonError) async
 }
 
 @objc class PlayerFlutterApiRegistrar: NSObject {
@@ -3133,6 +4556,9 @@ class PlayerFlutterApi {
     self.affinityKey = affinityKey
   }
 
+  /// 推送播放器生命周期与状态事件 [event]。
+  ///
+  /// Dispatches a native player lifecycle or state [event] to Flutter.
   func onPlayerEvent(event eventArg: PlayerEventData) async throws {
     let error = PigeonError()
     await api.onPlayerEvent(pigeonVar_args: PlayerApiPigeonInteropCodec.encode { $0.writeByte(PlayerApiPigeonInteropCodec.typeList); $0.writeSize(1); $0.writeValue(eventArg) }, error: error)
@@ -3141,9 +4567,23 @@ class PlayerFlutterApi {
     }
   }
 
+  /// 推送原生桌面窗口全屏状态变更 [isFullscreen]。
+  ///
+  /// Dispatches a native desktop window fullscreen change [isFullscreen] to Flutter.
   func onWindowFullscreen(isFullscreen isFullscreenArg: Bool) async throws {
     let error = PigeonError()
     await api.onWindowFullscreen(isFullscreen: isFullscreenArg, error: error)
+    if (error.code != nil) {
+      throw error
+    }
+  }
+
+  /// 推送后台预加载实时进度更新 [progress]。
+  ///
+  /// Dispatches a real-time background precache [progress] update to Flutter.
+  func onCacheProgress(progress progressArg: CacheProgressData) async throws {
+    let error = PigeonError()
+    await api.onCacheProgress(pigeonVar_args: PlayerApiPigeonInteropCodec.encode { $0.writeByte(PlayerApiPigeonInteropCodec.typeList); $0.writeSize(1); $0.writeValue(progressArg) }, error: error)
     if (error.code != nil) {
       throw error
     }

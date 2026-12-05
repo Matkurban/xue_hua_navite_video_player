@@ -16,8 +16,16 @@ list(APPEND PLUGIN_SOURCES
   "player_api.g.c"
   "player_api.g.h"
   "xue_hua_navite_video_player_plugin.cc"
-  "mpv_player.cc"
-  "mpv_player.h"
+  "player/mpv_player.cc"
+  "player/mpv_player.h"
+  "player/video_texture.cc"
+  "player/video_texture.h"
+  "platform/brightness_controller.cc"
+  "platform/brightness_controller.h"
+  "platform/fullscreen_controller.cc"
+  "platform/fullscreen_controller.h"
+  "probe/media_probe_worker.cc"
+  "probe/media_probe_worker.h"
 )
 # Pigeon's GObject generator emits C++ helpers (<cmath>, static_cast) even when named .c.
 set_source_files_properties("player_api.g.c" PROPERTIES LANGUAGE CXX)

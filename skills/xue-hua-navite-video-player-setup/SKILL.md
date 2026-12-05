@@ -21,10 +21,10 @@ Cast: [xue-hua-navite-video-player-cast](../xue-hua-navite-video-player-cast/SKI
 
 ## Guidelines
 
-- Add `xue_hua_navite_video_player: ^2.9.1` and run `flutter pub get`.
+- Add `xue_hua_navite_video_player: ^3.0.0` and run `flutter pub get`.
 - Call `WidgetsFlutterBinding.ensureInitialized()` before any plugin work.
 - `XueHuaNaviteVideoPlayer.instance.initialize({VideoCacheConfig? cacheConfig})` is optional, idempotent, and does **not** create the native player. It ensures the binding, optionally applies `cacheConfig`, and sets `isInitialized`.
-- On-disk media caching is **enabled by default** (`maxCacheBytes = 512 MiB`, `maxSingleFileBytes = 256 MiB`). Update cache limits at any time via `XueHuaNaviteVideoPlayer.instance.configureCache(VideoCacheConfig(...))`.
+- Multi-threaded segmented on-disk media caching is **enabled by default** (`maxCacheBytes = 512 MiB`, `maxSingleFileBytes = 256 MiB`, `concurrentDownloadThreads = 3`, `segmentSizeBytes = 2 MiB`). Update cache settings at any time via `XueHuaNaviteVideoPlayer.instance.configureCache(VideoCacheConfig(...))`.
 - `VideoPlayerController.initialize()` creates the native session and subscribes to events. Call it once per controller lifetime, before `open*` / `play*`.
 - After `VideoPlayerController.dispose()`, that instance is unusable. Create a new controller and `initialize()` again.
 - The plugin hosts **one** native player behind a process-wide native bridge. A second `VideoPlayerController.initialize()` while another native session is live throws `StateError`. Dispose the previous controller first.

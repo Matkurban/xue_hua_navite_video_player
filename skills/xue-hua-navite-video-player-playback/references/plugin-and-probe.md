@@ -28,9 +28,9 @@ Idempotent binding helper:
 - When `cacheConfig` is provided, applies it via `configureCache(cacheConfig)` (even if already initialized).
 - Does **not** create the native player session. That is `VideoPlayerController.initialize()`.
 
-### Media cache APIs (`VideoCacheConfig`)
+### Media cache APIs (`VideoCacheConfig`, `VideoCacheStatus`, `VideoCacheProgress`)
 
-On-disk media caching is enabled by default (`maxCacheBytes = 512 * 1024 * 1024`, `maxSingleFileBytes = 256 * 1024 * 1024`).
+Multi-threaded segmented on-disk media caching is enabled by default (`maxCacheBytes = 512 MiB`, `maxSingleFileBytes = 256 MiB`, `concurrentDownloadThreads = 3`, `segmentSizeBytes = 2 MiB`, `minSegmentedFileSizeBytes = 4 MiB`, `prefetchAheadSegments = 3`).
 
 ```dart
 class VideoCacheConfig {
@@ -40,20 +40,37 @@ class VideoCacheConfig {
     this.maxSingleFileBytes = 256 * 1024 * 1024,
     this.cacheDirectory,
     this.cacheKeyBuilder,
+    this.enableSegmentedDownload = true,
+    this.concurrentDownloadThreads = 3,
+    this.segmentSizeBytes = 2 * 1024 * 1024,
+    this.minSegmentedFileSizeBytes = 4 * 1024 * 1024,
+    this.prefetchAheadSegments = 3,
+    this.connectTimeout = const Duration(seconds: 15),
+    this.readTimeout = const Duration(seconds: 20),
+    this.maxRetryCount = 3,
+    this.retryBaseDelay = const Duration(milliseconds: 500),
+    this.maxConcurrentPrecacheTasks = 2,
+    this.defaultHeaders = const <String, String>{},
+    this.maxCacheAge,
+    this.validateContentIntegrity = true,
   });
 }
 ```
 
-Methods on `XueHuaNaviteVideoPlayer.instance`:
+Methods and streams on `XueHuaNaviteVideoPlayer.instance`:
 
 - `VideoCacheConfig get cacheConfig`
+- `Stream<VideoCacheProgress> get precacheProgressStream` — throttled broadcast stream emitting real-time precache state, cached bytes, segment counts, active thread count, and throughput.
 - `Future<void> configureCache(VideoCacheConfig config)`
-- `Future<void> precache(VideoSource source, {int? preloadBytes})` — preloads head bytes (`preloadBytes`) or the full file (`preloadBytes == null`) for `NetworkVideoSource`.
+- `Future<void> precache(VideoSource source, {int? preloadBytes, void Function(VideoCacheProgress progress)? onProgress})` — preloads head bytes (`preloadBytes`) or the full file (`preloadBytes == null`) for `NetworkVideoSource`.
 - `Future<void> cancelPrecache(VideoSource source)`
+- `Future<void> cancelAllPrecaches()` — cancels all active and queued precache tasks.
 - `Future<bool> isCached(VideoSource source)` — `true` when 100% cached on disk (or local/asset).
-- `Future<int> getCacheSize()` — total disk cache bytes across complete files and sparse `.part` segments.
+- `Future<VideoCacheStatus> getCacheStatus(VideoSource source)` — returns `VideoCacheState` (`notCached`, `partial`, `downloading`, `complete`), byte counts, segment counts, and `lastModified`.
+- `Future<int> getCacheSize()` — total disk cache bytes across complete files and `.part` segment directories.
 - `Future<void> removeCache(VideoSource source)`
 - `Future<void> clearCache()` — clears unpinned cache entries while preserving any entry currently pinned by active playback.
+- `Future<int> clearExpiredCache()` — purges non-pinned cache entries older than `maxCacheAge` and returns total freed bytes.
 
 ### `Future<void> dispose()`
 

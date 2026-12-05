@@ -11,9 +11,21 @@ G_BEGIN_DECLS
 /**
  * XueHuaNaviteVideoPlayerNativeAspectRatioMode:
  * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_ASPECT_RATIO_MODE_FIT:
- * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_ASPECT_RATIO_MODE_FILL:
- * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_ASPECT_RATIO_MODE_STRETCH:
+ * 保持宽高比完整适应容器（可能出现黑边）。
  *
+ * Scales video proportionally to fit inside the viewport (letterbox/pillarbox).
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_ASPECT_RATIO_MODE_FILL:
+ * 保持宽高比填满整个容器（可能裁剪边缘）。
+ *
+ * Scales video proportionally to fill the viewport (cropping overflow).
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_ASPECT_RATIO_MODE_STRETCH:
+ * 不保持宽高比直接拉伸至填满容器。
+ *
+ * Stretches video to match the viewport bounds without preserving aspect ratio.
+ *
+ * 画面宽高比适应模式枚举。
+ *
+ * Native video aspect-ratio scaling mode enum.
  */
 typedef enum {
   XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_ASPECT_RATIO_MODE_FIT = 0,
@@ -24,11 +36,29 @@ typedef enum {
 /**
  * XueHuaNaviteVideoPlayerNativeCastState:
  * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CAST_STATE_UNAVAILABLE:
- * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CAST_STATE_NOT_CONNECTED:
- * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CAST_STATE_CONNECTING:
- * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CAST_STATE_CONNECTED:
- * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CAST_STATE_DISCONNECTING:
+ * 当前设备或环境不支持无线投屏。
  *
+ * Wireless casting is unavailable on the current platform or environment.
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CAST_STATE_NOT_CONNECTED:
+ * 投屏功能可用但尚未连接任何设备。
+ *
+ * Casting is available and currently disconnected.
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CAST_STATE_CONNECTING:
+ * 正在建立与远程投屏设备的连接。
+ *
+ * Connecting to a remote cast receiver.
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CAST_STATE_CONNECTED:
+ * 已成功连接至远程投屏设备。
+ *
+ * Connected to a remote cast receiver.
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CAST_STATE_DISCONNECTING:
+ * 正在断开与远程投屏设备的连接。
+ *
+ * Disconnecting from a remote cast receiver.
+ *
+ * 无线投屏会话状态枚举。
+ *
+ * Native wireless cast session state enum.
  */
 typedef enum {
   XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CAST_STATE_UNAVAILABLE = 0,
@@ -41,15 +71,45 @@ typedef enum {
 /**
  * XueHuaNaviteVideoPlayerNativePlayerEventType:
  * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_POSITION:
- * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_BUFFERED:
- * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_DURATION:
- * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_PLAYING:
- * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_BUFFERING:
- * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_ERROR:
- * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_COMPLETED:
- * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_VIDEO_SIZE:
- * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_CAST_STATE:
+ * 当前播放进度位置更新事件（毫秒）。
  *
+ * Current playback position update event (milliseconds).
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_BUFFERED:
+ * 当前已缓冲进度位置更新事件（毫秒）。
+ *
+ * Current buffered position update event (milliseconds).
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_DURATION:
+ * 媒体总时长解析完成事件（毫秒）。
+ *
+ * Total media duration resolved event (milliseconds).
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_PLAYING:
+ * 播放/暂停状态变更事件。
+ *
+ * Playing/paused state change event.
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_BUFFERING:
+ * 缓冲加载状态变更事件。
+ *
+ * Buffering state change event.
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_ERROR:
+ * 播放错误事件。
+ *
+ * Playback error event.
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_COMPLETED:
+ * 媒体播放完成事件。
+ *
+ * Playback completion event.
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_VIDEO_SIZE:
+ * 视频固有分辨率与旋转角度变更事件。
+ *
+ * Intrinsic video dimensions and rotation change event.
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_CAST_STATE:
+ * 无线投屏状态与设备名称变更事件。
+ *
+ * Wireless cast state and receiver name change event.
+ *
+ * 原生播放器事件类型枚举。
+ *
+ * Native player event type enum.
  */
 typedef enum {
   XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_PLAYER_EVENT_TYPE_POSITION = 0,
@@ -64,8 +124,41 @@ typedef enum {
 } XueHuaNaviteVideoPlayerNativePlayerEventType;
 
 /**
+ * XueHuaNaviteVideoPlayerNativeCacheState:
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CACHE_STATE_NOT_CACHED:
+ * 磁盘中不存在该媒体的缓存数据。
+ *
+ * No cached data exists on disk for this media entry.
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CACHE_STATE_PARTIAL:
+ * 磁盘中已存在部分分片缓存，尚未完整落盘且当前无活跃下载任务。
+ *
+ * One or more segments are cached on disk, not yet complete, and idle.
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CACHE_STATE_DOWNLOADING:
+ * 正在活跃下载或后台预加载该媒体的分片数据。
+ *
+ * Actively downloading or precaching segments for this media entry.
+ * XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CACHE_STATE_COMPLETE:
+ * 该媒体已 100% 完整缓存并提升为可直接播放的本地文件。
+ *
+ * Media is 100% cached and promoted to a complete playable local file.
+ *
+ * 原生磁盘缓存条目状态枚举。
+ *
+ * Native on-disk cache entry state enum.
+ */
+typedef enum {
+  XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CACHE_STATE_NOT_CACHED = 0,
+  XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CACHE_STATE_PARTIAL = 1,
+  XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CACHE_STATE_DOWNLOADING = 2,
+  XUE_HUA_NAVITE_VIDEO_PLAYER_NATIVE_CACHE_STATE_COMPLETE = 3
+} XueHuaNaviteVideoPlayerNativeCacheState;
+
+/**
  * XueHuaNaviteVideoPlayerOpenMediaRequest:
  *
+ * 打开媒体播放源的请求参数对象。
+ *
+ * Request payload for opening a media source in the native player.
  */
 
 G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerOpenMediaRequest, xue_hua_navite_video_player_open_media_request, XUE_HUA_NAVITE_VIDEO_PLAYER, OPEN_MEDIA_REQUEST, GObject)
@@ -88,7 +181,9 @@ XueHuaNaviteVideoPlayerOpenMediaRequest* xue_hua_navite_video_player_open_media_
  * xue_hua_navite_video_player_open_media_request_get_url
  * @object: a #XueHuaNaviteVideoPlayerOpenMediaRequest.
  *
- * Gets the value of the url field of @object.
+ * 待播放的媒体地址（`http(s)://`、`file://` 或本地回环代理地址）。
+ *
+ * Media URL to open (`http(s)://`, `file://`, or loopback proxy URL).
  *
  * Returns: the field value.
  */
@@ -98,7 +193,9 @@ const gchar* xue_hua_navite_video_player_open_media_request_get_url(XueHuaNavite
  * xue_hua_navite_video_player_open_media_request_get_cast_url
  * @object: a #XueHuaNaviteVideoPlayerOpenMediaRequest.
  *
- * Gets the value of the castUrl field of @object.
+ * 无线投屏接收端使用的原始远程地址。
+ *
+ * Original remote URL reserved for wireless casting receivers.
  *
  * Returns: the field value.
  */
@@ -108,7 +205,9 @@ const gchar* xue_hua_navite_video_player_open_media_request_get_cast_url(XueHuaN
  * xue_hua_navite_video_player_open_media_request_get_cache_key
  * @object: a #XueHuaNaviteVideoPlayerOpenMediaRequest.
  *
- * Gets the value of the cacheKey field of @object.
+ * 40 位十六进制 SHA-1 缓存键。
+ *
+ * 40-character hexadecimal SHA-1 cache key.
  *
  * Returns: the field value.
  */
@@ -118,7 +217,9 @@ const gchar* xue_hua_navite_video_player_open_media_request_get_cache_key(XueHua
  * xue_hua_navite_video_player_open_media_request_get_headers
  * @object: a #XueHuaNaviteVideoPlayerOpenMediaRequest.
  *
- * Gets the value of the headers field of @object.
+ * 自定义 HTTP 请求头映射。
+ *
+ * Optional custom HTTP request headers.
  *
  * Returns: the field value.
  */
@@ -128,7 +229,9 @@ FlValue* xue_hua_navite_video_player_open_media_request_get_headers(XueHuaNavite
  * xue_hua_navite_video_player_open_media_request_get_enable_cache
  * @object: a #XueHuaNaviteVideoPlayerOpenMediaRequest.
  *
- * Gets the value of the enableCache field of @object.
+ * 本次打开是否启用缓存。
+ *
+ * Whether caching is enabled for this open request.
  *
  * Returns: the field value.
  */
@@ -168,6 +271,9 @@ gchar* xue_hua_navite_video_player_open_media_request_to_string(XueHuaNaviteVide
 /**
  * XueHuaNaviteVideoPlayerDurationProbeRequest:
  *
+ * 不起播探测媒体总时长的请求参数对象。
+ *
+ * Request payload for probing media duration without starting playback.
  */
 
 G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerDurationProbeRequest, xue_hua_navite_video_player_duration_probe_request, XUE_HUA_NAVITE_VIDEO_PLAYER, DURATION_PROBE_REQUEST, GObject)
@@ -189,7 +295,9 @@ XueHuaNaviteVideoPlayerDurationProbeRequest* xue_hua_navite_video_player_duratio
  * xue_hua_navite_video_player_duration_probe_request_get_url
  * @object: a #XueHuaNaviteVideoPlayerDurationProbeRequest.
  *
- * Gets the value of the url field of @object.
+ * 目标媒体地址。
+ *
+ * Target media URL or local file path.
  *
  * Returns: the field value.
  */
@@ -199,7 +307,9 @@ const gchar* xue_hua_navite_video_player_duration_probe_request_get_url(XueHuaNa
  * xue_hua_navite_video_player_duration_probe_request_get_timeout_ms
  * @object: a #XueHuaNaviteVideoPlayerDurationProbeRequest.
  *
- * Gets the value of the timeoutMs field of @object.
+ * 探测超时时间（毫秒）。
+ *
+ * Probe timeout in milliseconds.
  *
  * Returns: the field value.
  */
@@ -209,7 +319,9 @@ int64_t xue_hua_navite_video_player_duration_probe_request_get_timeout_ms(XueHua
  * xue_hua_navite_video_player_duration_probe_request_get_cache_key
  * @object: a #XueHuaNaviteVideoPlayerDurationProbeRequest.
  *
- * Gets the value of the cacheKey field of @object.
+ * 可选缓存键。
+ *
+ * Optional cache key.
  *
  * Returns: the field value.
  */
@@ -219,7 +331,9 @@ const gchar* xue_hua_navite_video_player_duration_probe_request_get_cache_key(Xu
  * xue_hua_navite_video_player_duration_probe_request_get_headers
  * @object: a #XueHuaNaviteVideoPlayerDurationProbeRequest.
  *
- * Gets the value of the headers field of @object.
+ * 可选自定义 HTTP 请求头。
+ *
+ * Optional custom HTTP request headers.
  *
  * Returns: the field value.
  */
@@ -259,6 +373,9 @@ gchar* xue_hua_navite_video_player_duration_probe_request_to_string(XueHuaNavite
 /**
  * XueHuaNaviteVideoPlayerCoverExtractRequest:
  *
+ * 不起播抽取视频候选封面帧的请求参数对象。
+ *
+ * Request payload for extracting candidate video cover frames without playback.
  */
 
 G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerCoverExtractRequest, xue_hua_navite_video_player_cover_extract_request, XUE_HUA_NAVITE_VIDEO_PLAYER, COVER_EXTRACT_REQUEST, GObject)
@@ -283,7 +400,9 @@ XueHuaNaviteVideoPlayerCoverExtractRequest* xue_hua_navite_video_player_cover_ex
  * xue_hua_navite_video_player_cover_extract_request_get_url
  * @object: a #XueHuaNaviteVideoPlayerCoverExtractRequest.
  *
- * Gets the value of the url field of @object.
+ * 目标媒体地址。
+ *
+ * Target media URL or local file path.
  *
  * Returns: the field value.
  */
@@ -293,7 +412,9 @@ const gchar* xue_hua_navite_video_player_cover_extract_request_get_url(XueHuaNav
  * xue_hua_navite_video_player_cover_extract_request_get_count
  * @object: a #XueHuaNaviteVideoPlayerCoverExtractRequest.
  *
- * Gets the value of the count field of @object.
+ * 期望返回的封面帧数量。
+ *
+ * Desired number of returned cover frames.
  *
  * Returns: the field value.
  */
@@ -303,7 +424,9 @@ int64_t xue_hua_navite_video_player_cover_extract_request_get_count(XueHuaNavite
  * xue_hua_navite_video_player_cover_extract_request_get_candidates
  * @object: a #XueHuaNaviteVideoPlayerCoverExtractRequest.
  *
- * Gets the value of the candidates field of @object.
+ * 内部采样候选帧总数。
+ *
+ * Total number of candidate timestamps sampled.
  *
  * Returns: the field value.
  */
@@ -313,7 +436,9 @@ int64_t xue_hua_navite_video_player_cover_extract_request_get_candidates(XueHuaN
  * xue_hua_navite_video_player_cover_extract_request_get_min_brightness
  * @object: a #XueHuaNaviteVideoPlayerCoverExtractRequest.
  *
- * Gets the value of the minBrightness field of @object.
+ * 过滤暗帧/黑帧的最小平均亮度阈值（`0.0..1.0`）。
+ *
+ * Minimum average brightness threshold (`0.0..1.0`) to reject dark frames.
  *
  * Returns: the field value.
  */
@@ -323,7 +448,9 @@ double xue_hua_navite_video_player_cover_extract_request_get_min_brightness(XueH
  * xue_hua_navite_video_player_cover_extract_request_get_output_dir
  * @object: a #XueHuaNaviteVideoPlayerCoverExtractRequest.
  *
- * Gets the value of the outputDir field of @object.
+ * 提取出的封面图落盘目录。
+ *
+ * Output directory where extracted cover PNG files are saved.
  *
  * Returns: the field value.
  */
@@ -333,7 +460,9 @@ const gchar* xue_hua_navite_video_player_cover_extract_request_get_output_dir(Xu
  * xue_hua_navite_video_player_cover_extract_request_get_cache_key
  * @object: a #XueHuaNaviteVideoPlayerCoverExtractRequest.
  *
- * Gets the value of the cacheKey field of @object.
+ * 可选缓存键。
+ *
+ * Optional cache key.
  *
  * Returns: the field value.
  */
@@ -343,7 +472,9 @@ const gchar* xue_hua_navite_video_player_cover_extract_request_get_cache_key(Xue
  * xue_hua_navite_video_player_cover_extract_request_get_headers
  * @object: a #XueHuaNaviteVideoPlayerCoverExtractRequest.
  *
- * Gets the value of the headers field of @object.
+ * 可选自定义 HTTP 请求头。
+ *
+ * Optional custom HTTP request headers.
  *
  * Returns: the field value.
  */
@@ -383,6 +514,9 @@ gchar* xue_hua_navite_video_player_cover_extract_request_to_string(XueHuaNaviteV
 /**
  * XueHuaNaviteVideoPlayerCoverFrameData:
  *
+ * 单张抽取出的视频封面候选帧数据。
+ *
+ * Metadata and file location of a single extracted candidate cover frame.
  */
 
 G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerCoverFrameData, xue_hua_navite_video_player_cover_frame_data, XUE_HUA_NAVITE_VIDEO_PLAYER, COVER_FRAME_DATA, GObject)
@@ -403,7 +537,9 @@ XueHuaNaviteVideoPlayerCoverFrameData* xue_hua_navite_video_player_cover_frame_d
  * xue_hua_navite_video_player_cover_frame_data_get_path
  * @object: a #XueHuaNaviteVideoPlayerCoverFrameData.
  *
- * Gets the value of the path field of @object.
+ * 封面图文件路径或 Data URI。
+ *
+ * Cover image file path or Data URI.
  *
  * Returns: the field value.
  */
@@ -413,7 +549,9 @@ const gchar* xue_hua_navite_video_player_cover_frame_data_get_path(XueHuaNaviteV
  * xue_hua_navite_video_player_cover_frame_data_get_position_ms
  * @object: a #XueHuaNaviteVideoPlayerCoverFrameData.
  *
- * Gets the value of the positionMs field of @object.
+ * 帧采样位置（毫秒）。
+ *
+ * Frame timestamp in milliseconds.
  *
  * Returns: the field value.
  */
@@ -423,7 +561,9 @@ int64_t xue_hua_navite_video_player_cover_frame_data_get_position_ms(XueHuaNavit
  * xue_hua_navite_video_player_cover_frame_data_get_brightness
  * @object: a #XueHuaNaviteVideoPlayerCoverFrameData.
  *
- * Gets the value of the brightness field of @object.
+ * 画面 Rec.601 平均亮度（`0.0..1.0`）。
+ *
+ * Average Rec.601 frame luminance (`0.0..1.0`).
  *
  * Returns: the field value.
  */
@@ -463,6 +603,9 @@ gchar* xue_hua_navite_video_player_cover_frame_data_to_string(XueHuaNaviteVideoP
 /**
  * XueHuaNaviteVideoPlayerSnapshotData:
  *
+ * 视频当前画面截图结果数据。
+ *
+ * Result payload returned by a video snapshot capture.
  */
 
 G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerSnapshotData, xue_hua_navite_video_player_snapshot_data, XUE_HUA_NAVITE_VIDEO_PLAYER, SNAPSHOT_DATA, GObject)
@@ -484,7 +627,9 @@ XueHuaNaviteVideoPlayerSnapshotData* xue_hua_navite_video_player_snapshot_data_n
  * @object: a #XueHuaNaviteVideoPlayerSnapshotData.
  * @length: location to write the length of this value.
  *
- * Gets the value of the bytes field of @object.
+ * PNG 编码的截图二进制字节。
+ *
+ * PNG-encoded snapshot image bytes.
  *
  * Returns: the field value.
  */
@@ -494,7 +639,9 @@ const uint8_t* xue_hua_navite_video_player_snapshot_data_get_bytes(XueHuaNaviteV
  * xue_hua_navite_video_player_snapshot_data_get_data_uri
  * @object: a #XueHuaNaviteVideoPlayerSnapshotData.
  *
- * Gets the value of the dataUri field of @object.
+ * Base64 编码的 Data URI 字符串。
+ *
+ * Base64-encoded Data URI string.
  *
  * Returns: the field value.
  */
@@ -534,6 +681,9 @@ gchar* xue_hua_navite_video_player_snapshot_data_to_string(XueHuaNaviteVideoPlay
 /**
  * XueHuaNaviteVideoPlayerCacheConfigRequest:
  *
+ * 同步至原生缓存引擎的全局磁盘缓存与多线程分片下载配置请求。
+ *
+ * Global disk cache and multi-threaded segmented download configuration synced to native engines.
  */
 
 G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerCacheConfigRequest, xue_hua_navite_video_player_cache_config_request, XUE_HUA_NAVITE_VIDEO_PLAYER, CACHE_CONFIG_REQUEST, GObject)
@@ -544,18 +694,33 @@ G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerCacheConfigRequest, xue_hua_navite_v
  * max_cache_bytes: field in this object.
  * max_single_file_bytes: field in this object.
  * cache_dir: field in this object.
+ * enable_segmented_download: field in this object.
+ * concurrent_download_threads: field in this object.
+ * segment_size_bytes: field in this object.
+ * min_segmented_file_size_bytes: field in this object.
+ * prefetch_ahead_segments: field in this object.
+ * connect_timeout_ms: field in this object.
+ * read_timeout_ms: field in this object.
+ * max_retry_count: field in this object.
+ * retry_base_delay_ms: field in this object.
+ * max_concurrent_precache_tasks: field in this object.
+ * default_headers: field in this object.
+ * max_cache_age_ms: field in this object.
+ * validate_content_integrity: field in this object.
  *
  * Creates a new #CacheConfigRequest object.
  *
  * Returns: a new #XueHuaNaviteVideoPlayerCacheConfigRequest
  */
-XueHuaNaviteVideoPlayerCacheConfigRequest* xue_hua_navite_video_player_cache_config_request_new(gboolean enabled, int64_t max_cache_bytes, int64_t max_single_file_bytes, const gchar* cache_dir);
+XueHuaNaviteVideoPlayerCacheConfigRequest* xue_hua_navite_video_player_cache_config_request_new(gboolean enabled, int64_t max_cache_bytes, int64_t max_single_file_bytes, const gchar* cache_dir, gboolean enable_segmented_download, int64_t concurrent_download_threads, int64_t segment_size_bytes, int64_t min_segmented_file_size_bytes, int64_t prefetch_ahead_segments, int64_t connect_timeout_ms, int64_t read_timeout_ms, int64_t max_retry_count, int64_t retry_base_delay_ms, int64_t max_concurrent_precache_tasks, FlValue* default_headers, int64_t* max_cache_age_ms, gboolean validate_content_integrity);
 
 /**
  * xue_hua_navite_video_player_cache_config_request_get_enabled
  * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
  *
- * Gets the value of the enabled field of @object.
+ * 是否全局启用磁盘缓存。
+ *
+ * Whether disk caching is globally enabled.
  *
  * Returns: the field value.
  */
@@ -565,7 +730,9 @@ gboolean xue_hua_navite_video_player_cache_config_request_get_enabled(XueHuaNavi
  * xue_hua_navite_video_player_cache_config_request_get_max_cache_bytes
  * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
  *
- * Gets the value of the maxCacheBytes field of @object.
+ * 磁盘缓存总容量上限（字节）。
+ *
+ * Maximum total disk cache capacity in bytes.
  *
  * Returns: the field value.
  */
@@ -575,7 +742,9 @@ int64_t xue_hua_navite_video_player_cache_config_request_get_max_cache_bytes(Xue
  * xue_hua_navite_video_player_cache_config_request_get_max_single_file_bytes
  * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
  *
- * Gets the value of the maxSingleFileBytes field of @object.
+ * 单个文件允许写入缓存的最大字节数。
+ *
+ * Maximum single-file size in bytes eligible for caching.
  *
  * Returns: the field value.
  */
@@ -585,11 +754,169 @@ int64_t xue_hua_navite_video_player_cache_config_request_get_max_single_file_byt
  * xue_hua_navite_video_player_cache_config_request_get_cache_dir
  * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
  *
- * Gets the value of the cacheDir field of @object.
+ * 可选自定义缓存根目录路径。
+ *
+ * Optional custom cache root directory path.
  *
  * Returns: the field value.
  */
 const gchar* xue_hua_navite_video_player_cache_config_request_get_cache_dir(XueHuaNaviteVideoPlayerCacheConfigRequest* object);
+
+/**
+ * xue_hua_navite_video_player_cache_config_request_get_enable_segmented_download
+ * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
+ *
+ * 是否启用多线程分片并发下载。
+ *
+ * Whether multi-threaded segmented downloading is enabled.
+ *
+ * Returns: the field value.
+ */
+gboolean xue_hua_navite_video_player_cache_config_request_get_enable_segmented_download(XueHuaNaviteVideoPlayerCacheConfigRequest* object);
+
+/**
+ * xue_hua_navite_video_player_cache_config_request_get_concurrent_download_threads
+ * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
+ *
+ * 单媒体最大并发下载线程数（`1..16`，默认 `3`）。
+ *
+ * Maximum concurrent download threads per media item (`1..16`, default `3`).
+ *
+ * Returns: the field value.
+ */
+int64_t xue_hua_navite_video_player_cache_config_request_get_concurrent_download_threads(XueHuaNaviteVideoPlayerCacheConfigRequest* object);
+
+/**
+ * xue_hua_navite_video_player_cache_config_request_get_segment_size_bytes
+ * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
+ *
+ * 固定分片大小（字节，默认 2 MiB）。
+ *
+ * Fixed segment size in bytes (default 2 MiB).
+ *
+ * Returns: the field value.
+ */
+int64_t xue_hua_navite_video_player_cache_config_request_get_segment_size_bytes(XueHuaNaviteVideoPlayerCacheConfigRequest* object);
+
+/**
+ * xue_hua_navite_video_player_cache_config_request_get_min_segmented_file_size_bytes
+ * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
+ *
+ * 启用多线程分片下载的最小文件体积阈值（字节，默认 4 MiB）。
+ *
+ * Minimum file size in bytes required to activate segmented mode (default 4 MiB).
+ *
+ * Returns: the field value.
+ */
+int64_t xue_hua_navite_video_player_cache_config_request_get_min_segmented_file_size_bytes(XueHuaNaviteVideoPlayerCacheConfigRequest* object);
+
+/**
+ * xue_hua_navite_video_player_cache_config_request_get_prefetch_ahead_segments
+ * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
+ *
+ * 播放游标前方并发预取的分片数量（默认 `3`）。
+ *
+ * Number of lookahead segments ahead of the playback cursor to prefetch (default `3`).
+ *
+ * Returns: the field value.
+ */
+int64_t xue_hua_navite_video_player_cache_config_request_get_prefetch_ahead_segments(XueHuaNaviteVideoPlayerCacheConfigRequest* object);
+
+/**
+ * xue_hua_navite_video_player_cache_config_request_get_connect_timeout_ms
+ * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
+ *
+ * HTTP 建立连接超时时长（毫秒，默认 `15000`）。
+ *
+ * HTTP connection timeout in milliseconds (default `15000`).
+ *
+ * Returns: the field value.
+ */
+int64_t xue_hua_navite_video_player_cache_config_request_get_connect_timeout_ms(XueHuaNaviteVideoPlayerCacheConfigRequest* object);
+
+/**
+ * xue_hua_navite_video_player_cache_config_request_get_read_timeout_ms
+ * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
+ *
+ * HTTP 读取分片数据超时时长（毫秒，默认 `20000`）。
+ *
+ * HTTP socket read timeout in milliseconds (default `20000`).
+ *
+ * Returns: the field value.
+ */
+int64_t xue_hua_navite_video_player_cache_config_request_get_read_timeout_ms(XueHuaNaviteVideoPlayerCacheConfigRequest* object);
+
+/**
+ * xue_hua_navite_video_player_cache_config_request_get_max_retry_count
+ * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
+ *
+ * 单分片遭遇瞬时错误时的最大重试次数（默认 `3`）。
+ *
+ * Maximum retry attempts per segment on transient errors (default `3`).
+ *
+ * Returns: the field value.
+ */
+int64_t xue_hua_navite_video_player_cache_config_request_get_max_retry_count(XueHuaNaviteVideoPlayerCacheConfigRequest* object);
+
+/**
+ * xue_hua_navite_video_player_cache_config_request_get_retry_base_delay_ms
+ * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
+ *
+ * 指数退避重试的基础延迟时间（毫秒，默认 `500`）。
+ *
+ * Base delay in milliseconds for exponential retry backoff (default `500`).
+ *
+ * Returns: the field value.
+ */
+int64_t xue_hua_navite_video_player_cache_config_request_get_retry_base_delay_ms(XueHuaNaviteVideoPlayerCacheConfigRequest* object);
+
+/**
+ * xue_hua_navite_video_player_cache_config_request_get_max_concurrent_precache_tasks
+ * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
+ *
+ * 全局并发预加载任务队列上限（默认 `2`）。
+ *
+ * Global maximum concurrent precache tasks (default `2`).
+ *
+ * Returns: the field value.
+ */
+int64_t xue_hua_navite_video_player_cache_config_request_get_max_concurrent_precache_tasks(XueHuaNaviteVideoPlayerCacheConfigRequest* object);
+
+/**
+ * xue_hua_navite_video_player_cache_config_request_get_default_headers
+ * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
+ *
+ * 可选全局默认 HTTP 请求头。
+ *
+ * Optional global default HTTP request headers.
+ *
+ * Returns: the field value.
+ */
+FlValue* xue_hua_navite_video_player_cache_config_request_get_default_headers(XueHuaNaviteVideoPlayerCacheConfigRequest* object);
+
+/**
+ * xue_hua_navite_video_player_cache_config_request_get_max_cache_age_ms
+ * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
+ *
+ * 可选缓存过期时间 TTL（毫秒，`null` 表示永不过期）。
+ *
+ * Optional cache entry TTL in milliseconds (`null` means never expire).
+ *
+ * Returns: the field value.
+ */
+int64_t* xue_hua_navite_video_player_cache_config_request_get_max_cache_age_ms(XueHuaNaviteVideoPlayerCacheConfigRequest* object);
+
+/**
+ * xue_hua_navite_video_player_cache_config_request_get_validate_content_integrity
+ * @object: a #XueHuaNaviteVideoPlayerCacheConfigRequest.
+ *
+ * 断点续传时是否校验 `ETag` / `Last-Modified` / `Content-Length` 一致性（默认 `true`）。
+ *
+ * Whether to validate `ETag` / `Last-Modified` / `Content-Length` on resume (default `true`).
+ *
+ * Returns: the field value.
+ */
+gboolean xue_hua_navite_video_player_cache_config_request_get_validate_content_integrity(XueHuaNaviteVideoPlayerCacheConfigRequest* object);
 
 /**
  * xue_hua_navite_video_player_cache_config_request_equals:
@@ -625,6 +952,9 @@ gchar* xue_hua_navite_video_player_cache_config_request_to_string(XueHuaNaviteVi
 /**
  * XueHuaNaviteVideoPlayerPrecacheRequest:
  *
+ * 后台预缓存指定网络媒体的请求参数对象。
+ *
+ * Request payload for background precaching of a network media entry.
  */
 
 G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerPrecacheRequest, xue_hua_navite_video_player_precache_request, XUE_HUA_NAVITE_VIDEO_PLAYER, PRECACHE_REQUEST, GObject)
@@ -638,18 +968,21 @@ G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerPrecacheRequest, xue_hua_navite_vide
  * preload_bytes: field in this object.
  * max_single_file_bytes: field in this object.
  * max_cache_bytes: field in this object.
+ * force_enable: field in this object.
  *
  * Creates a new #PrecacheRequest object.
  *
  * Returns: a new #XueHuaNaviteVideoPlayerPrecacheRequest
  */
-XueHuaNaviteVideoPlayerPrecacheRequest* xue_hua_navite_video_player_precache_request_new(const gchar* url, const gchar* cache_key, const gchar* cache_dir, FlValue* headers, int64_t* preload_bytes, int64_t max_single_file_bytes, int64_t max_cache_bytes);
+XueHuaNaviteVideoPlayerPrecacheRequest* xue_hua_navite_video_player_precache_request_new(const gchar* url, const gchar* cache_key, const gchar* cache_dir, FlValue* headers, int64_t* preload_bytes, int64_t max_single_file_bytes, int64_t max_cache_bytes, gboolean force_enable);
 
 /**
  * xue_hua_navite_video_player_precache_request_get_url
  * @object: a #XueHuaNaviteVideoPlayerPrecacheRequest.
  *
- * Gets the value of the url field of @object.
+ * 目标网络媒体地址。
+ *
+ * Target network media URL.
  *
  * Returns: the field value.
  */
@@ -659,7 +992,9 @@ const gchar* xue_hua_navite_video_player_precache_request_get_url(XueHuaNaviteVi
  * xue_hua_navite_video_player_precache_request_get_cache_key
  * @object: a #XueHuaNaviteVideoPlayerPrecacheRequest.
  *
- * Gets the value of the cacheKey field of @object.
+ * 可选 40 位 SHA-1 缓存键。
+ *
+ * Optional 40-character SHA-1 cache key.
  *
  * Returns: the field value.
  */
@@ -669,7 +1004,9 @@ const gchar* xue_hua_navite_video_player_precache_request_get_cache_key(XueHuaNa
  * xue_hua_navite_video_player_precache_request_get_cache_dir
  * @object: a #XueHuaNaviteVideoPlayerPrecacheRequest.
  *
- * Gets the value of the cacheDir field of @object.
+ * 可选缓存根目录路径。
+ *
+ * Optional cache root directory path.
  *
  * Returns: the field value.
  */
@@ -679,7 +1016,9 @@ const gchar* xue_hua_navite_video_player_precache_request_get_cache_dir(XueHuaNa
  * xue_hua_navite_video_player_precache_request_get_headers
  * @object: a #XueHuaNaviteVideoPlayerPrecacheRequest.
  *
- * Gets the value of the headers field of @object.
+ * 可选自定义 HTTP 请求头。
+ *
+ * Optional custom HTTP request headers.
  *
  * Returns: the field value.
  */
@@ -689,7 +1028,9 @@ FlValue* xue_hua_navite_video_player_precache_request_get_headers(XueHuaNaviteVi
  * xue_hua_navite_video_player_precache_request_get_preload_bytes
  * @object: a #XueHuaNaviteVideoPlayerPrecacheRequest.
  *
- * Gets the value of the preloadBytes field of @object.
+ * 可选预加载字节数上限（`null` 表示完整下载）。
+ *
+ * Optional byte limit for head precaching (`null` for full file).
  *
  * Returns: the field value.
  */
@@ -699,7 +1040,9 @@ int64_t* xue_hua_navite_video_player_precache_request_get_preload_bytes(XueHuaNa
  * xue_hua_navite_video_player_precache_request_get_max_single_file_bytes
  * @object: a #XueHuaNaviteVideoPlayerPrecacheRequest.
  *
- * Gets the value of the maxSingleFileBytes field of @object.
+ * 单文件缓存上限（字节）。
+ *
+ * Maximum single-file size in bytes.
  *
  * Returns: the field value.
  */
@@ -709,11 +1052,25 @@ int64_t xue_hua_navite_video_player_precache_request_get_max_single_file_bytes(X
  * xue_hua_navite_video_player_precache_request_get_max_cache_bytes
  * @object: a #XueHuaNaviteVideoPlayerPrecacheRequest.
  *
- * Gets the value of the maxCacheBytes field of @object.
+ * 缓存总容量上限（字节）。
+ *
+ * Maximum total cache capacity in bytes.
  *
  * Returns: the field value.
  */
 int64_t xue_hua_navite_video_player_precache_request_get_max_cache_bytes(XueHuaNaviteVideoPlayerPrecacheRequest* object);
+
+/**
+ * xue_hua_navite_video_player_precache_request_get_force_enable
+ * @object: a #XueHuaNaviteVideoPlayerPrecacheRequest.
+ *
+ * 是否忽略全局 `enabled == false` 强制允许本次单源预热。
+ *
+ * Whether to honor per-source `enableCache: true` even when global caching is disabled.
+ *
+ * Returns: the field value.
+ */
+gboolean xue_hua_navite_video_player_precache_request_get_force_enable(XueHuaNaviteVideoPlayerPrecacheRequest* object);
 
 /**
  * xue_hua_navite_video_player_precache_request_equals:
@@ -749,6 +1106,9 @@ gchar* xue_hua_navite_video_player_precache_request_to_string(XueHuaNaviteVideoP
 /**
  * XueHuaNaviteVideoPlayerCacheEntryRequest:
  *
+ * 查询或删除单条磁盘缓存记录的请求参数对象。
+ *
+ * Request payload identifying a single cache entry for query or removal.
  */
 
 G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerCacheEntryRequest, xue_hua_navite_video_player_cache_entry_request, XUE_HUA_NAVITE_VIDEO_PLAYER, CACHE_ENTRY_REQUEST, GObject)
@@ -769,7 +1129,9 @@ XueHuaNaviteVideoPlayerCacheEntryRequest* xue_hua_navite_video_player_cache_entr
  * xue_hua_navite_video_player_cache_entry_request_get_url
  * @object: a #XueHuaNaviteVideoPlayerCacheEntryRequest.
  *
- * Gets the value of the url field of @object.
+ * 媒体原始 URL。
+ *
+ * Original media URL.
  *
  * Returns: the field value.
  */
@@ -779,7 +1141,9 @@ const gchar* xue_hua_navite_video_player_cache_entry_request_get_url(XueHuaNavit
  * xue_hua_navite_video_player_cache_entry_request_get_cache_key
  * @object: a #XueHuaNaviteVideoPlayerCacheEntryRequest.
  *
- * Gets the value of the cacheKey field of @object.
+ * 可选 40 位 SHA-1 缓存键。
+ *
+ * Optional 40-character SHA-1 cache key.
  *
  * Returns: the field value.
  */
@@ -789,7 +1153,9 @@ const gchar* xue_hua_navite_video_player_cache_entry_request_get_cache_key(XueHu
  * xue_hua_navite_video_player_cache_entry_request_get_cache_dir
  * @object: a #XueHuaNaviteVideoPlayerCacheEntryRequest.
  *
- * Gets the value of the cacheDir field of @object.
+ * 可选缓存根目录路径。
+ *
+ * Optional cache root directory path.
  *
  * Returns: the field value.
  */
@@ -827,8 +1193,332 @@ guint xue_hua_navite_video_player_cache_entry_request_hash(XueHuaNaviteVideoPlay
 gchar* xue_hua_navite_video_player_cache_entry_request_to_string(XueHuaNaviteVideoPlayerCacheEntryRequest* object);
 
 /**
+ * XueHuaNaviteVideoPlayerCacheStatusData:
+ *
+ * 单条媒体缓存的当前状态与分片落盘快照数据。
+ *
+ * Snapshot of the current on-disk cache state and segment counts for a media entry.
+ */
+
+G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerCacheStatusData, xue_hua_navite_video_player_cache_status_data, XUE_HUA_NAVITE_VIDEO_PLAYER, CACHE_STATUS_DATA, GObject)
+
+/**
+ * xue_hua_navite_video_player_cache_status_data_new:
+ * cache_key: field in this object.
+ * state: field in this object.
+ * cached_bytes: field in this object.
+ * total_bytes: field in this object.
+ * completed_segments: field in this object.
+ * total_segments: field in this object.
+ * last_modified_ms: field in this object.
+ *
+ * Creates a new #CacheStatusData object.
+ *
+ * Returns: a new #XueHuaNaviteVideoPlayerCacheStatusData
+ */
+XueHuaNaviteVideoPlayerCacheStatusData* xue_hua_navite_video_player_cache_status_data_new(const gchar* cache_key, XueHuaNaviteVideoPlayerNativeCacheState state, int64_t cached_bytes, int64_t* total_bytes, int64_t completed_segments, int64_t* total_segments, int64_t* last_modified_ms);
+
+/**
+ * xue_hua_navite_video_player_cache_status_data_get_cache_key
+ * @object: a #XueHuaNaviteVideoPlayerCacheStatusData.
+ *
+ * 40 位十六进制 SHA-1 缓存键。
+ *
+ * 40-character hexadecimal SHA-1 cache key.
+ *
+ * Returns: the field value.
+ */
+const gchar* xue_hua_navite_video_player_cache_status_data_get_cache_key(XueHuaNaviteVideoPlayerCacheStatusData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_status_data_get_state
+ * @object: a #XueHuaNaviteVideoPlayerCacheStatusData.
+ *
+ * 当前缓存状态。
+ *
+ * Current cache entry state.
+ *
+ * Returns: the field value.
+ */
+XueHuaNaviteVideoPlayerNativeCacheState xue_hua_navite_video_player_cache_status_data_get_state(XueHuaNaviteVideoPlayerCacheStatusData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_status_data_get_cached_bytes
+ * @object: a #XueHuaNaviteVideoPlayerCacheStatusData.
+ *
+ * 当前已落盘的有效字节数。
+ *
+ * Number of valid cached bytes currently on disk.
+ *
+ * Returns: the field value.
+ */
+int64_t xue_hua_navite_video_player_cache_status_data_get_cached_bytes(XueHuaNaviteVideoPlayerCacheStatusData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_status_data_get_total_bytes
+ * @object: a #XueHuaNaviteVideoPlayerCacheStatusData.
+ *
+ * 媒体总字节数（未知时为 `null`）。
+ *
+ * Total media size in bytes, or `null` when unknown.
+ *
+ * Returns: the field value.
+ */
+int64_t* xue_hua_navite_video_player_cache_status_data_get_total_bytes(XueHuaNaviteVideoPlayerCacheStatusData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_status_data_get_completed_segments
+ * @object: a #XueHuaNaviteVideoPlayerCacheStatusData.
+ *
+ * 已完成的分片数量。
+ *
+ * Number of completed segments.
+ *
+ * Returns: the field value.
+ */
+int64_t xue_hua_navite_video_player_cache_status_data_get_completed_segments(XueHuaNaviteVideoPlayerCacheStatusData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_status_data_get_total_segments
+ * @object: a #XueHuaNaviteVideoPlayerCacheStatusData.
+ *
+ * 总分片数量（未知时为 `null`）。
+ *
+ * Total number of segments, or `null` when unknown.
+ *
+ * Returns: the field value.
+ */
+int64_t* xue_hua_navite_video_player_cache_status_data_get_total_segments(XueHuaNaviteVideoPlayerCacheStatusData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_status_data_get_last_modified_ms
+ * @object: a #XueHuaNaviteVideoPlayerCacheStatusData.
+ *
+ * 最近修改时间（Unix 毫秒时间戳）。
+ *
+ * Last modification timestamp in Unix epoch milliseconds.
+ *
+ * Returns: the field value.
+ */
+int64_t* xue_hua_navite_video_player_cache_status_data_get_last_modified_ms(XueHuaNaviteVideoPlayerCacheStatusData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_status_data_equals:
+ * @a: a #XueHuaNaviteVideoPlayerCacheStatusData.
+ * @b: another #XueHuaNaviteVideoPlayerCacheStatusData.
+ *
+ * Checks if two #XueHuaNaviteVideoPlayerCacheStatusData objects are equal.
+ *
+ * Returns: TRUE if @a and @b are equal.
+ */
+gboolean xue_hua_navite_video_player_cache_status_data_equals(XueHuaNaviteVideoPlayerCacheStatusData* a, XueHuaNaviteVideoPlayerCacheStatusData* b);
+
+/**
+ * xue_hua_navite_video_player_cache_status_data_hash:
+ * @object: a #XueHuaNaviteVideoPlayerCacheStatusData.
+ *
+ * Calculates a hash code for a #XueHuaNaviteVideoPlayerCacheStatusData object.
+ *
+ * Returns: the hash code.
+ */
+guint xue_hua_navite_video_player_cache_status_data_hash(XueHuaNaviteVideoPlayerCacheStatusData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_status_data_to_string:
+ * @object: a #XueHuaNaviteVideoPlayerCacheStatusData.
+ *
+ * Returns a string representation of a #XueHuaNaviteVideoPlayerCacheStatusData object.
+ *
+ * Returns: (transfer full): a new string, free with g_free().
+ */
+gchar* xue_hua_navite_video_player_cache_status_data_to_string(XueHuaNaviteVideoPlayerCacheStatusData* object);
+
+/**
+ * XueHuaNaviteVideoPlayerCacheProgressData:
+ *
+ * 后台预加载实时进度推送数据。
+ *
+ * Real-time background precache progress event payload pushed from native to Flutter.
+ */
+
+G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerCacheProgressData, xue_hua_navite_video_player_cache_progress_data, XUE_HUA_NAVITE_VIDEO_PLAYER, CACHE_PROGRESS_DATA, GObject)
+
+/**
+ * xue_hua_navite_video_player_cache_progress_data_new:
+ * url: field in this object.
+ * cache_key: field in this object.
+ * state: field in this object.
+ * cached_bytes: field in this object.
+ * total_bytes: field in this object.
+ * completed_segments: field in this object.
+ * total_segments: field in this object.
+ * active_threads: field in this object.
+ * bytes_per_second: field in this object.
+ * error_message: field in this object.
+ *
+ * Creates a new #CacheProgressData object.
+ *
+ * Returns: a new #XueHuaNaviteVideoPlayerCacheProgressData
+ */
+XueHuaNaviteVideoPlayerCacheProgressData* xue_hua_navite_video_player_cache_progress_data_new(const gchar* url, const gchar* cache_key, XueHuaNaviteVideoPlayerNativeCacheState state, int64_t cached_bytes, int64_t* total_bytes, int64_t completed_segments, int64_t* total_segments, int64_t active_threads, double bytes_per_second, const gchar* error_message);
+
+/**
+ * xue_hua_navite_video_player_cache_progress_data_get_url
+ * @object: a #XueHuaNaviteVideoPlayerCacheProgressData.
+ *
+ * 目标网络媒体 URL。
+ *
+ * Target network media URL.
+ *
+ * Returns: the field value.
+ */
+const gchar* xue_hua_navite_video_player_cache_progress_data_get_url(XueHuaNaviteVideoPlayerCacheProgressData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_progress_data_get_cache_key
+ * @object: a #XueHuaNaviteVideoPlayerCacheProgressData.
+ *
+ * 40 位十六进制 SHA-1 缓存键。
+ *
+ * 40-character hexadecimal SHA-1 cache key.
+ *
+ * Returns: the field value.
+ */
+const gchar* xue_hua_navite_video_player_cache_progress_data_get_cache_key(XueHuaNaviteVideoPlayerCacheProgressData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_progress_data_get_state
+ * @object: a #XueHuaNaviteVideoPlayerCacheProgressData.
+ *
+ * 当前缓存状态。
+ *
+ * Current cache state.
+ *
+ * Returns: the field value.
+ */
+XueHuaNaviteVideoPlayerNativeCacheState xue_hua_navite_video_player_cache_progress_data_get_state(XueHuaNaviteVideoPlayerCacheProgressData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_progress_data_get_cached_bytes
+ * @object: a #XueHuaNaviteVideoPlayerCacheProgressData.
+ *
+ * 当前已缓存字节数。
+ *
+ * Total cached bytes so far.
+ *
+ * Returns: the field value.
+ */
+int64_t xue_hua_navite_video_player_cache_progress_data_get_cached_bytes(XueHuaNaviteVideoPlayerCacheProgressData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_progress_data_get_total_bytes
+ * @object: a #XueHuaNaviteVideoPlayerCacheProgressData.
+ *
+ * 媒体总字节数（未知时为 `null`）。
+ *
+ * Total media length in bytes, or `null` if unknown.
+ *
+ * Returns: the field value.
+ */
+int64_t* xue_hua_navite_video_player_cache_progress_data_get_total_bytes(XueHuaNaviteVideoPlayerCacheProgressData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_progress_data_get_completed_segments
+ * @object: a #XueHuaNaviteVideoPlayerCacheProgressData.
+ *
+ * 已完成分片数。
+ *
+ * Number of completed segments.
+ *
+ * Returns: the field value.
+ */
+int64_t xue_hua_navite_video_player_cache_progress_data_get_completed_segments(XueHuaNaviteVideoPlayerCacheProgressData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_progress_data_get_total_segments
+ * @object: a #XueHuaNaviteVideoPlayerCacheProgressData.
+ *
+ * 总分片数（未知时为 `null`）。
+ *
+ * Total number of segments, or `null` if unknown.
+ *
+ * Returns: the field value.
+ */
+int64_t* xue_hua_navite_video_player_cache_progress_data_get_total_segments(XueHuaNaviteVideoPlayerCacheProgressData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_progress_data_get_active_threads
+ * @object: a #XueHuaNaviteVideoPlayerCacheProgressData.
+ *
+ * 当前活跃并发下载线程数。
+ *
+ * Number of currently active download threads.
+ *
+ * Returns: the field value.
+ */
+int64_t xue_hua_navite_video_player_cache_progress_data_get_active_threads(XueHuaNaviteVideoPlayerCacheProgressData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_progress_data_get_bytes_per_second
+ * @object: a #XueHuaNaviteVideoPlayerCacheProgressData.
+ *
+ * 当前估算下载速率（字节/秒）。
+ *
+ * Rolling download throughput in bytes per second.
+ *
+ * Returns: the field value.
+ */
+double xue_hua_navite_video_player_cache_progress_data_get_bytes_per_second(XueHuaNaviteVideoPlayerCacheProgressData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_progress_data_get_error_message
+ * @object: a #XueHuaNaviteVideoPlayerCacheProgressData.
+ *
+ * 失败时的错误描述信息。
+ *
+ * Optional error message if the precache task failed.
+ *
+ * Returns: the field value.
+ */
+const gchar* xue_hua_navite_video_player_cache_progress_data_get_error_message(XueHuaNaviteVideoPlayerCacheProgressData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_progress_data_equals:
+ * @a: a #XueHuaNaviteVideoPlayerCacheProgressData.
+ * @b: another #XueHuaNaviteVideoPlayerCacheProgressData.
+ *
+ * Checks if two #XueHuaNaviteVideoPlayerCacheProgressData objects are equal.
+ *
+ * Returns: TRUE if @a and @b are equal.
+ */
+gboolean xue_hua_navite_video_player_cache_progress_data_equals(XueHuaNaviteVideoPlayerCacheProgressData* a, XueHuaNaviteVideoPlayerCacheProgressData* b);
+
+/**
+ * xue_hua_navite_video_player_cache_progress_data_hash:
+ * @object: a #XueHuaNaviteVideoPlayerCacheProgressData.
+ *
+ * Calculates a hash code for a #XueHuaNaviteVideoPlayerCacheProgressData object.
+ *
+ * Returns: the hash code.
+ */
+guint xue_hua_navite_video_player_cache_progress_data_hash(XueHuaNaviteVideoPlayerCacheProgressData* object);
+
+/**
+ * xue_hua_navite_video_player_cache_progress_data_to_string:
+ * @object: a #XueHuaNaviteVideoPlayerCacheProgressData.
+ *
+ * Returns a string representation of a #XueHuaNaviteVideoPlayerCacheProgressData object.
+ *
+ * Returns: (transfer full): a new string, free with g_free().
+ */
+gchar* xue_hua_navite_video_player_cache_progress_data_to_string(XueHuaNaviteVideoPlayerCacheProgressData* object);
+
+/**
  * XueHuaNaviteVideoPlayerPlayerEventData:
  *
+ * 原生播放器上报至 Flutter 的通用事件载荷。
+ *
+ * Generic event payload emitted by the native player to Flutter.
  */
 
 G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerPlayerEventData, xue_hua_navite_video_player_player_event_data, XUE_HUA_NAVITE_VIDEO_PLAYER, PLAYER_EVENT_DATA, GObject)
@@ -855,7 +1545,9 @@ XueHuaNaviteVideoPlayerPlayerEventData* xue_hua_navite_video_player_player_event
  * xue_hua_navite_video_player_player_event_data_get_kind
  * @object: a #XueHuaNaviteVideoPlayerPlayerEventData.
  *
- * Gets the value of the kind field of @object.
+ * 事件类型标识。
+ *
+ * Event kind discriminator.
  *
  * Returns: the field value.
  */
@@ -865,7 +1557,9 @@ XueHuaNaviteVideoPlayerNativePlayerEventType xue_hua_navite_video_player_player_
  * xue_hua_navite_video_player_player_event_data_get_int_value
  * @object: a #XueHuaNaviteVideoPlayerPlayerEventData.
  *
- * Gets the value of the intValue field of @object.
+ * 整型载荷（位置/缓冲/时长，单位毫秒）。
+ *
+ * Integer value payload (position/buffered/duration in ms).
  *
  * Returns: the field value.
  */
@@ -875,7 +1569,9 @@ int64_t* xue_hua_navite_video_player_player_event_data_get_int_value(XueHuaNavit
  * xue_hua_navite_video_player_player_event_data_get_bool_value
  * @object: a #XueHuaNaviteVideoPlayerPlayerEventData.
  *
- * Gets the value of the boolValue field of @object.
+ * 布尔载荷（播放中/缓冲中）。
+ *
+ * Boolean value payload (playing/buffering).
  *
  * Returns: the field value.
  */
@@ -885,7 +1581,9 @@ gboolean* xue_hua_navite_video_player_player_event_data_get_bool_value(XueHuaNav
  * xue_hua_navite_video_player_player_event_data_get_message
  * @object: a #XueHuaNaviteVideoPlayerPlayerEventData.
  *
- * Gets the value of the message field of @object.
+ * 文本消息（错误原因等）。
+ *
+ * Optional error or diagnostic message.
  *
  * Returns: the field value.
  */
@@ -895,7 +1593,9 @@ const gchar* xue_hua_navite_video_player_player_event_data_get_message(XueHuaNav
  * xue_hua_navite_video_player_player_event_data_get_width
  * @object: a #XueHuaNaviteVideoPlayerPlayerEventData.
  *
- * Gets the value of the width field of @object.
+ * 视频固有宽度（像素）。
+ *
+ * Intrinsic video width in pixels.
  *
  * Returns: the field value.
  */
@@ -905,7 +1605,9 @@ double* xue_hua_navite_video_player_player_event_data_get_width(XueHuaNaviteVide
  * xue_hua_navite_video_player_player_event_data_get_height
  * @object: a #XueHuaNaviteVideoPlayerPlayerEventData.
  *
- * Gets the value of the height field of @object.
+ * 视频固有高度（像素）。
+ *
+ * Intrinsic video height in pixels.
  *
  * Returns: the field value.
  */
@@ -915,7 +1617,9 @@ double* xue_hua_navite_video_player_player_event_data_get_height(XueHuaNaviteVid
  * xue_hua_navite_video_player_player_event_data_get_rotation_degrees
  * @object: a #XueHuaNaviteVideoPlayerPlayerEventData.
  *
- * Gets the value of the rotationDegrees field of @object.
+ * 视频旋转角度（`0`/`90`/`180`/`270`）。
+ *
+ * Video rotation angle in degrees (`0`/`90`/`180`/`270`).
  *
  * Returns: the field value.
  */
@@ -925,7 +1629,9 @@ int64_t* xue_hua_navite_video_player_player_event_data_get_rotation_degrees(XueH
  * xue_hua_navite_video_player_player_event_data_get_cast_state
  * @object: a #XueHuaNaviteVideoPlayerPlayerEventData.
  *
- * Gets the value of the castState field of @object.
+ * 当前无线投屏状态。
+ *
+ * Current wireless cast state.
  *
  * Returns: the field value.
  */
@@ -935,7 +1641,9 @@ XueHuaNaviteVideoPlayerNativeCastState* xue_hua_navite_video_player_player_event
  * xue_hua_navite_video_player_player_event_data_get_cast_device_name
  * @object: a #XueHuaNaviteVideoPlayerPlayerEventData.
  *
- * Gets the value of the castDeviceName field of @object.
+ * 已连接的无线投屏设备名称。
+ *
+ * Name of the connected cast receiver device.
  *
  * Returns: the field value.
  */
@@ -984,6 +1692,7 @@ G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerMessageCodec, xue_hua_navite_video_p
 extern const int xue_hua_navite_video_player_native_aspect_ratio_mode_type_id;
 extern const int xue_hua_navite_video_player_native_cast_state_type_id;
 extern const int xue_hua_navite_video_player_native_player_event_type_type_id;
+extern const int xue_hua_navite_video_player_native_cache_state_type_id;
 extern const int xue_hua_navite_video_player_open_media_request_type_id;
 extern const int xue_hua_navite_video_player_duration_probe_request_type_id;
 extern const int xue_hua_navite_video_player_cover_extract_request_type_id;
@@ -992,6 +1701,8 @@ extern const int xue_hua_navite_video_player_snapshot_data_type_id;
 extern const int xue_hua_navite_video_player_cache_config_request_type_id;
 extern const int xue_hua_navite_video_player_precache_request_type_id;
 extern const int xue_hua_navite_video_player_cache_entry_request_type_id;
+extern const int xue_hua_navite_video_player_cache_status_data_type_id;
+extern const int xue_hua_navite_video_player_cache_progress_data_type_id;
 extern const int xue_hua_navite_video_player_player_event_data_type_id;
 
 G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerPlayerHostApi, xue_hua_navite_video_player_player_host_api, XUE_HUA_NAVITE_VIDEO_PLAYER, PLAYER_HOST_API, GObject)
@@ -1320,6 +2031,29 @@ XueHuaNaviteVideoPlayerPlayerHostApiCancelPrecacheResponse* xue_hua_navite_video
  */
 XueHuaNaviteVideoPlayerPlayerHostApiCancelPrecacheResponse* xue_hua_navite_video_player_player_host_api_cancel_precache_response_new_error(const gchar* code, const gchar* message, FlValue* details);
 
+G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerPlayerHostApiCancelAllPrecachesResponse, xue_hua_navite_video_player_player_host_api_cancel_all_precaches_response, XUE_HUA_NAVITE_VIDEO_PLAYER, PLAYER_HOST_API_CANCEL_ALL_PRECACHES_RESPONSE, GObject)
+
+/**
+ * xue_hua_navite_video_player_player_host_api_cancel_all_precaches_response_new:
+ *
+ * Creates a new response to PlayerHostApi.cancelAllPrecaches.
+ *
+ * Returns: a new #XueHuaNaviteVideoPlayerPlayerHostApiCancelAllPrecachesResponse
+ */
+XueHuaNaviteVideoPlayerPlayerHostApiCancelAllPrecachesResponse* xue_hua_navite_video_player_player_host_api_cancel_all_precaches_response_new();
+
+/**
+ * xue_hua_navite_video_player_player_host_api_cancel_all_precaches_response_new_error:
+ * @code: error code.
+ * @message: error message.
+ * @details: (allow-none): error details or %NULL.
+ *
+ * Creates a new error response to PlayerHostApi.cancelAllPrecaches.
+ *
+ * Returns: a new #XueHuaNaviteVideoPlayerPlayerHostApiCancelAllPrecachesResponse
+ */
+XueHuaNaviteVideoPlayerPlayerHostApiCancelAllPrecachesResponse* xue_hua_navite_video_player_player_host_api_cancel_all_precaches_response_new_error(const gchar* code, const gchar* message, FlValue* details);
+
 G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerPlayerHostApiPinCacheKeyResponse, xue_hua_navite_video_player_player_host_api_pin_cache_key_response, XUE_HUA_NAVITE_VIDEO_PLAYER, PLAYER_HOST_API_PIN_CACHE_KEY_RESPONSE, GObject)
 
 /**
@@ -1393,10 +2127,13 @@ typedef struct {
   void (*configure_cache)(XueHuaNaviteVideoPlayerCacheConfigRequest* request, XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, gpointer user_data);
   void (*precache)(XueHuaNaviteVideoPlayerPrecacheRequest* request, XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, gpointer user_data);
   XueHuaNaviteVideoPlayerPlayerHostApiCancelPrecacheResponse* (*cancel_precache)(const gchar* cache_key, gpointer user_data);
+  XueHuaNaviteVideoPlayerPlayerHostApiCancelAllPrecachesResponse* (*cancel_all_precaches)(gpointer user_data);
   void (*is_cached)(XueHuaNaviteVideoPlayerCacheEntryRequest* request, XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, gpointer user_data);
+  void (*get_cache_status)(XueHuaNaviteVideoPlayerCacheEntryRequest* request, XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, gpointer user_data);
   void (*get_cache_size)(const gchar* cache_dir, XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, gpointer user_data);
   void (*remove_cache)(XueHuaNaviteVideoPlayerCacheEntryRequest* request, XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, gpointer user_data);
   void (*clear_cache)(const gchar* cache_dir, XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, gpointer user_data);
+  void (*clear_expired_cache)(const gchar* cache_dir, XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, gpointer user_data);
   XueHuaNaviteVideoPlayerPlayerHostApiPinCacheKeyResponse* (*pin_cache_key)(const gchar* cache_key, gpointer user_data);
   XueHuaNaviteVideoPlayerPlayerHostApiUnpinCacheKeyResponse* (*unpin_cache_key)(const gchar* cache_key, gpointer user_data);
 } XueHuaNaviteVideoPlayerPlayerHostApiVTable;
@@ -1582,6 +2319,26 @@ void xue_hua_navite_video_player_player_host_api_respond_is_cached(XueHuaNaviteV
 void xue_hua_navite_video_player_player_host_api_respond_error_is_cached(XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, const gchar* code, const gchar* message, FlValue* details);
 
 /**
+ * xue_hua_navite_video_player_player_host_api_respond_get_cache_status:
+ * @response_handle: a #XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle.
+ * @return_value: location to write the value returned by this method.
+ *
+ * Responds to PlayerHostApi.getCacheStatus. 
+ */
+void xue_hua_navite_video_player_player_host_api_respond_get_cache_status(XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, XueHuaNaviteVideoPlayerCacheStatusData* return_value);
+
+/**
+ * xue_hua_navite_video_player_player_host_api_respond_error_get_cache_status:
+ * @response_handle: a #XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle.
+ * @code: error code.
+ * @message: error message.
+ * @details: (allow-none): error details or %NULL.
+ *
+ * Responds with an error to PlayerHostApi.getCacheStatus. 
+ */
+void xue_hua_navite_video_player_player_host_api_respond_error_get_cache_status(XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, const gchar* code, const gchar* message, FlValue* details);
+
+/**
  * xue_hua_navite_video_player_player_host_api_respond_get_cache_size:
  * @response_handle: a #XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle.
  * @return_value: location to write the value returned by this method.
@@ -1638,6 +2395,26 @@ void xue_hua_navite_video_player_player_host_api_respond_clear_cache(XueHuaNavit
  * Responds with an error to PlayerHostApi.clearCache. 
  */
 void xue_hua_navite_video_player_player_host_api_respond_error_clear_cache(XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, const gchar* code, const gchar* message, FlValue* details);
+
+/**
+ * xue_hua_navite_video_player_player_host_api_respond_clear_expired_cache:
+ * @response_handle: a #XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle.
+ * @return_value: location to write the value returned by this method.
+ *
+ * Responds to PlayerHostApi.clearExpiredCache. 
+ */
+void xue_hua_navite_video_player_player_host_api_respond_clear_expired_cache(XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, int64_t return_value);
+
+/**
+ * xue_hua_navite_video_player_player_host_api_respond_error_clear_expired_cache:
+ * @response_handle: a #XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle.
+ * @code: error code.
+ * @message: error message.
+ * @details: (allow-none): error details or %NULL.
+ *
+ * Responds with an error to PlayerHostApi.clearExpiredCache. 
+ */
+void xue_hua_navite_video_player_player_host_api_respond_error_clear_expired_cache(XueHuaNaviteVideoPlayerPlayerHostApiResponseHandle* response_handle, const gchar* code, const gchar* message, FlValue* details);
 
 G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerPlayerFlutterApiOnPlayerEventResponse, xue_hua_navite_video_player_player_flutter_api_on_player_event_response, XUE_HUA_NAVITE_VIDEO_PLAYER, PLAYER_FLUTTER_API_ON_PLAYER_EVENT_RESPONSE, GObject)
 
@@ -1723,9 +2500,55 @@ const gchar* xue_hua_navite_video_player_player_flutter_api_on_window_fullscreen
  */
 FlValue* xue_hua_navite_video_player_player_flutter_api_on_window_fullscreen_response_get_error_details(XueHuaNaviteVideoPlayerPlayerFlutterApiOnWindowFullscreenResponse* response);
 
+G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse, xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response, XUE_HUA_NAVITE_VIDEO_PLAYER, PLAYER_FLUTTER_API_ON_CACHE_PROGRESS_RESPONSE, GObject)
+
+/**
+ * xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_is_error:
+ * @response: a #XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse.
+ *
+ * Checks if a response to PlayerFlutterApi.onCacheProgress is an error.
+ *
+ * Returns: a %TRUE if this response is an error.
+ */
+gboolean xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_is_error(XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse* response);
+
+/**
+ * xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_get_error_code:
+ * @response: a #XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse.
+ *
+ * Get the error code for this response.
+ *
+ * Returns: an error code or %NULL if not an error.
+ */
+const gchar* xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_get_error_code(XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse* response);
+
+/**
+ * xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_get_error_message:
+ * @response: a #XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse.
+ *
+ * Get the error message for this response.
+ *
+ * Returns: an error message.
+ */
+const gchar* xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_get_error_message(XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse* response);
+
+/**
+ * xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_get_error_details:
+ * @response: a #XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse.
+ *
+ * Get the error details for this response.
+ *
+ * Returns: (allow-none): an error details or %NULL.
+ */
+FlValue* xue_hua_navite_video_player_player_flutter_api_on_cache_progress_response_get_error_details(XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse* response);
+
 /**
  * XueHuaNaviteVideoPlayerPlayerFlutterApi:
  *
+ * 原生宿主向 Flutter 主动推送事件与预缓存进度的 Pigeon 回调接口。
+ *
+ * Pigeon Flutter API invoked by native hosts to push player events, window
+ * fullscreen notifications, and background precache progress updates.
  */
 
 G_DECLARE_FINAL_TYPE(XueHuaNaviteVideoPlayerPlayerFlutterApi, xue_hua_navite_video_player_player_flutter_api, XUE_HUA_NAVITE_VIDEO_PLAYER, PLAYER_FLUTTER_API, GObject)
@@ -1749,6 +2572,9 @@ XueHuaNaviteVideoPlayerPlayerFlutterApi* xue_hua_navite_video_player_player_flut
  * @callback: (scope async): (allow-none): a #GAsyncReadyCallback to call when the call is complete or %NULL to ignore the response.
  * @user_data: (closure): user data to pass to @callback.
  *
+ * 推送播放器生命周期与状态事件 [event]。
+ *
+ * Dispatches a native player lifecycle or state [event] to Flutter.
  */
 void xue_hua_navite_video_player_player_flutter_api_on_player_event(XueHuaNaviteVideoPlayerPlayerFlutterApi* api, XueHuaNaviteVideoPlayerPlayerEventData* event, GCancellable* cancellable, GAsyncReadyCallback callback, gpointer user_data);
 
@@ -1772,6 +2598,9 @@ XueHuaNaviteVideoPlayerPlayerFlutterApiOnPlayerEventResponse* xue_hua_navite_vid
  * @callback: (scope async): (allow-none): a #GAsyncReadyCallback to call when the call is complete or %NULL to ignore the response.
  * @user_data: (closure): user data to pass to @callback.
  *
+ * 推送原生桌面窗口全屏状态变更 [isFullscreen]。
+ *
+ * Dispatches a native desktop window fullscreen change [isFullscreen] to Flutter.
  */
 void xue_hua_navite_video_player_player_flutter_api_on_window_fullscreen(XueHuaNaviteVideoPlayerPlayerFlutterApi* api, gboolean is_fullscreen, GCancellable* cancellable, GAsyncReadyCallback callback, gpointer user_data);
 
@@ -1786,6 +2615,32 @@ void xue_hua_navite_video_player_player_flutter_api_on_window_fullscreen(XueHuaN
  * Returns: a #XueHuaNaviteVideoPlayerPlayerFlutterApiOnWindowFullscreenResponse or %NULL on error.
  */
 XueHuaNaviteVideoPlayerPlayerFlutterApiOnWindowFullscreenResponse* xue_hua_navite_video_player_player_flutter_api_on_window_fullscreen_finish(XueHuaNaviteVideoPlayerPlayerFlutterApi* api, GAsyncResult* result, GError** error);
+
+/**
+ * xue_hua_navite_video_player_player_flutter_api_on_cache_progress:
+ * @api: a #XueHuaNaviteVideoPlayerPlayerFlutterApi.
+ * @progress: parameter for this method.
+ * @cancellable: (allow-none): a #GCancellable or %NULL.
+ * @callback: (scope async): (allow-none): a #GAsyncReadyCallback to call when the call is complete or %NULL to ignore the response.
+ * @user_data: (closure): user data to pass to @callback.
+ *
+ * 推送后台预加载实时进度更新 [progress]。
+ *
+ * Dispatches a real-time background precache [progress] update to Flutter.
+ */
+void xue_hua_navite_video_player_player_flutter_api_on_cache_progress(XueHuaNaviteVideoPlayerPlayerFlutterApi* api, XueHuaNaviteVideoPlayerCacheProgressData* progress, GCancellable* cancellable, GAsyncReadyCallback callback, gpointer user_data);
+
+/**
+ * xue_hua_navite_video_player_player_flutter_api_on_cache_progress_finish:
+ * @api: a #XueHuaNaviteVideoPlayerPlayerFlutterApi.
+ * @result: a #GAsyncResult.
+ * @error: (allow-none): #GError location to store the error occurring, or %NULL to ignore.
+ *
+ * Completes a xue_hua_navite_video_player_player_flutter_api_on_cache_progress() call.
+ *
+ * Returns: a #XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse or %NULL on error.
+ */
+XueHuaNaviteVideoPlayerPlayerFlutterApiOnCacheProgressResponse* xue_hua_navite_video_player_player_flutter_api_on_cache_progress_finish(XueHuaNaviteVideoPlayerPlayerFlutterApi* api, GAsyncResult* result, GError** error);
 
 G_END_DECLS
 

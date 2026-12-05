@@ -62,6 +62,12 @@ class XueHuaNaviteVideoPlayerWeb implements VideoPlayerHostBridge {
   @override
   Stream<bool> get fullscreenEvents => const Stream<bool>.empty();
 
+  /// Web 端预加载进度由 Dart 侧内存 Blob 缓存引擎直接发送，此处返回空流。
+  ///
+  /// Empty stream on Web; precache progress is emitted directly by the Web Blob cache engine.
+  @override
+  Stream<CacheProgressData> get cacheProgressEvents => const Stream<CacheProgressData>.empty();
+
   void _sendEvent(PlayerEventData event) {
     if (!_eventController.isClosed) {
       _eventController.add(event);
@@ -325,11 +331,30 @@ class XueHuaNaviteVideoPlayerWeb implements VideoPlayerHostBridge {
   @override
   Future<void> cancelPrecache(String cacheKey) async {}
 
+  /// Web 端取消全部预热由内存 Blob 引擎处理，此处为空实现。
+  ///
+  /// No-op on Web; handled by the Dart-side Web Blob cache engine.
+  @override
+  Future<void> cancelAllPrecaches() async {}
+
   /// Web 端缓存命中判断由内存 Blob 引擎处理，原生桥接固定返回 `false`。
   ///
   /// Always returns `false` on Web; cache lookups run in the Web Blob cache engine.
   @override
   Future<bool> isCached(CacheEntryRequest request) async => false;
+
+  /// Web 端缓存状态查询由内存 Blob 引擎处理，此处返回未缓存占位状态。
+  ///
+  /// Returns a `notCached` placeholder on Web; status queries run in the Web Blob cache engine.
+  @override
+  Future<CacheStatusData> getCacheStatus(CacheEntryRequest request) async {
+    return CacheStatusData(
+      cacheKey: request.cacheKey ?? '',
+      state: NativeCacheState.notCached,
+      cachedBytes: 0,
+      completedSegments: 0,
+    );
+  }
 
   /// Web 端缓存体积统计由内存 Blob 引擎处理，原生桥接固定返回 `0`。
   ///
@@ -348,6 +373,12 @@ class XueHuaNaviteVideoPlayerWeb implements VideoPlayerHostBridge {
   /// No-op on Web; handled by the Dart-side Web Blob cache engine.
   @override
   Future<void> clearCache(String? cacheDir) async {}
+
+  /// Web 端过期缓存清理由内存 Blob 引擎处理，此处固定返回 `0`。
+  ///
+  /// Always returns `0` on Web; expired cache cleanup runs in the Web Blob cache engine.
+  @override
+  Future<int> clearExpiredCache(String? cacheDir) async => 0;
 
   /// Web 端缓存键固定由内存 Blob 引擎处理，此处为空实现。
   ///

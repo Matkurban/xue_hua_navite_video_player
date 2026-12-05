@@ -58,33 +58,119 @@ template<class T> class ErrorOr {
 };
 
 
+// 画面宽高比适应模式枚举。
+//
+// Native video aspect-ratio scaling mode enum.
 enum class NativeAspectRatioMode {
+  // 保持宽高比完整适应容器（可能出现黑边）。
+  //
+  // Scales video proportionally to fit inside the viewport (letterbox/pillarbox).
   kFit = 0,
+  // 保持宽高比填满整个容器（可能裁剪边缘）。
+  //
+  // Scales video proportionally to fill the viewport (cropping overflow).
   kFill = 1,
+  // 不保持宽高比直接拉伸至填满容器。
+  //
+  // Stretches video to match the viewport bounds without preserving aspect ratio.
   kStretch = 2
 };
 
+// 无线投屏会话状态枚举。
+//
+// Native wireless cast session state enum.
 enum class NativeCastState {
+  // 当前设备或环境不支持无线投屏。
+  //
+  // Wireless casting is unavailable on the current platform or environment.
   kUnavailable = 0,
+  // 投屏功能可用但尚未连接任何设备。
+  //
+  // Casting is available and currently disconnected.
   kNotConnected = 1,
+  // 正在建立与远程投屏设备的连接。
+  //
+  // Connecting to a remote cast receiver.
   kConnecting = 2,
+  // 已成功连接至远程投屏设备。
+  //
+  // Connected to a remote cast receiver.
   kConnected = 3,
+  // 正在断开与远程投屏设备的连接。
+  //
+  // Disconnecting from a remote cast receiver.
   kDisconnecting = 4
 };
 
+// 原生播放器事件类型枚举。
+//
+// Native player event type enum.
 enum class NativePlayerEventType {
+  // 当前播放进度位置更新事件（毫秒）。
+  //
+  // Current playback position update event (milliseconds).
   kPosition = 0,
+  // 当前已缓冲进度位置更新事件（毫秒）。
+  //
+  // Current buffered position update event (milliseconds).
   kBuffered = 1,
+  // 媒体总时长解析完成事件（毫秒）。
+  //
+  // Total media duration resolved event (milliseconds).
   kDuration = 2,
+  // 播放/暂停状态变更事件。
+  //
+  // Playing/paused state change event.
   kPlaying = 3,
+  // 缓冲加载状态变更事件。
+  //
+  // Buffering state change event.
   kBuffering = 4,
+  // 播放错误事件。
+  //
+  // Playback error event.
   kError = 5,
+  // 媒体播放完成事件。
+  //
+  // Playback completion event.
   kCompleted = 6,
+  // 视频固有分辨率与旋转角度变更事件。
+  //
+  // Intrinsic video dimensions and rotation change event.
   kVideoSize = 7,
+  // 无线投屏状态与设备名称变更事件。
+  //
+  // Wireless cast state and receiver name change event.
   kCastState = 8
 };
 
+// 原生磁盘缓存条目状态枚举。
+//
+// Native on-disk cache entry state enum.
+enum class NativeCacheState {
+  // 磁盘中不存在该媒体的缓存数据。
+  //
+  // No cached data exists on disk for this media entry.
+  kNotCached = 0,
+  // 磁盘中已存在部分分片缓存，尚未完整落盘且当前无活跃下载任务。
+  //
+  // One or more segments are cached on disk, not yet complete, and idle.
+  kPartial = 1,
+  // 正在活跃下载或后台预加载该媒体的分片数据。
+  //
+  // Actively downloading or precaching segments for this media entry.
+  kDownloading = 2,
+  // 该媒体已 100% 完整缓存并提升为可直接播放的本地文件。
+  //
+  // Media is 100% cached and promoted to a complete playable local file.
+  kComplete = 3
+};
 
+
+// 打开媒体播放源的请求参数对象。
+//
+// Request payload for opening a media source in the native player.
+//
 // Generated class from Pigeon that represents data sent in messages.
 class OpenMediaRequest {
  public:
@@ -99,21 +185,36 @@ class OpenMediaRequest {
     const ::flutter::EncodableMap* headers,
     const bool* enable_cache);
 
+  // 待播放的媒体地址（`http(s)://`、`file://` 或本地回环代理地址）。
+  //
+  // Media URL to open (`http(s)://`, `file://`, or loopback proxy URL).
   const std::string& url() const;
   void set_url(std::string_view value_arg);
 
+  // 无线投屏接收端使用的原始远程地址。
+  //
+  // Original remote URL reserved for wireless casting receivers.
   const std::string* cast_url() const;
   void set_cast_url(const std::string_view* value_arg);
   void set_cast_url(std::string_view value_arg);
 
+  // 40 位十六进制 SHA-1 缓存键。
+  //
+  // 40-character hexadecimal SHA-1 cache key.
   const std::string* cache_key() const;
   void set_cache_key(const std::string_view* value_arg);
   void set_cache_key(std::string_view value_arg);
 
+  // 自定义 HTTP 请求头映射。
+  //
+  // Optional custom HTTP request headers.
   const ::flutter::EncodableMap* headers() const;
   void set_headers(const ::flutter::EncodableMap* value_arg);
   void set_headers(const ::flutter::EncodableMap& value_arg);
 
+  // 本次打开是否启用缓存。
+  //
+  // Whether caching is enabled for this open request.
   const bool* enable_cache() const;
   void set_enable_cache(const bool* value_arg);
   void set_enable_cache(bool value_arg);
@@ -138,6 +239,10 @@ class OpenMediaRequest {
 };
 
 
+// 不起播探测媒体总时长的请求参数对象。
+//
+// Request payload for probing media duration without starting playback.
+//
 // Generated class from Pigeon that represents data sent in messages.
 class DurationProbeRequest {
  public:
@@ -153,16 +258,28 @@ class DurationProbeRequest {
     const std::string* cache_key,
     const ::flutter::EncodableMap* headers);
 
+  // 目标媒体地址。
+  //
+  // Target media URL or local file path.
   const std::string& url() const;
   void set_url(std::string_view value_arg);
 
+  // 探测超时时间（毫秒）。
+  //
+  // Probe timeout in milliseconds.
   int64_t timeout_ms() const;
   void set_timeout_ms(int64_t value_arg);
 
+  // 可选缓存键。
+  //
+  // Optional cache key.
   const std::string* cache_key() const;
   void set_cache_key(const std::string_view* value_arg);
   void set_cache_key(std::string_view value_arg);
 
+  // 可选自定义 HTTP 请求头。
+  //
+  // Optional custom HTTP request headers.
   const ::flutter::EncodableMap* headers() const;
   void set_headers(const ::flutter::EncodableMap* value_arg);
   void set_headers(const ::flutter::EncodableMap& value_arg);
@@ -186,6 +303,10 @@ class DurationProbeRequest {
 };
 
 
+// 不起播抽取视频候选封面帧的请求参数对象。
+//
+// Request payload for extracting candidate video cover frames without playback.
+//
 // Generated class from Pigeon that represents data sent in messages.
 class CoverExtractRequest {
  public:
@@ -207,25 +328,46 @@ class CoverExtractRequest {
     const std::string* cache_key,
     const ::flutter::EncodableMap* headers);
 
+  // 目标媒体地址。
+  //
+  // Target media URL or local file path.
   const std::string& url() const;
   void set_url(std::string_view value_arg);
 
+  // 期望返回的封面帧数量。
+  //
+  // Desired number of returned cover frames.
   int64_t count() const;
   void set_count(int64_t value_arg);
 
+  // 内部采样候选帧总数。
+  //
+  // Total number of candidate timestamps sampled.
   int64_t candidates() const;
   void set_candidates(int64_t value_arg);
 
+  // 过滤暗帧/黑帧的最小平均亮度阈值（`0.0..1.0`）。
+  //
+  // Minimum average brightness threshold (`0.0..1.0`) to reject dark frames.
   double min_brightness() const;
   void set_min_brightness(double value_arg);
 
+  // 提取出的封面图落盘目录。
+  //
+  // Output directory where extracted cover PNG files are saved.
   const std::string& output_dir() const;
   void set_output_dir(std::string_view value_arg);
 
+  // 可选缓存键。
+  //
+  // Optional cache key.
   const std::string* cache_key() const;
   void set_cache_key(const std::string_view* value_arg);
   void set_cache_key(std::string_view value_arg);
 
+  // 可选自定义 HTTP 请求头。
+  //
+  // Optional custom HTTP request headers.
   const ::flutter::EncodableMap* headers() const;
   void set_headers(const ::flutter::EncodableMap* value_arg);
   void set_headers(const ::flutter::EncodableMap& value_arg);
@@ -252,6 +394,10 @@ class CoverExtractRequest {
 };
 
 
+// 单张抽取出的视频封面候选帧数据。
+//
+// Metadata and file location of a single extracted candidate cover frame.
+//
 // Generated class from Pigeon that represents data sent in messages.
 class CoverFrameData {
  public:
@@ -261,12 +407,21 @@ class CoverFrameData {
     int64_t position_ms,
     double brightness);
 
+  // 封面图文件路径或 Data URI。
+  //
+  // Cover image file path or Data URI.
   const std::string& path() const;
   void set_path(std::string_view value_arg);
 
+  // 帧采样位置（毫秒）。
+  //
+  // Frame timestamp in milliseconds.
   int64_t position_ms() const;
   void set_position_ms(int64_t value_arg);
 
+  // 画面 Rec.601 平均亮度（`0.0..1.0`）。
+  //
+  // Average Rec.601 frame luminance (`0.0..1.0`).
   double brightness() const;
   void set_brightness(double value_arg);
 
@@ -288,6 +443,10 @@ class CoverFrameData {
 };
 
 
+// 视频当前画面截图结果数据。
+//
+// Result payload returned by a video snapshot capture.
+//
 // Generated class from Pigeon that represents data sent in messages.
 class SnapshotData {
  public:
@@ -299,10 +458,16 @@ class SnapshotData {
     const std::vector<uint8_t>* bytes,
     const std::string* data_uri);
 
+  // PNG 编码的截图二进制字节。
+  //
+  // PNG-encoded snapshot image bytes.
   const std::vector<uint8_t>* bytes() const;
   void set_bytes(const std::vector<uint8_t>* value_arg);
   void set_bytes(const std::vector<uint8_t>& value_arg);
 
+  // Base64 编码的 Data URI 字符串。
+  //
+  // Base64-encoded Data URI string.
   const std::string* data_uri() const;
   void set_data_uri(const std::string_view* value_arg);
   void set_data_uri(std::string_view value_arg);
@@ -324,6 +489,10 @@ class SnapshotData {
 };
 
 
+// 同步至原生缓存引擎的全局磁盘缓存与多线程分片下载配置请求。
+//
+// Global disk cache and multi-threaded segmented download configuration synced to native engines.
+//
 // Generated class from Pigeon that represents data sent in messages.
 class CacheConfigRequest {
  public:
@@ -331,27 +500,143 @@ class CacheConfigRequest {
   explicit CacheConfigRequest(
     bool enabled,
     int64_t max_cache_bytes,
-    int64_t max_single_file_bytes);
+    int64_t max_single_file_bytes,
+    bool enable_segmented_download,
+    int64_t concurrent_download_threads,
+    int64_t segment_size_bytes,
+    int64_t min_segmented_file_size_bytes,
+    int64_t prefetch_ahead_segments,
+    int64_t connect_timeout_ms,
+    int64_t read_timeout_ms,
+    int64_t max_retry_count,
+    int64_t retry_base_delay_ms,
+    int64_t max_concurrent_precache_tasks,
+    bool validate_content_integrity);
 
   // Constructs an object setting all fields.
   explicit CacheConfigRequest(
     bool enabled,
     int64_t max_cache_bytes,
     int64_t max_single_file_bytes,
-    const std::string* cache_dir);
+    const std::string* cache_dir,
+    bool enable_segmented_download,
+    int64_t concurrent_download_threads,
+    int64_t segment_size_bytes,
+    int64_t min_segmented_file_size_bytes,
+    int64_t prefetch_ahead_segments,
+    int64_t connect_timeout_ms,
+    int64_t read_timeout_ms,
+    int64_t max_retry_count,
+    int64_t retry_base_delay_ms,
+    int64_t max_concurrent_precache_tasks,
+    const ::flutter::EncodableMap* default_headers,
+    const int64_t* max_cache_age_ms,
+    bool validate_content_integrity);
 
+  // 是否全局启用磁盘缓存。
+  //
+  // Whether disk caching is globally enabled.
   bool enabled() const;
   void set_enabled(bool value_arg);
 
+  // 磁盘缓存总容量上限（字节）。
+  //
+  // Maximum total disk cache capacity in bytes.
   int64_t max_cache_bytes() const;
   void set_max_cache_bytes(int64_t value_arg);
 
+  // 单个文件允许写入缓存的最大字节数。
+  //
+  // Maximum single-file size in bytes eligible for caching.
   int64_t max_single_file_bytes() const;
   void set_max_single_file_bytes(int64_t value_arg);
 
+  // 可选自定义缓存根目录路径。
+  //
+  // Optional custom cache root directory path.
   const std::string* cache_dir() const;
   void set_cache_dir(const std::string_view* value_arg);
   void set_cache_dir(std::string_view value_arg);
+
+  // 是否启用多线程分片并发下载。
+  //
+  // Whether multi-threaded segmented downloading is enabled.
+  bool enable_segmented_download() const;
+  void set_enable_segmented_download(bool value_arg);
+
+  // 单媒体最大并发下载线程数（`1..16`，默认 `3`）。
+  //
+  // Maximum concurrent download threads per media item (`1..16`, default `3`).
+  int64_t concurrent_download_threads() const;
+  void set_concurrent_download_threads(int64_t value_arg);
+
+  // 固定分片大小（字节，默认 2 MiB）。
+  //
+  // Fixed segment size in bytes (default 2 MiB).
+  int64_t segment_size_bytes() const;
+  void set_segment_size_bytes(int64_t value_arg);
+
+  // 启用多线程分片下载的最小文件体积阈值（字节，默认 4 MiB）。
+  //
+  // Minimum file size in bytes required to activate segmented mode (default 4 MiB).
+  int64_t min_segmented_file_size_bytes() const;
+  void set_min_segmented_file_size_bytes(int64_t value_arg);
+
+  // 播放游标前方并发预取的分片数量（默认 `3`）。
+  //
+  // Number of lookahead segments ahead of the playback cursor to prefetch (default `3`).
+  int64_t prefetch_ahead_segments() const;
+  void set_prefetch_ahead_segments(int64_t value_arg);
+
+  // HTTP 建立连接超时时长（毫秒，默认 `15000`）。
+  //
+  // HTTP connection timeout in milliseconds (default `15000`).
+  int64_t connect_timeout_ms() const;
+  void set_connect_timeout_ms(int64_t value_arg);
+
+  // HTTP 读取分片数据超时时长（毫秒，默认 `20000`）。
+  //
+  // HTTP socket read timeout in milliseconds (default `20000`).
+  int64_t read_timeout_ms() const;
+  void set_read_timeout_ms(int64_t value_arg);
+
+  // 单分片遭遇瞬时错误时的最大重试次数（默认 `3`）。
+  //
+  // Maximum retry attempts per segment on transient errors (default `3`).
+  int64_t max_retry_count() const;
+  void set_max_retry_count(int64_t value_arg);
+
+  // 指数退避重试的基础延迟时间（毫秒，默认 `500`）。
+  //
+  // Base delay in milliseconds for exponential retry backoff (default `500`).
+  int64_t retry_base_delay_ms() const;
+  void set_retry_base_delay_ms(int64_t value_arg);
+
+  // 全局并发预加载任务队列上限（默认 `2`）。
+  //
+  // Global maximum concurrent precache tasks (default `2`).
+  int64_t max_concurrent_precache_tasks() const;
+  void set_max_concurrent_precache_tasks(int64_t value_arg);
+
+  // 可选全局默认 HTTP 请求头。
+  //
+  // Optional global default HTTP request headers.
+  const ::flutter::EncodableMap* default_headers() const;
+  void set_default_headers(const ::flutter::EncodableMap* value_arg);
+  void set_default_headers(const ::flutter::EncodableMap& value_arg);
+
+  // 可选缓存过期时间 TTL（毫秒，`null` 表示永不过期）。
+  //
+  // Optional cache entry TTL in milliseconds (`null` means never expire).
+  const int64_t* max_cache_age_ms() const;
+  void set_max_cache_age_ms(const int64_t* value_arg);
+  void set_max_cache_age_ms(int64_t value_arg);
+
+  // 断点续传时是否校验 `ETag` / `Last-Modified` / `Content-Length` 一致性（默认 `true`）。
+  //
+  // Whether to validate `ETag` / `Last-Modified` / `Content-Length` on resume (default `true`).
+  bool validate_content_integrity() const;
+  void set_validate_content_integrity(bool value_arg);
 
   bool operator==(const CacheConfigRequest& other) const;
   bool operator!=(const CacheConfigRequest& other) const;
@@ -369,9 +654,26 @@ class CacheConfigRequest {
   int64_t max_cache_bytes_;
   int64_t max_single_file_bytes_;
   std::optional<std::string> cache_dir_;
+  bool enable_segmented_download_;
+  int64_t concurrent_download_threads_;
+  int64_t segment_size_bytes_;
+  int64_t min_segmented_file_size_bytes_;
+  int64_t prefetch_ahead_segments_;
+  int64_t connect_timeout_ms_;
+  int64_t read_timeout_ms_;
+  int64_t max_retry_count_;
+  int64_t retry_base_delay_ms_;
+  int64_t max_concurrent_precache_tasks_;
+  std::optional<::flutter::EncodableMap> default_headers_;
+  std::optional<int64_t> max_cache_age_ms_;
+  bool validate_content_integrity_;
 };
 
 
+// 后台预缓存指定网络媒体的请求参数对象。
+//
+// Request payload for background precaching of a network media entry.
+//
 // Generated class from Pigeon that represents data sent in messages.
 class PrecacheRequest {
  public:
@@ -379,7 +681,8 @@ class PrecacheRequest {
   explicit PrecacheRequest(
     const std::string& url,
     int64_t max_single_file_bytes,
-    int64_t max_cache_bytes);
+    int64_t max_cache_bytes,
+    bool force_enable);
 
   // Constructs an object setting all fields.
   explicit PrecacheRequest(
@@ -389,32 +692,60 @@ class PrecacheRequest {
     const ::flutter::EncodableMap* headers,
     const int64_t* preload_bytes,
     int64_t max_single_file_bytes,
-    int64_t max_cache_bytes);
+    int64_t max_cache_bytes,
+    bool force_enable);
 
+  // 目标网络媒体地址。
+  //
+  // Target network media URL.
   const std::string& url() const;
   void set_url(std::string_view value_arg);
 
+  // 可选 40 位 SHA-1 缓存键。
+  //
+  // Optional 40-character SHA-1 cache key.
   const std::string* cache_key() const;
   void set_cache_key(const std::string_view* value_arg);
   void set_cache_key(std::string_view value_arg);
 
+  // 可选缓存根目录路径。
+  //
+  // Optional cache root directory path.
   const std::string* cache_dir() const;
   void set_cache_dir(const std::string_view* value_arg);
   void set_cache_dir(std::string_view value_arg);
 
+  // 可选自定义 HTTP 请求头。
+  //
+  // Optional custom HTTP request headers.
   const ::flutter::EncodableMap* headers() const;
   void set_headers(const ::flutter::EncodableMap* value_arg);
   void set_headers(const ::flutter::EncodableMap& value_arg);
 
+  // 可选预加载字节数上限（`null` 表示完整下载）。
+  //
+  // Optional byte limit for head precaching (`null` for full file).
   const int64_t* preload_bytes() const;
   void set_preload_bytes(const int64_t* value_arg);
   void set_preload_bytes(int64_t value_arg);
 
+  // 单文件缓存上限（字节）。
+  //
+  // Maximum single-file size in bytes.
   int64_t max_single_file_bytes() const;
   void set_max_single_file_bytes(int64_t value_arg);
 
+  // 缓存总容量上限（字节）。
+  //
+  // Maximum total cache capacity in bytes.
   int64_t max_cache_bytes() const;
   void set_max_cache_bytes(int64_t value_arg);
+
+  // 是否忽略全局 `enabled == false` 强制允许本次单源预热。
+  //
+  // Whether to honor per-source `enableCache: true` even when global caching is disabled.
+  bool force_enable() const;
+  void set_force_enable(bool value_arg);
 
   bool operator==(const PrecacheRequest& other) const;
   bool operator!=(const PrecacheRequest& other) const;
@@ -435,9 +766,14 @@ class PrecacheRequest {
   std::optional<int64_t> preload_bytes_;
   int64_t max_single_file_bytes_;
   int64_t max_cache_bytes_;
+  bool force_enable_;
 };
 
 
+// 查询或删除单条磁盘缓存记录的请求参数对象。
+//
+// Request payload identifying a single cache entry for query or removal.
+//
 // Generated class from Pigeon that represents data sent in messages.
 class CacheEntryRequest {
  public:
@@ -450,13 +786,22 @@ class CacheEntryRequest {
     const std::string* cache_key,
     const std::string* cache_dir);
 
+  // 媒体原始 URL。
+  //
+  // Original media URL.
   const std::string& url() const;
   void set_url(std::string_view value_arg);
 
+  // 可选 40 位 SHA-1 缓存键。
+  //
+  // Optional 40-character SHA-1 cache key.
   const std::string* cache_key() const;
   void set_cache_key(const std::string_view* value_arg);
   void set_cache_key(std::string_view value_arg);
 
+  // 可选缓存根目录路径。
+  //
+  // Optional cache root directory path.
   const std::string* cache_dir() const;
   void set_cache_dir(const std::string_view* value_arg);
   void set_cache_dir(std::string_view value_arg);
@@ -479,6 +824,219 @@ class CacheEntryRequest {
 };
 
 
+// 单条媒体缓存的当前状态与分片落盘快照数据。
+//
+// Snapshot of the current on-disk cache state and segment counts for a media entry.
+//
+// Generated class from Pigeon that represents data sent in messages.
+class CacheStatusData {
+ public:
+  // Constructs an object setting all non-nullable fields.
+  explicit CacheStatusData(
+    const std::string& cache_key,
+    const NativeCacheState& state,
+    int64_t cached_bytes,
+    int64_t completed_segments);
+
+  // Constructs an object setting all fields.
+  explicit CacheStatusData(
+    const std::string& cache_key,
+    const NativeCacheState& state,
+    int64_t cached_bytes,
+    const int64_t* total_bytes,
+    int64_t completed_segments,
+    const int64_t* total_segments,
+    const int64_t* last_modified_ms);
+
+  // 40 位十六进制 SHA-1 缓存键。
+  //
+  // 40-character hexadecimal SHA-1 cache key.
+  const std::string& cache_key() const;
+  void set_cache_key(std::string_view value_arg);
+
+  // 当前缓存状态。
+  //
+  // Current cache entry state.
+  const NativeCacheState& state() const;
+  void set_state(const NativeCacheState& value_arg);
+
+  // 当前已落盘的有效字节数。
+  //
+  // Number of valid cached bytes currently on disk.
+  int64_t cached_bytes() const;
+  void set_cached_bytes(int64_t value_arg);
+
+  // 媒体总字节数（未知时为 `null`）。
+  //
+  // Total media size in bytes, or `null` when unknown.
+  const int64_t* total_bytes() const;
+  void set_total_bytes(const int64_t* value_arg);
+  void set_total_bytes(int64_t value_arg);
+
+  // 已完成的分片数量。
+  //
+  // Number of completed segments.
+  int64_t completed_segments() const;
+  void set_completed_segments(int64_t value_arg);
+
+  // 总分片数量（未知时为 `null`）。
+  //
+  // Total number of segments, or `null` when unknown.
+  const int64_t* total_segments() const;
+  void set_total_segments(const int64_t* value_arg);
+  void set_total_segments(int64_t value_arg);
+
+  // 最近修改时间（Unix 毫秒时间戳）。
+  //
+  // Last modification timestamp in Unix epoch milliseconds.
+  const int64_t* last_modified_ms() const;
+  void set_last_modified_ms(const int64_t* value_arg);
+  void set_last_modified_ms(int64_t value_arg);
+
+  bool operator==(const CacheStatusData& other) const;
+  bool operator!=(const CacheStatusData& other) const;
+  /// Returns a hash code value for the object. This method is supported for the benefit of hash tables.
+  size_t Hash() const;
+  /// Stream output operator for formatted string representation.
+  friend std::ostream& operator<<(std::ostream& os, const CacheStatusData& obj);
+ private:
+  static CacheStatusData FromEncodableList(const ::flutter::EncodableList& list);
+  ::flutter::EncodableList ToEncodableList() const;
+  friend class PlayerHostApi;
+  friend class PlayerFlutterApi;
+  friend class PigeonInternalCodecSerializer;
+  std::string cache_key_;
+  NativeCacheState state_;
+  int64_t cached_bytes_;
+  std::optional<int64_t> total_bytes_;
+  int64_t completed_segments_;
+  std::optional<int64_t> total_segments_;
+  std::optional<int64_t> last_modified_ms_;
+};
+
+
+// 后台预加载实时进度推送数据。
+//
+// Real-time background precache progress event payload pushed from native to Flutter.
+//
+// Generated class from Pigeon that represents data sent in messages.
+class CacheProgressData {
+ public:
+  // Constructs an object setting all non-nullable fields.
+  explicit CacheProgressData(
+    const std::string& url,
+    const std::string& cache_key,
+    const NativeCacheState& state,
+    int64_t cached_bytes,
+    int64_t completed_segments,
+    int64_t active_threads,
+    double bytes_per_second);
+
+  // Constructs an object setting all fields.
+  explicit CacheProgressData(
+    const std::string& url,
+    const std::string& cache_key,
+    const NativeCacheState& state,
+    int64_t cached_bytes,
+    const int64_t* total_bytes,
+    int64_t completed_segments,
+    const int64_t* total_segments,
+    int64_t active_threads,
+    double bytes_per_second,
+    const std::string* error_message);
+
+  // 目标网络媒体 URL。
+  //
+  // Target network media URL.
+  const std::string& url() const;
+  void set_url(std::string_view value_arg);
+
+  // 40 位十六进制 SHA-1 缓存键。
+  //
+  // 40-character hexadecimal SHA-1 cache key.
+  const std::string& cache_key() const;
+  void set_cache_key(std::string_view value_arg);
+
+  // 当前缓存状态。
+  //
+  // Current cache state.
+  const NativeCacheState& state() const;
+  void set_state(const NativeCacheState& value_arg);
+
+  // 当前已缓存字节数。
+  //
+  // Total cached bytes so far.
+  int64_t cached_bytes() const;
+  void set_cached_bytes(int64_t value_arg);
+
+  // 媒体总字节数（未知时为 `null`）。
+  //
+  // Total media length in bytes, or `null` if unknown.
+  const int64_t* total_bytes() const;
+  void set_total_bytes(const int64_t* value_arg);
+  void set_total_bytes(int64_t value_arg);
+
+  // 已完成分片数。
+  //
+  // Number of completed segments.
+  int64_t completed_segments() const;
+  void set_completed_segments(int64_t value_arg);
+
+  // 总分片数（未知时为 `null`）。
+  //
+  // Total number of segments, or `null` if unknown.
+  const int64_t* total_segments() const;
+  void set_total_segments(const int64_t* value_arg);
+  void set_total_segments(int64_t value_arg);
+
+  // 当前活跃并发下载线程数。
+  //
+  // Number of currently active download threads.
+  int64_t active_threads() const;
+  void set_active_threads(int64_t value_arg);
+
+  // 当前估算下载速率（字节/秒）。
+  //
+  // Rolling download throughput in bytes per second.
+  double bytes_per_second() const;
+  void set_bytes_per_second(double value_arg);
+
+  // 失败时的错误描述信息。
+  //
+  // Optional error message if the precache task failed.
+  const std::string* error_message() const;
+  void set_error_message(const std::string_view* value_arg);
+  void set_error_message(std::string_view value_arg);
+
+  bool operator==(const CacheProgressData& other) const;
+  bool operator!=(const CacheProgressData& other) const;
+  /// Returns a hash code value for the object. This method is supported for the benefit of hash tables.
+  size_t Hash() const;
+  /// Stream output operator for formatted string representation.
+  friend std::ostream& operator<<(std::ostream& os, const CacheProgressData& obj);
+ private:
+  static CacheProgressData FromEncodableList(const ::flutter::EncodableList& list);
+  ::flutter::EncodableList ToEncodableList() const;
+  friend class PlayerHostApi;
+  friend class PlayerFlutterApi;
+  friend class PigeonInternalCodecSerializer;
+  std::string url_;
+  std::string cache_key_;
+  NativeCacheState state_;
+  int64_t cached_bytes_;
+  std::optional<int64_t> total_bytes_;
+  int64_t completed_segments_;
+  std::optional<int64_t> total_segments_;
+  int64_t active_threads_;
+  double bytes_per_second_;
+  std::optional<std::string> error_message_;
+};
+
+
+// 原生播放器上报至 Flutter 的通用事件载荷。
+//
+// Generic event payload emitted by the native player to Flutter.
+//
 // Generated class from Pigeon that represents data sent in messages.
 class PlayerEventData {
  public:
@@ -497,37 +1055,64 @@ class PlayerEventData {
     const NativeCastState* cast_state,
     const std::string* cast_device_name);
 
+  // 事件类型标识。
+  //
+  // Event kind discriminator.
   const NativePlayerEventType& kind() const;
   void set_kind(const NativePlayerEventType& value_arg);
 
+  // 整型载荷（位置/缓冲/时长，单位毫秒）。
+  //
+  // Integer value payload (position/buffered/duration in ms).
   const int64_t* int_value() const;
   void set_int_value(const int64_t* value_arg);
   void set_int_value(int64_t value_arg);
 
+  // 布尔载荷（播放中/缓冲中）。
+  //
+  // Boolean value payload (playing/buffering).
   const bool* bool_value() const;
   void set_bool_value(const bool* value_arg);
   void set_bool_value(bool value_arg);
 
+  // 文本消息（错误原因等）。
+  //
+  // Optional error or diagnostic message.
   const std::string* message() const;
   void set_message(const std::string_view* value_arg);
   void set_message(std::string_view value_arg);
 
+  // 视频固有宽度（像素）。
+  //
+  // Intrinsic video width in pixels.
   const double* width() const;
   void set_width(const double* value_arg);
   void set_width(double value_arg);
 
+  // 视频固有高度（像素）。
+  //
+  // Intrinsic video height in pixels.
   const double* height() const;
   void set_height(const double* value_arg);
   void set_height(double value_arg);
 
+  // 视频旋转角度（`0`/`90`/`180`/`270`）。
+  //
+  // Video rotation angle in degrees (`0`/`90`/`180`/`270`).
   const int64_t* rotation_degrees() const;
   void set_rotation_degrees(const int64_t* value_arg);
   void set_rotation_degrees(int64_t value_arg);
 
+  // 当前无线投屏状态。
+  //
+  // Current wireless cast state.
   const NativeCastState* cast_state() const;
   void set_cast_state(const NativeCastState* value_arg);
   void set_cast_state(const NativeCastState& value_arg);
 
+  // 已连接的无线投屏设备名称。
+  //
+  // Name of the connected cast receiver device.
   const std::string* cast_device_name() const;
   void set_cast_device_name(const std::string_view* value_arg);
   void set_cast_device_name(std::string_view value_arg);
@@ -573,59 +1158,161 @@ class PigeonInternalCodecSerializer : public ::flutter::StandardCodecSerializer 
     ::flutter::ByteStreamReader* stream) const override;
 };
 
+// Flutter 调用原生宿主播放与缓存能力的 Pigeon 主机接口。
+//
+// Pigeon Host API exposed by native platforms to Flutter for playback,
+// probing, window/brightness control, and disk cache governance.
+//
 // Generated interface from Pigeon that represents a handler of messages from Flutter.
 class PlayerHostApi {
  public:
   PlayerHostApi(const PlayerHostApi&) = delete;
   PlayerHostApi& operator=(const PlayerHostApi&) = delete;
   virtual ~PlayerHostApi() {}
+  // 创建原生播放器实例并返回纹理 ID（PlatformView 平台返回 `0`）。
+  //
+  // Creates the native player instance and returns a texture ID (`0` for PlatformView).
   virtual void Create(std::function<void(ErrorOr<int64_t> reply)> result) = 0;
+  // 打开指定媒体播放源请求 [request]。
+  //
+  // Opens the media source described by [request].
   virtual void Open(
     const OpenMediaRequest& request,
     std::function<void(std::optional<FlutterError> reply)> result) = 0;
+  // 开始或恢复播放。
+  //
+  // Starts or resumes playback.
   virtual std::optional<FlutterError> Play() = 0;
+  // 暂停播放。
+  //
+  // Pauses playback.
   virtual std::optional<FlutterError> Pause() = 0;
+  // 跳转至指定时间位置 [positionMs]（毫秒）。
+  //
+  // Seeks to [positionMs] in milliseconds.
   virtual std::optional<FlutterError> Seek(int64_t position_ms) = 0;
+  // 设置播放音量 [volume]（`0.0..1.0`）。
+  //
+  // Sets audio output [volume] (`0.0..1.0`).
   virtual std::optional<FlutterError> SetVolume(double volume) = 0;
+  // 设置播放倍速 [speed]。
+  //
+  // Sets playback rate [speed].
   virtual std::optional<FlutterError> SetSpeed(double speed) = 0;
+  // 设置视频画面宽高比适应模式 [mode]。
+  //
+  // Sets video scaling [mode].
   virtual std::optional<FlutterError> SetAspectRatioMode(const NativeAspectRatioMode& mode) = 0;
+  // 上报 Flutter 视频视图尺寸与像素比（供桌面纹理渲染适配）。
+  //
+  // Reports Flutter view [width], [height], and [devicePixelRatio] to native hosts.
   virtual std::optional<FlutterError> SetVideoViewSize(
     double width,
     double height,
     double device_pixel_ratio) = 0;
+  // 唤起系统原生无线投屏选择器。
+  //
+  // Presents the native wireless cast route picker.
   virtual std::optional<FlutterError> ShowCastPicker() = 0;
+  // 停止无线投屏并恢复本地播放。
+  //
+  // Disconnects wireless casting and returns playback locally.
   virtual std::optional<FlutterError> StopCasting() = 0;
+  // 释放底层原生播放器资源。
+  //
+  // Disposes the native player and frees its resources.
   virtual std::optional<FlutterError> Dispose() = 0;
+  // 读取当前屏幕亮度（`0.0..1.0`）。
+  //
+  // Reads current screen brightness (`0.0..1.0`).
   virtual ErrorOr<double> GetBrightness() = 0;
+  // 设置当前屏幕亮度 [value]（`0.0..1.0`）。
+  //
+  // Sets current screen brightness to [value] (`0.0..1.0`).
   virtual std::optional<FlutterError> SetBrightness(double value) = 0;
+  // 切换原生桌面窗口全屏状态 [value]。
+  //
+  // Toggles native desktop window fullscreen state to [value].
   virtual std::optional<FlutterError> SetWindowFullscreen(bool value) = 0;
+  // 截取当前视频画面帧，返回 [SnapshotData]（失败返回 `null`）。
+  //
+  // Captures the current video frame as [SnapshotData], or `null` if unavailable.
   virtual void TakeSnapshot(std::function<void(ErrorOr<std::optional<SnapshotData>> reply)> result) = 0;
+  // 不起播探测媒体总时长（毫秒），失败或超时返回 `null`。
+  //
+  // Probes total media duration in milliseconds for [request], or `null` on failure/timeout.
   virtual void GetDuration(
     const DurationProbeRequest& request,
     std::function<void(ErrorOr<std::optional<int64_t>> reply)> result) = 0;
+  // 不起播抽取非黑候选封面帧列表。
+  //
+  // Extracts non-black candidate cover frames for [request].
   virtual void ExtractCovers(
     const CoverExtractRequest& request,
     std::function<void(ErrorOr<::flutter::EncodableList> reply)> result) = 0;
+  // 同步全局缓存配置 [request] 至原生缓存引擎。
+  //
+  // Synchronizes global cache configuration [request] to the native cache engine.
   virtual void ConfigureCache(
     const CacheConfigRequest& request,
     std::function<void(std::optional<FlutterError> reply)> result) = 0;
+  // 启动后台预缓存任务 [request]。
+  //
+  // Starts a background precache task for [request].
   virtual void Precache(
     const PrecacheRequest& request,
     std::function<void(std::optional<FlutterError> reply)> result) = 0;
+  // 取消指定 [cacheKey] 对应的进行中预缓存任务。
+  //
+  // Cancels an active precache task matching [cacheKey].
   virtual std::optional<FlutterError> CancelPrecache(const std::string& cache_key) = 0;
+  // 取消全部活跃与排队中的后台预缓存任务。
+  //
+  // Cancels all active and queued background precache tasks.
+  virtual std::optional<FlutterError> CancelAllPrecaches() = 0;
+  // 查询 [request] 对应的媒体是否已完成 100% 本地缓存。
+  //
+  // Returns `true` if the entry in [request] is 100% cached on disk.
   virtual void IsCached(
     const CacheEntryRequest& request,
     std::function<void(ErrorOr<bool> reply)> result) = 0;
+  // 查询 [request] 对应的媒体缓存详细状态与分片进度快照。
+  //
+  // Returns a detailed [CacheStatusData] snapshot for the entry in [request].
+  virtual void GetCacheStatus(
+    const CacheEntryRequest& request,
+    std::function<void(ErrorOr<CacheStatusData> reply)> result) = 0;
+  // 获取指定缓存目录 [cacheDir] 当前占用的总字节数。
+  //
+  // Returns total disk bytes used under [cacheDir] (or the active default directory).
   virtual void GetCacheSize(
     const std::string* cache_dir,
     std::function<void(ErrorOr<int64_t> reply)> result) = 0;
+  // 删除 [request] 对应的单条磁盘缓存记录。
+  //
+  // Removes the single cached entry identified by [request].
   virtual void RemoveCache(
     const CacheEntryRequest& request,
     std::function<void(std::optional<FlutterError> reply)> result) = 0;
+  // 清空指定缓存目录 [cacheDir] 下的所有非活跃缓存。
+  //
+  // Clears all non-pinned cached entries under [cacheDir].
   virtual void ClearCache(
     const std::string* cache_dir,
     std::function<void(std::optional<FlutterError> reply)> result) = 0;
+  // 清理所有超过 TTL（`maxCacheAge`）且未被固定的过期缓存，返回释放的字节总数。
+  //
+  // Purges all non-pinned cached entries older than `maxCacheAge` and returns total freed bytes.
+  virtual void ClearExpiredCache(
+    const std::string* cache_dir,
+    std::function<void(ErrorOr<int64_t> reply)> result) = 0;
+  // 引用计数加一，固定 [cacheKey] 防止活跃播放期间被 LRU 淘汰。
+  //
+  // Increments the pin reference count for [cacheKey] to protect it from LRU eviction.
   virtual std::optional<FlutterError> PinCacheKey(const std::string& cache_key) = 0;
+  // 引用计数减一，归零后解除 [cacheKey] 的 LRU 淘汰保护。
+  //
+  // Decrements the pin reference count for [cacheKey], releasing protection at zero.
   virtual std::optional<FlutterError> UnpinCacheKey(const std::string& cache_key) = 0;
 
   // The codec used by PlayerHostApi.
@@ -643,6 +1330,11 @@ class PlayerHostApi {
  protected:
   PlayerHostApi() = default;
 };
+// 原生宿主向 Flutter 主动推送事件与预缓存进度的 Pigeon 回调接口。
+//
+// Pigeon Flutter API invoked by native hosts to push player events, window
+// fullscreen notifications, and background precache progress updates.
+//
 // Generated class from Pigeon that represents Flutter messages that can be called from C++.
 class PlayerFlutterApi {
  public:
@@ -651,12 +1343,25 @@ class PlayerFlutterApi {
     ::flutter::BinaryMessenger* binary_messenger,
     const std::string& message_channel_suffix);
   static const ::flutter::StandardMessageCodec& GetCodec();
+  // 推送播放器生命周期与状态事件 [event]。
+  //
+  // Dispatches a native player lifecycle or state [event] to Flutter.
   void OnPlayerEvent(
     const PlayerEventData& event,
     std::function<void(void)>&& on_success,
     std::function<void(const FlutterError&)>&& on_error);
+  // 推送原生桌面窗口全屏状态变更 [isFullscreen]。
+  //
+  // Dispatches a native desktop window fullscreen change [isFullscreen] to Flutter.
   void OnWindowFullscreen(
     bool is_fullscreen,
+    std::function<void(void)>&& on_success,
+    std::function<void(const FlutterError&)>&& on_error);
+  // 推送后台预加载实时进度更新 [progress]。
+  //
+  // Dispatches a real-time background precache [progress] update to Flutter.
+  void OnCacheProgress(
+    const CacheProgressData& progress,
     std::function<void(void)>&& on_success,
     std::function<void(const FlutterError&)>&& on_error);
  private:

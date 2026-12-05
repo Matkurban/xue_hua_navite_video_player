@@ -33,14 +33,23 @@ abstract interface class VideoPlayerHostBridge {
   /// Stream of window fullscreen state changes originating from native OS controls.
   Stream<bool> get fullscreenEvents;
 
+  /// 由原生缓存引擎推送的后台预加载实时进度事件流。
+  ///
+  /// Broadcast stream of real-time background precache progress updates from native engines.
+  Stream<CacheProgressData> get cacheProgressEvents;
+
   /// 创建原生播放器实例并返回纹理 ID（PlatformView 平台通常返回 `0`）。
   ///
   /// Creates the native player instance and returns a texture ID (`0` on PlatformView hosts).
+  ///
+  /// 返回值 / Returns：原生纹理 ID（PlatformView 平台返回 `0`）。Native texture ID (`0` for PlatformView).
   Future<int> create();
 
   /// 打开指定媒体资源请求（[request]）。
   ///
   /// Opens the media source described by [request].
+  ///
+  /// - [request]：打开媒体请求载荷。Media open request payload.
   Future<void> open(OpenMediaRequest request);
 
   /// 开始或恢复媒体播放。
@@ -56,26 +65,38 @@ abstract interface class VideoPlayerHostBridge {
   /// 跳转至指定播放时间点（[positionMs]，单位毫秒）。
   ///
   /// Seeks to [positionMs] in milliseconds.
+  ///
+  /// - [positionMs]：目标位置（毫秒）。Target seek position in milliseconds.
   Future<void> seek(int positionMs);
 
   /// 设置播放音量（[volume]，范围 `0.0..1.0`）。
   ///
   /// Sets output audio [volume] (`0.0..1.0`).
+  ///
+  /// - [volume]：目标音量值（`0.0..1.0`）。Target audio volume (`0.0..1.0`).
   Future<void> setVolume(double volume);
 
   /// 设置播放倍速（[speed]，例如 `1.0`、`1.5`、`2.0`）。
   ///
   /// Sets playback rate [speed] (e.g. `1.0`, `1.5`, `2.0`).
+  ///
+  /// - [speed]：目标播放倍速。Target playback rate multiplier.
   Future<void> setSpeed(double speed);
 
   /// 设置画面适应模式（[mode]）。
   ///
   /// Sets native video scaling [mode].
+  ///
+  /// - [mode]：目标画面填充模式。Target video aspect-ratio scaling mode.
   Future<void> setAspectRatioMode(NativeAspectRatioMode mode);
 
   /// 上报 Flutter 视频视图尺寸与设备像素比（供 libmpv 桌面渲染纹理适配）。
   ///
   /// Reports Flutter view [width], [height], and [devicePixelRatio] to the native host.
+  ///
+  /// - [width]：逻辑宽度。Logical viewport width.
+  /// - [height]：逻辑高度。Logical viewport height.
+  /// - [devicePixelRatio]：设备像素比。Device pixel ratio.
   Future<void> setVideoViewSize(double width, double height, double devicePixelRatio);
 
   /// 唤起系统原生的无线投屏设备选择器。
@@ -96,76 +117,137 @@ abstract interface class VideoPlayerHostBridge {
   /// 读取当前屏幕亮度（范围 `0.0..1.0`）。
   ///
   /// Reads the current screen brightness (`0.0..1.0`).
+  ///
+  /// 返回值 / Returns：当前屏幕亮度浮点值（`0.0..1.0`）。Current screen brightness (`0.0..1.0`).
   Future<double> getBrightness();
 
   /// 设置屏幕亮度（[value]，范围 `0.0..1.0`）。
   ///
   /// Sets the screen brightness to [value] (`0.0..1.0`).
+  ///
+  /// - [value]：目标屏幕亮度值（`0.0..1.0`）。Target brightness (`0.0..1.0`).
   Future<void> setBrightness(double value);
 
   /// 切换桌面窗口全屏状态（[value] 为 `true` 进入全屏，`false` 退出全屏）。
   ///
   /// Toggles native desktop window fullscreen state (`true` to enter, `false` to exit).
+  ///
+  /// - [value]：是否进入全屏。Whether to enter fullscreen.
   Future<void> setWindowFullscreen(bool value);
 
   /// 截取当前播放画面帧，返回 [SnapshotData]（失败或无帧时返回 `null`）。
   ///
   /// Captures the current playback frame as [SnapshotData], or `null` if unavailable.
+  ///
+  /// 返回值 / Returns：截图载荷 [SnapshotData]，失败时返回 `null`。Snapshot payload or `null`.
   Future<SnapshotData?> takeSnapshot();
 
   /// 不起播探测媒体总时长（单位毫秒），失败或超时返回 `null`。
   ///
   /// Probes media duration in milliseconds for [request] without starting playback.
+  ///
+  /// - [request]：时长探测请求参数。Duration probe request.
+  ///
+  /// 返回值 / Returns：媒体总时长（毫秒），失败返回 `null`。Total duration in ms, or `null`.
   Future<int?> getDuration(DurationProbeRequest request);
 
   /// 不起播从媒体中抽取非黑候选封面帧列表。
   ///
   /// Extracts candidate cover frames for [request] without starting playback.
+  ///
+  /// - [request]：封面抽帧请求参数。Cover extraction request.
+  ///
+  /// 返回值 / Returns：抽取的 [CoverFrameData] 候选列表。List of candidate [CoverFrameData].
   Future<List<CoverFrameData>> extractCovers(CoverExtractRequest request);
 
   /// 同步磁盘缓存配置（[request]）至原生缓存引擎。
   ///
   /// Applies disk cache configuration [request] to the native cache engine.
+  ///
+  /// - [request]：完整缓存配置请求。Cache configuration request.
   Future<void> configureCache(CacheConfigRequest request);
 
   /// 预缓存指定网络媒体资源（[request]）。
   ///
   /// Precaches the network media specified by [request].
+  ///
+  /// - [request]：预缓存请求参数。Precache request payload.
   Future<void> precache(PrecacheRequest request);
 
   /// 取消指定 [cacheKey] 对应的进行中预缓存任务。
   ///
   /// Cancels an active precache task identified by [cacheKey].
+  ///
+  /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
   Future<void> cancelPrecache(String cacheKey);
+
+  /// 取消全部活跃与排队中的原生预缓存任务。
+  ///
+  /// Cancels all active and queued native precache tasks.
+  Future<void> cancelAllPrecaches();
 
   /// 检查 [request] 对应的媒体是否已完整命中磁盘缓存。
   ///
   /// Returns whether the entry described by [request] is completely cached on disk.
+  ///
+  /// - [request]：单条缓存定位请求。Cache entry request.
+  ///
+  /// 返回值 / Returns：已完成完整缓存返回 `true`，否则返回 `false`。`true` if completely cached.
   Future<bool> isCached(CacheEntryRequest request);
+
+  /// 查询 [request] 对应的单条媒体缓存详细状态与分片进度快照。
+  ///
+  /// Queries detailed on-disk cache status and segment counts for [request].
+  ///
+  /// - [request]：单条缓存定位请求。Cache entry request.
+  ///
+  /// 返回值 / Returns：缓存状态快照 [CacheStatusData]。Detailed [CacheStatusData] snapshot.
+  Future<CacheStatusData> getCacheStatus(CacheEntryRequest request);
 
   /// 查询指定缓存目录（[cacheDir]）当前已占用的总字节数。
   ///
   /// Returns the total disk usage in bytes under [cacheDir] (or the default directory).
+  ///
+  /// - [cacheDir]：可选缓存根目录路径。Optional cache root directory path.
+  ///
+  /// 返回值 / Returns：当前已用总字节数。Total cached bytes on disk.
   Future<int> getCacheSize(String? cacheDir);
 
   /// 删除 [request] 对应的单条磁盘缓存记录。
   ///
   /// Removes the single cached entry identified by [request].
+  ///
+  /// - [request]：单条缓存定位请求。Cache entry request.
   Future<void> removeCache(CacheEntryRequest request);
 
   /// 清空指定缓存目录（[cacheDir]）下的全部非活跃缓存。
   ///
   /// Clears all unpinned cache entries under [cacheDir] (or the default directory).
+  ///
+  /// - [cacheDir]：可选缓存根目录路径。Optional cache root directory path.
   Future<void> clearCache(String? cacheDir);
 
-  /// 锁定指定 [cacheKey]，防止正在播放的缓存被 LRU 淘汰。
+  /// 清理指定缓存目录（[cacheDir]）下超过 TTL 且未固定的过期缓存，返回释放的总字节数。
   ///
-  /// Pins [cacheKey] to protect an actively playing entry from LRU eviction.
+  /// Purges non-pinned expired entries under [cacheDir] and returns total freed bytes.
+  ///
+  /// - [cacheDir]：可选缓存根目录路径。Optional cache root directory path.
+  ///
+  /// 返回值 / Returns：释放的磁盘总字节数。Total freed bytes.
+  Future<int> clearExpiredCache(String? cacheDir);
+
+  /// 锁定指定 [cacheKey]（引用计数加一），防止正在播放的缓存被 LRU 淘汰。
+  ///
+  /// Increments the pin reference count for [cacheKey] to protect it from LRU eviction.
+  ///
+  /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
   Future<void> pinCacheKey(String cacheKey);
 
-  /// 解除 [cacheKey] 的防淘汰锁定。
+  /// 解除 [cacheKey] 的一次防淘汰锁定（引用计数减一，归零后允许淘汰）。
   ///
-  /// Unpins [cacheKey], allowing LRU eviction when needed.
+  /// Decrements the pin reference count for [cacheKey], unpinning when zero.
+  ///
+  /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
   Future<void> unpinCacheKey(String cacheKey);
 }
 
@@ -182,6 +264,9 @@ class PigeonVideoPlayerHostBridge implements VideoPlayerHostBridge, PlayerFlutte
   ///
   /// Creates a [PigeonVideoPlayerHostBridge] with optional test-only [hostApi]
   /// and [binaryMessenger] overrides.
+  ///
+  /// - [hostApi]：测试用可选 [PlayerHostApi] 覆盖实现。Optional test [PlayerHostApi] override.
+  /// - [binaryMessenger]：测试用可选 [BinaryMessenger]。Optional test [BinaryMessenger].
   PigeonVideoPlayerHostBridge({
     @visibleForTesting PlayerHostApi? hostApi,
     @visibleForTesting this._binaryMessenger,
@@ -197,6 +282,8 @@ class PigeonVideoPlayerHostBridge implements VideoPlayerHostBridge, PlayerFlutte
   late final StreamController<bool> _fullscreenController = StreamController<bool>.broadcast(
     onListen: _ensureFlutterApiSetUp,
   );
+  late final StreamController<CacheProgressData> _cacheProgressController =
+      StreamController<CacheProgressData>.broadcast(onListen: _ensureFlutterApiSetUp);
 
   bool get _usesNativeInterop =>
       !kIsWeb &&
@@ -236,6 +323,9 @@ class PigeonVideoPlayerHostBridge implements VideoPlayerHostBridge, PlayerFlutte
   Stream<bool> get fullscreenEvents => _fullscreenController.stream;
 
   @override
+  Stream<CacheProgressData> get cacheProgressEvents => _cacheProgressController.stream;
+
+  @override
   Future<void> onPlayerEvent(PlayerEventData event) async {
     if (!_eventController.isClosed) {
       _eventController.add(event);
@@ -246,6 +336,13 @@ class PigeonVideoPlayerHostBridge implements VideoPlayerHostBridge, PlayerFlutte
   Future<void> onWindowFullscreen(bool isFullscreen) async {
     if (!_fullscreenController.isClosed) {
       _fullscreenController.add(isFullscreen);
+    }
+  }
+
+  @override
+  Future<void> onCacheProgress(CacheProgressData progress) async {
+    if (!_cacheProgressController.isClosed) {
+      _cacheProgressController.add(progress);
     }
   }
 
@@ -313,17 +410,29 @@ class PigeonVideoPlayerHostBridge implements VideoPlayerHostBridge, PlayerFlutte
       _resolveHostApi().extractCovers(request);
 
   @override
-  Future<void> configureCache(CacheConfigRequest request) =>
-      _resolveHostApi().configureCache(request);
+  Future<void> configureCache(CacheConfigRequest request) {
+    _ensureFlutterApiSetUp();
+    return _resolveHostApi().configureCache(request);
+  }
 
   @override
-  Future<void> precache(PrecacheRequest request) => _resolveHostApi().precache(request);
+  Future<void> precache(PrecacheRequest request) {
+    _ensureFlutterApiSetUp();
+    return _resolveHostApi().precache(request);
+  }
 
   @override
   Future<void> cancelPrecache(String cacheKey) => _resolveHostApi().cancelPrecache(cacheKey);
 
   @override
+  Future<void> cancelAllPrecaches() => _resolveHostApi().cancelAllPrecaches();
+
+  @override
   Future<bool> isCached(CacheEntryRequest request) => _resolveHostApi().isCached(request);
+
+  @override
+  Future<CacheStatusData> getCacheStatus(CacheEntryRequest request) =>
+      _resolveHostApi().getCacheStatus(request);
 
   @override
   Future<int> getCacheSize(String? cacheDir) => _resolveHostApi().getCacheSize(cacheDir);
@@ -333,6 +442,9 @@ class PigeonVideoPlayerHostBridge implements VideoPlayerHostBridge, PlayerFlutte
 
   @override
   Future<void> clearCache(String? cacheDir) => _resolveHostApi().clearCache(cacheDir);
+
+  @override
+  Future<int> clearExpiredCache(String? cacheDir) => _resolveHostApi().clearExpiredCache(cacheDir);
 
   @override
   Future<void> pinCacheKey(String cacheKey) => _resolveHostApi().pinCacheKey(cacheKey);

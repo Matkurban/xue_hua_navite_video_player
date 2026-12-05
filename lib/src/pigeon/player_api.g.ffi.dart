@@ -136,6 +136,8 @@ external ffi.Pointer<objc.ObjCBlockImpl> _13t6mte_wrapListenerBlock_ymbgmo(
   ffi.Pointer<objc.DOBJC_Context> context,
 );
 
+/// 同步至原生缓存引擎的全局磁盘缓存与多线程分片下载配置请求。
+/// Global disk cache and multi-threaded segmented download configuration synced to native engines.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 extension type CacheConfigRequestBridge._(objc.ObjCObject object$)
     implements objc.ObjCObject, objc.NSObject {
@@ -176,77 +178,303 @@ extension type CacheConfigRequestBridge._(objc.ObjCObject object$)
 }
 
 extension CacheConfigRequestBridge$Methods on CacheConfigRequestBridge {
-  /// cacheDir
+  /// 可选自定义缓存根目录路径。
+  /// Optional custom cache root directory path.
   objc.NSString? get cacheDir {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_cacheDir);
     return $ret.address == 0 ? null : objc.NSString.fromPointer($ret, retain: true, release: true);
   }
 
-  /// enabled
+  /// 单媒体最大并发下载线程数（<code>1..16</code>，默认 <code>3</code>）。
+  /// Maximum concurrent download threads per media item (<code>1..16</code>, default <code>3</code>).
+  int get concurrentDownloadThreads {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_concurrentDownloadThreads);
+  }
+
+  /// HTTP 建立连接超时时长（毫秒，默认 <code>15000</code>）。
+  /// HTTP connection timeout in milliseconds (default <code>15000</code>).
+  int get connectTimeoutMs {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_connectTimeoutMs);
+  }
+
+  /// 可选全局默认 HTTP 请求头。
+  /// Optional global default HTTP request headers.
+  objc.NSDictionary? get defaultHeaders {
+    final _$$ref = object$.ref;
+    final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_defaultHeaders);
+    return $ret.address == 0
+        ? null
+        : objc.NSDictionary.fromPointer($ret, retain: true, release: true);
+  }
+
+  /// 是否启用多线程分片并发下载。
+  /// Whether multi-threaded segmented downloading is enabled.
+  bool get enableSegmentedDownload {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_91o635(_$$ref.pointer, _sel_enableSegmentedDownload);
+  }
+
+  /// 是否全局启用磁盘缓存。
+  /// Whether disk caching is globally enabled.
   bool get enabled {
     final _$$ref = object$.ref;
     return _objc_msgSend_91o635(_$$ref.pointer, _sel_enabled);
   }
 
-  /// initWithEnabled:maxCacheBytes:maxSingleFileBytes:cacheDir:
+  /// initWithEnabled:maxCacheBytes:maxSingleFileBytes:cacheDir:enableSegmentedDownload:concurrentDownloadThreads:segmentSizeBytes:minSegmentedFileSizeBytes:prefetchAheadSegments:connectTimeoutMs:readTimeoutMs:maxRetryCount:retryBaseDelayMs:maxConcurrentPrecacheTasks:defaultHeaders:maxCacheAgeMs:validateContentIntegrity:
   CacheConfigRequestBridge initWithEnabled(
     bool enabled, {
     required int maxCacheBytes,
     required int maxSingleFileBytes,
     objc.NSString? cacheDir,
+    required bool enableSegmentedDownload,
+    required int concurrentDownloadThreads,
+    required int segmentSizeBytes,
+    required int minSegmentedFileSizeBytes,
+    required int prefetchAheadSegments,
+    required int connectTimeoutMs,
+    required int readTimeoutMs,
+    required int maxRetryCount,
+    required int retryBaseDelayMs,
+    required int maxConcurrentPrecacheTasks,
+    objc.NSDictionary? defaultHeaders,
+    objc.NSNumber? maxCacheAgeMs,
+    required bool validateContentIntegrity,
   }) {
     final _$$ref = object$.ref;
     final _$$ref$1 = cacheDir?.ref;
-    final $ret = _objc_msgSend_152yy77(
+    final _$$ref$2 = defaultHeaders?.ref;
+    final _$$ref$3 = maxCacheAgeMs?.ref;
+    final $ret = _objc_msgSend_ytye79(
       _$$ref.retainAndReturnPointer(),
-      _sel_initWithEnabled_maxCacheBytes_maxSingleFileBytes_cacheDir_,
+      _sel_initWithEnabled_maxCacheBytes_maxSingleFileBytes_cacheDir_enableSegmentedDownload_concurrentDownloadThreads_segmentSizeBytes_minSegmentedFileSizeBytes_prefetchAheadSegments_connectTimeoutMs_readTimeoutMs_maxRetryCount_retryBaseDelayMs_maxConcurrentPrecacheTasks_defaultHeaders_maxCacheAgeMs_validateContentIntegrity_,
       enabled,
       maxCacheBytes,
       maxSingleFileBytes,
       _$$ref$1?.pointer ?? ffi.nullptr,
+      enableSegmentedDownload,
+      concurrentDownloadThreads,
+      segmentSizeBytes,
+      minSegmentedFileSizeBytes,
+      prefetchAheadSegments,
+      connectTimeoutMs,
+      readTimeoutMs,
+      maxRetryCount,
+      retryBaseDelayMs,
+      maxConcurrentPrecacheTasks,
+      _$$ref$2?.pointer ?? ffi.nullptr,
+      _$$ref$3?.pointer ?? ffi.nullptr,
+      validateContentIntegrity,
     );
     return CacheConfigRequestBridge.fromPointer($ret, retain: false, release: true);
   }
 
-  /// maxCacheBytes
+  /// 可选缓存过期时间 TTL（毫秒，<code>null</code> 表示永不过期）。
+  /// Optional cache entry TTL in milliseconds (<code>null</code> means never expire).
+  objc.NSNumber? get maxCacheAgeMs {
+    final _$$ref = object$.ref;
+    final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_maxCacheAgeMs);
+    return $ret.address == 0 ? null : objc.NSNumber.fromPointer($ret, retain: true, release: true);
+  }
+
+  /// 磁盘缓存总容量上限（字节）。
+  /// Maximum total disk cache capacity in bytes.
   int get maxCacheBytes {
     final _$$ref = object$.ref;
     return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_maxCacheBytes);
   }
 
-  /// maxSingleFileBytes
+  /// 全局并发预加载任务队列上限（默认 <code>2</code>）。
+  /// Global maximum concurrent precache tasks (default <code>2</code>).
+  int get maxConcurrentPrecacheTasks {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_maxConcurrentPrecacheTasks);
+  }
+
+  /// 单分片遭遇瞬时错误时的最大重试次数（默认 <code>3</code>）。
+  /// Maximum retry attempts per segment on transient errors (default <code>3</code>).
+  int get maxRetryCount {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_maxRetryCount);
+  }
+
+  /// 单个文件允许写入缓存的最大字节数。
+  /// Maximum single-file size in bytes eligible for caching.
   int get maxSingleFileBytes {
     final _$$ref = object$.ref;
     return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_maxSingleFileBytes);
   }
 
-  /// setCacheDir:
+  /// 启用多线程分片下载的最小文件体积阈值（字节，默认 4 MiB）。
+  /// Minimum file size in bytes required to activate segmented mode (default 4 MiB).
+  int get minSegmentedFileSizeBytes {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_minSegmentedFileSizeBytes);
+  }
+
+  /// 播放游标前方并发预取的分片数量（默认 <code>3</code>）。
+  /// Number of lookahead segments ahead of the playback cursor to prefetch (default <code>3</code>).
+  int get prefetchAheadSegments {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_prefetchAheadSegments);
+  }
+
+  /// HTTP 读取分片数据超时时长（毫秒，默认 <code>20000</code>）。
+  /// HTTP socket read timeout in milliseconds (default <code>20000</code>).
+  int get readTimeoutMs {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_readTimeoutMs);
+  }
+
+  /// 指数退避重试的基础延迟时间（毫秒，默认 <code>500</code>）。
+  /// Base delay in milliseconds for exponential retry backoff (default <code>500</code>).
+  int get retryBaseDelayMs {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_retryBaseDelayMs);
+  }
+
+  /// 固定分片大小（字节，默认 2 MiB）。
+  /// Fixed segment size in bytes (default 2 MiB).
+  int get segmentSizeBytes {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_segmentSizeBytes);
+  }
+
+  /// 可选自定义缓存根目录路径。
+  /// Optional custom cache root directory path.
   set cacheDir(objc.NSString? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setCacheDir_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setEnabled:
+  /// 单媒体最大并发下载线程数（<code>1..16</code>，默认 <code>3</code>）。
+  /// Maximum concurrent download threads per media item (<code>1..16</code>, default <code>3</code>).
+  set concurrentDownloadThreads(int value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setConcurrentDownloadThreads_, value);
+  }
+
+  /// HTTP 建立连接超时时长（毫秒，默认 <code>15000</code>）。
+  /// HTTP connection timeout in milliseconds (default <code>15000</code>).
+  set connectTimeoutMs(int value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setConnectTimeoutMs_, value);
+  }
+
+  /// 可选全局默认 HTTP 请求头。
+  /// Optional global default HTTP request headers.
+  set defaultHeaders(objc.NSDictionary? value) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = value?.ref;
+    _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setDefaultHeaders_, _$$ref$1?.pointer ?? ffi.nullptr);
+  }
+
+  /// 是否启用多线程分片并发下载。
+  /// Whether multi-threaded segmented downloading is enabled.
+  set enableSegmentedDownload(bool value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_1s56lr9(_$$ref.pointer, _sel_setEnableSegmentedDownload_, value);
+  }
+
+  /// 是否全局启用磁盘缓存。
+  /// Whether disk caching is globally enabled.
   set enabled(bool value) {
     final _$$ref = object$.ref;
     _objc_msgSend_1s56lr9(_$$ref.pointer, _sel_setEnabled_, value);
   }
 
-  /// setMaxCacheBytes:
+  /// 可选缓存过期时间 TTL（毫秒，<code>null</code> 表示永不过期）。
+  /// Optional cache entry TTL in milliseconds (<code>null</code> means never expire).
+  set maxCacheAgeMs(objc.NSNumber? value) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = value?.ref;
+    _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setMaxCacheAgeMs_, _$$ref$1?.pointer ?? ffi.nullptr);
+  }
+
+  /// 磁盘缓存总容量上限（字节）。
+  /// Maximum total disk cache capacity in bytes.
   set maxCacheBytes(int value) {
     final _$$ref = object$.ref;
     _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setMaxCacheBytes_, value);
   }
 
-  /// setMaxSingleFileBytes:
+  /// 全局并发预加载任务队列上限（默认 <code>2</code>）。
+  /// Global maximum concurrent precache tasks (default <code>2</code>).
+  set maxConcurrentPrecacheTasks(int value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setMaxConcurrentPrecacheTasks_, value);
+  }
+
+  /// 单分片遭遇瞬时错误时的最大重试次数（默认 <code>3</code>）。
+  /// Maximum retry attempts per segment on transient errors (default <code>3</code>).
+  set maxRetryCount(int value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setMaxRetryCount_, value);
+  }
+
+  /// 单个文件允许写入缓存的最大字节数。
+  /// Maximum single-file size in bytes eligible for caching.
   set maxSingleFileBytes(int value) {
     final _$$ref = object$.ref;
     _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setMaxSingleFileBytes_, value);
   }
+
+  /// 启用多线程分片下载的最小文件体积阈值（字节，默认 4 MiB）。
+  /// Minimum file size in bytes required to activate segmented mode (default 4 MiB).
+  set minSegmentedFileSizeBytes(int value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setMinSegmentedFileSizeBytes_, value);
+  }
+
+  /// 播放游标前方并发预取的分片数量（默认 <code>3</code>）。
+  /// Number of lookahead segments ahead of the playback cursor to prefetch (default <code>3</code>).
+  set prefetchAheadSegments(int value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setPrefetchAheadSegments_, value);
+  }
+
+  /// HTTP 读取分片数据超时时长（毫秒，默认 <code>20000</code>）。
+  /// HTTP socket read timeout in milliseconds (default <code>20000</code>).
+  set readTimeoutMs(int value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setReadTimeoutMs_, value);
+  }
+
+  /// 指数退避重试的基础延迟时间（毫秒，默认 <code>500</code>）。
+  /// Base delay in milliseconds for exponential retry backoff (default <code>500</code>).
+  set retryBaseDelayMs(int value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setRetryBaseDelayMs_, value);
+  }
+
+  /// 固定分片大小（字节，默认 2 MiB）。
+  /// Fixed segment size in bytes (default 2 MiB).
+  set segmentSizeBytes(int value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setSegmentSizeBytes_, value);
+  }
+
+  /// 断点续传时是否校验 <code>ETag</code> / <code>Last-Modified</code> / <code>Content-Length</code> 一致性（默认 <code>true</code>）。
+  /// Whether to validate <code>ETag</code> / <code>Last-Modified</code> / <code>Content-Length</code> on resume (default <code>true</code>).
+  set validateContentIntegrity(bool value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_1s56lr9(_$$ref.pointer, _sel_setValidateContentIntegrity_, value);
+  }
+
+  /// 断点续传时是否校验 <code>ETag</code> / <code>Last-Modified</code> / <code>Content-Length</code> 一致性（默认 <code>true</code>）。
+  /// Whether to validate <code>ETag</code> / <code>Last-Modified</code> / <code>Content-Length</code> on resume (default <code>true</code>).
+  bool get validateContentIntegrity {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_91o635(_$$ref.pointer, _sel_validateContentIntegrity);
+  }
 }
 
+/// 查询或删除单条磁盘缓存记录的请求参数对象。
+/// Request payload identifying a single cache entry for query or removal.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 extension type CacheEntryRequestBridge._(objc.ObjCObject object$)
     implements objc.ObjCObject, objc.NSObject {
@@ -283,14 +511,16 @@ extension type CacheEntryRequestBridge._(objc.ObjCObject object$)
 }
 
 extension CacheEntryRequestBridge$Methods on CacheEntryRequestBridge {
-  /// cacheDir
+  /// 可选缓存根目录路径。
+  /// Optional cache root directory path.
   objc.NSString? get cacheDir {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_cacheDir);
     return $ret.address == 0 ? null : objc.NSString.fromPointer($ret, retain: true, release: true);
   }
 
-  /// cacheKey
+  /// 可选 40 位 SHA-1 缓存键。
+  /// Optional 40-character SHA-1 cache key.
   objc.NSString? get cacheKey {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_cacheKey);
@@ -317,28 +547,32 @@ extension CacheEntryRequestBridge$Methods on CacheEntryRequestBridge {
     return CacheEntryRequestBridge.fromPointer($ret, retain: false, release: true);
   }
 
-  /// setCacheDir:
+  /// 可选缓存根目录路径。
+  /// Optional cache root directory path.
   set cacheDir(objc.NSString? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setCacheDir_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setCacheKey:
+  /// 可选 40 位 SHA-1 缓存键。
+  /// Optional 40-character SHA-1 cache key.
   set cacheKey(objc.NSString? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setCacheKey_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setUrl:
+  /// 媒体原始 URL。
+  /// Original media URL.
   set url(objc.NSString value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setUrl_, _$$ref$1.pointer);
   }
 
-  /// url
+  /// 媒体原始 URL。
+  /// Original media URL.
   objc.NSString get url {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_url);
@@ -346,6 +580,411 @@ extension CacheEntryRequestBridge$Methods on CacheEntryRequestBridge {
   }
 }
 
+/// 后台预加载实时进度推送数据。
+/// Real-time background precache progress event payload pushed from native to Flutter.
+/// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
+extension type CacheProgressDataBridge._(objc.ObjCObject object$)
+    implements objc.ObjCObject, objc.NSObject {
+  /// Constructs a [CacheProgressDataBridge] that points to the same underlying object as [other].
+  CacheProgressDataBridge.as(objc.ObjCObject other) : object$ = other {
+    assert(isA(object$));
+  }
+
+  /// Constructs a [CacheProgressDataBridge] that wraps the given raw object pointer.
+  CacheProgressDataBridge.fromPointer(
+    ffi.Pointer<objc.ObjCObjectImpl> other, {
+    bool retain = false,
+    bool release = false,
+  }) : object$ = objc.ObjCObject(other, retain: retain, release: release) {
+    assert(isA(object$));
+  }
+
+  /// Returns whether [obj] is an instance of [CacheProgressDataBridge].
+  static bool isA(objc.ObjCObject? obj) => obj == null
+      ? false
+      : _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_CacheProgressDataBridge);
+
+  /// alloc
+  static CacheProgressDataBridge alloc() {
+    final $ret = _objc_msgSend_151sglz(_class_CacheProgressDataBridge, _sel_alloc);
+    return CacheProgressDataBridge.fromPointer($ret, retain: false, release: true);
+  }
+
+  /// allocWithZone:
+  static CacheProgressDataBridge allocWithZone(ffi.Pointer<objc.NSZone> zone) {
+    final $ret = _objc_msgSend_1cwp428(_class_CacheProgressDataBridge, _sel_allocWithZone_, zone);
+    return CacheProgressDataBridge.fromPointer($ret, retain: false, release: true);
+  }
+}
+
+extension CacheProgressDataBridge$Methods on CacheProgressDataBridge {
+  /// 当前活跃并发下载线程数。
+  /// Number of currently active download threads.
+  int get activeThreads {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_activeThreads);
+  }
+
+  /// 当前估算下载速率（字节/秒）。
+  /// Rolling download throughput in bytes per second.
+  double get bytesPerSecond {
+    final _$$ref = object$.ref;
+    return objc.useMsgSendVariants
+        ? _objc_msgSend_1ukqyt8Fpret(_$$ref.pointer, _sel_bytesPerSecond)
+        : _objc_msgSend_1ukqyt8(_$$ref.pointer, _sel_bytesPerSecond);
+  }
+
+  /// 40 位十六进制 SHA-1 缓存键。
+  /// 40-character hexadecimal SHA-1 cache key.
+  objc.NSString get cacheKey {
+    final _$$ref = object$.ref;
+    final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_cacheKey);
+    return objc.NSString.fromPointer($ret, retain: true, release: true);
+  }
+
+  /// 当前已缓存字节数。
+  /// Total cached bytes so far.
+  int get cachedBytes {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_cachedBytes);
+  }
+
+  /// 已完成分片数。
+  /// Number of completed segments.
+  int get completedSegments {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_completedSegments);
+  }
+
+  /// 失败时的错误描述信息。
+  /// Optional error message if the precache task failed.
+  objc.NSString? get errorMessage {
+    final _$$ref = object$.ref;
+    final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_errorMessage);
+    return $ret.address == 0 ? null : objc.NSString.fromPointer($ret, retain: true, release: true);
+  }
+
+  /// initWithUrl:cacheKey:state:cachedBytes:totalBytes:completedSegments:totalSegments:activeThreads:bytesPerSecond:errorMessage:
+  CacheProgressDataBridge initWithUrl(
+    objc.NSString url, {
+    required objc.NSString cacheKey,
+    required NativeCacheState state,
+    required int cachedBytes,
+    objc.NSNumber? totalBytes,
+    required int completedSegments,
+    objc.NSNumber? totalSegments,
+    required int activeThreads,
+    required double bytesPerSecond,
+    objc.NSString? errorMessage,
+  }) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = url.ref;
+    final _$$ref$2 = cacheKey.ref;
+    final _$$ref$3 = totalBytes?.ref;
+    final _$$ref$4 = totalSegments?.ref;
+    final _$$ref$5 = errorMessage?.ref;
+    final $ret = _objc_msgSend_1b2jirm(
+      _$$ref.retainAndReturnPointer(),
+      _sel_initWithUrl_cacheKey_state_cachedBytes_totalBytes_completedSegments_totalSegments_activeThreads_bytesPerSecond_errorMessage_,
+      _$$ref$1.pointer,
+      _$$ref$2.pointer,
+      state.value,
+      cachedBytes,
+      _$$ref$3?.pointer ?? ffi.nullptr,
+      completedSegments,
+      _$$ref$4?.pointer ?? ffi.nullptr,
+      activeThreads,
+      bytesPerSecond,
+      _$$ref$5?.pointer ?? ffi.nullptr,
+    );
+    return CacheProgressDataBridge.fromPointer($ret, retain: false, release: true);
+  }
+
+  /// 当前活跃并发下载线程数。
+  /// Number of currently active download threads.
+  set activeThreads(int value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setActiveThreads_, value);
+  }
+
+  /// 当前估算下载速率（字节/秒）。
+  /// Rolling download throughput in bytes per second.
+  set bytesPerSecond(double value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_hwm8nu(_$$ref.pointer, _sel_setBytesPerSecond_, value);
+  }
+
+  /// 40 位十六进制 SHA-1 缓存键。
+  /// 40-character hexadecimal SHA-1 cache key.
+  set cacheKey(objc.NSString value) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = value.ref;
+    _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setCacheKey_, _$$ref$1.pointer);
+  }
+
+  /// 当前已缓存字节数。
+  /// Total cached bytes so far.
+  set cachedBytes(int value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setCachedBytes_, value);
+  }
+
+  /// 已完成分片数。
+  /// Number of completed segments.
+  set completedSegments(int value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setCompletedSegments_, value);
+  }
+
+  /// 失败时的错误描述信息。
+  /// Optional error message if the precache task failed.
+  set errorMessage(objc.NSString? value) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = value?.ref;
+    _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setErrorMessage_, _$$ref$1?.pointer ?? ffi.nullptr);
+  }
+
+  /// 当前缓存状态。
+  /// Current cache state.
+  set state(NativeCacheState value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_9pklil(_$$ref.pointer, _sel_setState_, value.value);
+  }
+
+  /// 媒体总字节数（未知时为 <code>null</code>）。
+  /// Total media length in bytes, or <code>null</code> if unknown.
+  set totalBytes(objc.NSNumber? value) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = value?.ref;
+    _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setTotalBytes_, _$$ref$1?.pointer ?? ffi.nullptr);
+  }
+
+  /// 总分片数（未知时为 <code>null</code>）。
+  /// Total number of segments, or <code>null</code> if unknown.
+  set totalSegments(objc.NSNumber? value) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = value?.ref;
+    _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setTotalSegments_, _$$ref$1?.pointer ?? ffi.nullptr);
+  }
+
+  /// 目标网络媒体 URL。
+  /// Target network media URL.
+  set url(objc.NSString value) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = value.ref;
+    _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setUrl_, _$$ref$1.pointer);
+  }
+
+  /// 当前缓存状态。
+  /// Current cache state.
+  NativeCacheState get state {
+    final _$$ref = object$.ref;
+    final $ret = _objc_msgSend_hnqpt(_$$ref.pointer, _sel_state);
+    return NativeCacheState.fromValue($ret);
+  }
+
+  /// 媒体总字节数（未知时为 <code>null</code>）。
+  /// Total media length in bytes, or <code>null</code> if unknown.
+  objc.NSNumber? get totalBytes {
+    final _$$ref = object$.ref;
+    final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_totalBytes);
+    return $ret.address == 0 ? null : objc.NSNumber.fromPointer($ret, retain: true, release: true);
+  }
+
+  /// 总分片数（未知时为 <code>null</code>）。
+  /// Total number of segments, or <code>null</code> if unknown.
+  objc.NSNumber? get totalSegments {
+    final _$$ref = object$.ref;
+    final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_totalSegments);
+    return $ret.address == 0 ? null : objc.NSNumber.fromPointer($ret, retain: true, release: true);
+  }
+
+  /// 目标网络媒体 URL。
+  /// Target network media URL.
+  objc.NSString get url {
+    final _$$ref = object$.ref;
+    final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_url);
+    return objc.NSString.fromPointer($ret, retain: true, release: true);
+  }
+}
+
+/// 单条媒体缓存的当前状态与分片落盘快照数据。
+/// Snapshot of the current on-disk cache state and segment counts for a media entry.
+/// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
+extension type CacheStatusDataBridge._(objc.ObjCObject object$)
+    implements objc.ObjCObject, objc.NSObject {
+  /// Constructs a [CacheStatusDataBridge] that points to the same underlying object as [other].
+  CacheStatusDataBridge.as(objc.ObjCObject other) : object$ = other {
+    assert(isA(object$));
+  }
+
+  /// Constructs a [CacheStatusDataBridge] that wraps the given raw object pointer.
+  CacheStatusDataBridge.fromPointer(
+    ffi.Pointer<objc.ObjCObjectImpl> other, {
+    bool retain = false,
+    bool release = false,
+  }) : object$ = objc.ObjCObject(other, retain: retain, release: release) {
+    assert(isA(object$));
+  }
+
+  /// Returns whether [obj] is an instance of [CacheStatusDataBridge].
+  static bool isA(objc.ObjCObject? obj) => obj == null
+      ? false
+      : _objc_msgSend_19nvye5(obj.ref.pointer, _sel_isKindOfClass_, _class_CacheStatusDataBridge);
+
+  /// alloc
+  static CacheStatusDataBridge alloc() {
+    final $ret = _objc_msgSend_151sglz(_class_CacheStatusDataBridge, _sel_alloc);
+    return CacheStatusDataBridge.fromPointer($ret, retain: false, release: true);
+  }
+
+  /// allocWithZone:
+  static CacheStatusDataBridge allocWithZone(ffi.Pointer<objc.NSZone> zone) {
+    final $ret = _objc_msgSend_1cwp428(_class_CacheStatusDataBridge, _sel_allocWithZone_, zone);
+    return CacheStatusDataBridge.fromPointer($ret, retain: false, release: true);
+  }
+}
+
+extension CacheStatusDataBridge$Methods on CacheStatusDataBridge {
+  /// 40 位十六进制 SHA-1 缓存键。
+  /// 40-character hexadecimal SHA-1 cache key.
+  objc.NSString get cacheKey {
+    final _$$ref = object$.ref;
+    final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_cacheKey);
+    return objc.NSString.fromPointer($ret, retain: true, release: true);
+  }
+
+  /// 当前已落盘的有效字节数。
+  /// Number of valid cached bytes currently on disk.
+  int get cachedBytes {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_cachedBytes);
+  }
+
+  /// 已完成的分片数量。
+  /// Number of completed segments.
+  int get completedSegments {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_completedSegments);
+  }
+
+  /// initWithCacheKey:state:cachedBytes:totalBytes:completedSegments:totalSegments:lastModifiedMs:
+  CacheStatusDataBridge initWithCacheKey(
+    objc.NSString cacheKey, {
+    required NativeCacheState state,
+    required int cachedBytes,
+    objc.NSNumber? totalBytes,
+    required int completedSegments,
+    objc.NSNumber? totalSegments,
+    objc.NSNumber? lastModifiedMs,
+  }) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = cacheKey.ref;
+    final _$$ref$2 = totalBytes?.ref;
+    final _$$ref$3 = totalSegments?.ref;
+    final _$$ref$4 = lastModifiedMs?.ref;
+    final $ret = _objc_msgSend_vjz68x(
+      _$$ref.retainAndReturnPointer(),
+      _sel_initWithCacheKey_state_cachedBytes_totalBytes_completedSegments_totalSegments_lastModifiedMs_,
+      _$$ref$1.pointer,
+      state.value,
+      cachedBytes,
+      _$$ref$2?.pointer ?? ffi.nullptr,
+      completedSegments,
+      _$$ref$3?.pointer ?? ffi.nullptr,
+      _$$ref$4?.pointer ?? ffi.nullptr,
+    );
+    return CacheStatusDataBridge.fromPointer($ret, retain: false, release: true);
+  }
+
+  /// 最近修改时间（Unix 毫秒时间戳）。
+  /// Last modification timestamp in Unix epoch milliseconds.
+  objc.NSNumber? get lastModifiedMs {
+    final _$$ref = object$.ref;
+    final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_lastModifiedMs);
+    return $ret.address == 0 ? null : objc.NSNumber.fromPointer($ret, retain: true, release: true);
+  }
+
+  /// 40 位十六进制 SHA-1 缓存键。
+  /// 40-character hexadecimal SHA-1 cache key.
+  set cacheKey(objc.NSString value) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = value.ref;
+    _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setCacheKey_, _$$ref$1.pointer);
+  }
+
+  /// 当前已落盘的有效字节数。
+  /// Number of valid cached bytes currently on disk.
+  set cachedBytes(int value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setCachedBytes_, value);
+  }
+
+  /// 已完成的分片数量。
+  /// Number of completed segments.
+  set completedSegments(int value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setCompletedSegments_, value);
+  }
+
+  /// 最近修改时间（Unix 毫秒时间戳）。
+  /// Last modification timestamp in Unix epoch milliseconds.
+  set lastModifiedMs(objc.NSNumber? value) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = value?.ref;
+    _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setLastModifiedMs_, _$$ref$1?.pointer ?? ffi.nullptr);
+  }
+
+  /// 当前缓存状态。
+  /// Current cache entry state.
+  set state(NativeCacheState value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_9pklil(_$$ref.pointer, _sel_setState_, value.value);
+  }
+
+  /// 媒体总字节数（未知时为 <code>null</code>）。
+  /// Total media size in bytes, or <code>null</code> when unknown.
+  set totalBytes(objc.NSNumber? value) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = value?.ref;
+    _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setTotalBytes_, _$$ref$1?.pointer ?? ffi.nullptr);
+  }
+
+  /// 总分片数量（未知时为 <code>null</code>）。
+  /// Total number of segments, or <code>null</code> when unknown.
+  set totalSegments(objc.NSNumber? value) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = value?.ref;
+    _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setTotalSegments_, _$$ref$1?.pointer ?? ffi.nullptr);
+  }
+
+  /// 当前缓存状态。
+  /// Current cache entry state.
+  NativeCacheState get state {
+    final _$$ref = object$.ref;
+    final $ret = _objc_msgSend_hnqpt(_$$ref.pointer, _sel_state);
+    return NativeCacheState.fromValue($ret);
+  }
+
+  /// 媒体总字节数（未知时为 <code>null</code>）。
+  /// Total media size in bytes, or <code>null</code> when unknown.
+  objc.NSNumber? get totalBytes {
+    final _$$ref = object$.ref;
+    final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_totalBytes);
+    return $ret.address == 0 ? null : objc.NSNumber.fromPointer($ret, retain: true, release: true);
+  }
+
+  /// 总分片数量（未知时为 <code>null</code>）。
+  /// Total number of segments, or <code>null</code> when unknown.
+  objc.NSNumber? get totalSegments {
+    final _$$ref = object$.ref;
+    final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_totalSegments);
+    return $ret.address == 0 ? null : objc.NSNumber.fromPointer($ret, retain: true, release: true);
+  }
+}
+
+/// 不起播抽取视频候选封面帧的请求参数对象。
+/// Request payload for extracting candidate video cover frames without playback.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 extension type CoverExtractRequestBridge._(objc.ObjCObject object$)
     implements objc.ObjCObject, objc.NSObject {
@@ -386,26 +1025,30 @@ extension type CoverExtractRequestBridge._(objc.ObjCObject object$)
 }
 
 extension CoverExtractRequestBridge$Methods on CoverExtractRequestBridge {
-  /// cacheKey
+  /// 可选缓存键。
+  /// Optional cache key.
   objc.NSString? get cacheKey {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_cacheKey);
     return $ret.address == 0 ? null : objc.NSString.fromPointer($ret, retain: true, release: true);
   }
 
-  /// candidates
+  /// 内部采样候选帧总数。
+  /// Total number of candidate timestamps sampled.
   int get candidates {
     final _$$ref = object$.ref;
     return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_candidates);
   }
 
-  /// count
+  /// 期望返回的封面帧数量。
+  /// Desired number of returned cover frames.
   int get count {
     final _$$ref = object$.ref;
     return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_count);
   }
 
-  /// headers
+  /// 可选自定义 HTTP 请求头。
+  /// Optional custom HTTP request headers.
   objc.NSDictionary? get headers {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_headers);
@@ -443,7 +1086,8 @@ extension CoverExtractRequestBridge$Methods on CoverExtractRequestBridge {
     return CoverExtractRequestBridge.fromPointer($ret, retain: false, release: true);
   }
 
-  /// minBrightness
+  /// 过滤暗帧/黑帧的最小平均亮度阈值（<code>0.0..1.0</code>）。
+  /// Minimum average brightness threshold (<code>0.0..1.0</code>) to reject dark frames.
   double get minBrightness {
     final _$$ref = object$.ref;
     return objc.useMsgSendVariants
@@ -451,60 +1095,69 @@ extension CoverExtractRequestBridge$Methods on CoverExtractRequestBridge {
         : _objc_msgSend_1ukqyt8(_$$ref.pointer, _sel_minBrightness);
   }
 
-  /// outputDir
+  /// 提取出的封面图落盘目录。
+  /// Output directory where extracted cover PNG files are saved.
   objc.NSString get outputDir {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_outputDir);
     return objc.NSString.fromPointer($ret, retain: true, release: true);
   }
 
-  /// setCacheKey:
+  /// 可选缓存键。
+  /// Optional cache key.
   set cacheKey(objc.NSString? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setCacheKey_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setCandidates:
+  /// 内部采样候选帧总数。
+  /// Total number of candidate timestamps sampled.
   set candidates(int value) {
     final _$$ref = object$.ref;
     _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setCandidates_, value);
   }
 
-  /// setCount:
+  /// 期望返回的封面帧数量。
+  /// Desired number of returned cover frames.
   set count(int value) {
     final _$$ref = object$.ref;
     _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setCount_, value);
   }
 
-  /// setHeaders:
+  /// 可选自定义 HTTP 请求头。
+  /// Optional custom HTTP request headers.
   set headers(objc.NSDictionary? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setHeaders_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setMinBrightness:
+  /// 过滤暗帧/黑帧的最小平均亮度阈值（<code>0.0..1.0</code>）。
+  /// Minimum average brightness threshold (<code>0.0..1.0</code>) to reject dark frames.
   set minBrightness(double value) {
     final _$$ref = object$.ref;
     _objc_msgSend_hwm8nu(_$$ref.pointer, _sel_setMinBrightness_, value);
   }
 
-  /// setOutputDir:
+  /// 提取出的封面图落盘目录。
+  /// Output directory where extracted cover PNG files are saved.
   set outputDir(objc.NSString value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setOutputDir_, _$$ref$1.pointer);
   }
 
-  /// setUrl:
+  /// 目标媒体地址。
+  /// Target media URL or local file path.
   set url(objc.NSString value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setUrl_, _$$ref$1.pointer);
   }
 
-  /// url
+  /// 目标媒体地址。
+  /// Target media URL or local file path.
   objc.NSString get url {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_url);
@@ -512,6 +1165,8 @@ extension CoverExtractRequestBridge$Methods on CoverExtractRequestBridge {
   }
 }
 
+/// 单张抽取出的视频封面候选帧数据。
+/// Metadata and file location of a single extracted candidate cover frame.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 extension type CoverFrameDataBridge._(objc.ObjCObject object$)
     implements objc.ObjCObject, objc.NSObject {
@@ -548,7 +1203,8 @@ extension type CoverFrameDataBridge._(objc.ObjCObject object$)
 }
 
 extension CoverFrameDataBridge$Methods on CoverFrameDataBridge {
-  /// brightness
+  /// 画面 Rec.601 平均亮度（<code>0.0..1.0</code>）。
+  /// Average Rec.601 frame luminance (<code>0.0..1.0</code>).
   double get brightness {
     final _$$ref = object$.ref;
     return objc.useMsgSendVariants
@@ -574,39 +1230,46 @@ extension CoverFrameDataBridge$Methods on CoverFrameDataBridge {
     return CoverFrameDataBridge.fromPointer($ret, retain: false, release: true);
   }
 
-  /// path
+  /// 封面图文件路径或 Data URI。
+  /// Cover image file path or Data URI.
   objc.NSString get path {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_path);
     return objc.NSString.fromPointer($ret, retain: true, release: true);
   }
 
-  /// positionMs
+  /// 帧采样位置（毫秒）。
+  /// Frame timestamp in milliseconds.
   int get positionMs {
     final _$$ref = object$.ref;
     return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_positionMs);
   }
 
-  /// setBrightness:
+  /// 画面 Rec.601 平均亮度（<code>0.0..1.0</code>）。
+  /// Average Rec.601 frame luminance (<code>0.0..1.0</code>).
   set brightness(double value) {
     final _$$ref = object$.ref;
     _objc_msgSend_hwm8nu(_$$ref.pointer, _sel_setBrightness_, value);
   }
 
-  /// setPath:
+  /// 封面图文件路径或 Data URI。
+  /// Cover image file path or Data URI.
   set path(objc.NSString value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setPath_, _$$ref$1.pointer);
   }
 
-  /// setPositionMs:
+  /// 帧采样位置（毫秒）。
+  /// Frame timestamp in milliseconds.
   set positionMs(int value) {
     final _$$ref = object$.ref;
     _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setPositionMs_, value);
   }
 }
 
+/// 不起播探测媒体总时长的请求参数对象。
+/// Request payload for probing media duration without starting playback.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 extension type DurationProbeRequestBridge._(objc.ObjCObject object$)
     implements objc.ObjCObject, objc.NSObject {
@@ -651,14 +1314,16 @@ extension type DurationProbeRequestBridge._(objc.ObjCObject object$)
 }
 
 extension DurationProbeRequestBridge$Methods on DurationProbeRequestBridge {
-  /// cacheKey
+  /// 可选缓存键。
+  /// Optional cache key.
   objc.NSString? get cacheKey {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_cacheKey);
     return $ret.address == 0 ? null : objc.NSString.fromPointer($ret, retain: true, release: true);
   }
 
-  /// headers
+  /// 可选自定义 HTTP 请求头。
+  /// Optional custom HTTP request headers.
   objc.NSDictionary? get headers {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_headers);
@@ -689,40 +1354,46 @@ extension DurationProbeRequestBridge$Methods on DurationProbeRequestBridge {
     return DurationProbeRequestBridge.fromPointer($ret, retain: false, release: true);
   }
 
-  /// setCacheKey:
+  /// 可选缓存键。
+  /// Optional cache key.
   set cacheKey(objc.NSString? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setCacheKey_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setHeaders:
+  /// 可选自定义 HTTP 请求头。
+  /// Optional custom HTTP request headers.
   set headers(objc.NSDictionary? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setHeaders_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setTimeoutMs:
+  /// 探测超时时间（毫秒）。
+  /// Probe timeout in milliseconds.
   set timeoutMs(int value) {
     final _$$ref = object$.ref;
     _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setTimeoutMs_, value);
   }
 
-  /// setUrl:
+  /// 目标媒体地址。
+  /// Target media URL or local file path.
   set url(objc.NSString value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setUrl_, _$$ref$1.pointer);
   }
 
-  /// timeoutMs
+  /// 探测超时时间（毫秒）。
+  /// Probe timeout in milliseconds.
   int get timeoutMs {
     final _$$ref = object$.ref;
     return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_timeoutMs);
   }
 
-  /// url
+  /// 目标媒体地址。
+  /// Target media URL or local file path.
   objc.NSString get url {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_url);
@@ -995,9 +1666,19 @@ enum NSURLSessionAuthChallengeDisposition {
   };
 }
 
+/// 画面宽高比适应模式枚举。
+/// Native video aspect-ratio scaling mode enum.
 enum NativeAspectRatioMode {
+  /// 保持宽高比完整适应容器（可能出现黑边）。
+  /// Scales video proportionally to fit inside the viewport (letterbox/pillarbox).
   NativeAspectRatioModeFit(0),
+
+  /// 保持宽高比填满整个容器（可能裁剪边缘）。
+  /// Scales video proportionally to fill the viewport (cropping overflow).
   NativeAspectRatioModeFill(1),
+
+  /// 不保持宽高比直接拉伸至填满容器。
+  /// Stretches video to match the viewport bounds without preserving aspect ratio.
   NativeAspectRatioModeStretch(2);
 
   final int value;
@@ -1011,11 +1692,58 @@ enum NativeAspectRatioMode {
   };
 }
 
+/// 原生磁盘缓存条目状态枚举。
+/// Native on-disk cache entry state enum.
+enum NativeCacheState {
+  /// 磁盘中不存在该媒体的缓存数据。
+  /// No cached data exists on disk for this media entry.
+  NativeCacheStateNotCached(0),
+
+  /// 磁盘中已存在部分分片缓存，尚未完整落盘且当前无活跃下载任务。
+  /// One or more segments are cached on disk, not yet complete, and idle.
+  NativeCacheStatePartial(1),
+
+  /// 正在活跃下载或后台预加载该媒体的分片数据。
+  /// Actively downloading or precaching segments for this media entry.
+  NativeCacheStateDownloading(2),
+
+  /// 该媒体已 100% 完整缓存并提升为可直接播放的本地文件。
+  /// Media is 100% cached and promoted to a complete playable local file.
+  NativeCacheStateComplete(3);
+
+  final int value;
+  const NativeCacheState(this.value);
+
+  static NativeCacheState fromValue(int value) => switch (value) {
+    0 => NativeCacheStateNotCached,
+    1 => NativeCacheStatePartial,
+    2 => NativeCacheStateDownloading,
+    3 => NativeCacheStateComplete,
+    _ => throw ArgumentError('Unknown value for NativeCacheState: $value'),
+  };
+}
+
+/// 无线投屏会话状态枚举。
+/// Native wireless cast session state enum.
 enum NativeCastState {
+  /// 当前设备或环境不支持无线投屏。
+  /// Wireless casting is unavailable on the current platform or environment.
   NativeCastStateUnavailable(0),
+
+  /// 投屏功能可用但尚未连接任何设备。
+  /// Casting is available and currently disconnected.
   NativeCastStateNotConnected(1),
+
+  /// 正在建立与远程投屏设备的连接。
+  /// Connecting to a remote cast receiver.
   NativeCastStateConnecting(2),
+
+  /// 已成功连接至远程投屏设备。
+  /// Connected to a remote cast receiver.
   NativeCastStateConnected(3),
+
+  /// 正在断开与远程投屏设备的连接。
+  /// Disconnecting from a remote cast receiver.
   NativeCastStateDisconnecting(4);
 
   final int value;
@@ -1031,15 +1759,43 @@ enum NativeCastState {
   };
 }
 
+/// 原生播放器事件类型枚举。
+/// Native player event type enum.
 enum NativePlayerEventType {
+  /// 当前播放进度位置更新事件（毫秒）。
+  /// Current playback position update event (milliseconds).
   NativePlayerEventTypePosition(0),
+
+  /// 当前已缓冲进度位置更新事件（毫秒）。
+  /// Current buffered position update event (milliseconds).
   NativePlayerEventTypeBuffered(1),
+
+  /// 媒体总时长解析完成事件（毫秒）。
+  /// Total media duration resolved event (milliseconds).
   NativePlayerEventTypeDuration(2),
+
+  /// 播放/暂停状态变更事件。
+  /// Playing/paused state change event.
   NativePlayerEventTypePlaying(3),
+
+  /// 缓冲加载状态变更事件。
+  /// Buffering state change event.
   NativePlayerEventTypeBuffering(4),
+
+  /// 播放错误事件。
+  /// Playback error event.
   NativePlayerEventTypeError(5),
+
+  /// 媒体播放完成事件。
+  /// Playback completion event.
   NativePlayerEventTypeCompleted(6),
+
+  /// 视频固有分辨率与旋转角度变更事件。
+  /// Intrinsic video dimensions and rotation change event.
   NativePlayerEventTypeVideoSize(7),
+
+  /// 无线投屏状态与设备名称变更事件。
+  /// Wireless cast state and receiver name change event.
   NativePlayerEventTypeCastState(8);
 
   final int value;
@@ -2054,6 +2810,8 @@ extension ObjCBlock_ffiVoid_ffiVoid_bool_PigeonError_ffiVoid$CallExtension
   }
 }
 
+/// 打开媒体播放源的请求参数对象。
+/// Request payload for opening a media source in the native player.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 extension type OpenMediaRequestBridge._(objc.ObjCObject object$)
     implements objc.ObjCObject, objc.NSObject {
@@ -2090,28 +2848,32 @@ extension type OpenMediaRequestBridge._(objc.ObjCObject object$)
 }
 
 extension OpenMediaRequestBridge$Methods on OpenMediaRequestBridge {
-  /// cacheKey
+  /// 40 位十六进制 SHA-1 缓存键。
+  /// 40-character hexadecimal SHA-1 cache key.
   objc.NSString? get cacheKey {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_cacheKey);
     return $ret.address == 0 ? null : objc.NSString.fromPointer($ret, retain: true, release: true);
   }
 
-  /// castUrl
+  /// 无线投屏接收端使用的原始远程地址。
+  /// Original remote URL reserved for wireless casting receivers.
   objc.NSString? get castUrl {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_castUrl);
     return $ret.address == 0 ? null : objc.NSString.fromPointer($ret, retain: true, release: true);
   }
 
-  /// enableCache
+  /// 本次打开是否启用缓存。
+  /// Whether caching is enabled for this open request.
   objc.NSNumber? get enableCache {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_enableCache);
     return $ret.address == 0 ? null : objc.NSNumber.fromPointer($ret, retain: true, release: true);
   }
 
-  /// headers
+  /// 自定义 HTTP 请求头映射。
+  /// Optional custom HTTP request headers.
   objc.NSDictionary? get headers {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_headers);
@@ -2146,42 +2908,48 @@ extension OpenMediaRequestBridge$Methods on OpenMediaRequestBridge {
     return OpenMediaRequestBridge.fromPointer($ret, retain: false, release: true);
   }
 
-  /// setCacheKey:
+  /// 40 位十六进制 SHA-1 缓存键。
+  /// 40-character hexadecimal SHA-1 cache key.
   set cacheKey(objc.NSString? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setCacheKey_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setCastUrl:
+  /// 无线投屏接收端使用的原始远程地址。
+  /// Original remote URL reserved for wireless casting receivers.
   set castUrl(objc.NSString? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setCastUrl_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setEnableCache:
+  /// 本次打开是否启用缓存。
+  /// Whether caching is enabled for this open request.
   set enableCache(objc.NSNumber? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setEnableCache_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setHeaders:
+  /// 自定义 HTTP 请求头映射。
+  /// Optional custom HTTP request headers.
   set headers(objc.NSDictionary? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setHeaders_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setUrl:
+  /// 待播放的媒体地址（<code>http(s)://</code>、<code>file://</code> 或本地回环代理地址）。
+  /// Media URL to open (<code>http(s)://</code>, <code>file://</code>, or loopback proxy URL).
   set url(objc.NSString value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setUrl_, _$$ref$1.pointer);
   }
 
-  /// url
+  /// 待播放的媒体地址（<code>http(s)://</code>、<code>file://</code> 或本地回环代理地址）。
+  /// Media URL to open (<code>http(s)://</code>, <code>file://</code>, or loopback proxy URL).
   objc.NSString get url {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_url);
@@ -2533,6 +3301,8 @@ extension PlayerApiPigeonTypedData$Methods on PlayerApiPigeonTypedData {
   }
 }
 
+/// 原生播放器上报至 Flutter 的通用事件载荷。
+/// Generic event payload emitted by the native player to Flutter.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 extension type PlayerEventDataBridge._(objc.ObjCObject object$)
     implements objc.ObjCObject, objc.NSObject {
@@ -2569,28 +3339,32 @@ extension type PlayerEventDataBridge._(objc.ObjCObject object$)
 }
 
 extension PlayerEventDataBridge$Methods on PlayerEventDataBridge {
-  /// boolValue
+  /// 布尔载荷（播放中/缓冲中）。
+  /// Boolean value payload (playing/buffering).
   objc.NSNumber? get boolValue {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_boolValue);
     return $ret.address == 0 ? null : objc.NSNumber.fromPointer($ret, retain: true, release: true);
   }
 
-  /// castDeviceName
+  /// 已连接的无线投屏设备名称。
+  /// Name of the connected cast receiver device.
   objc.NSString? get castDeviceName {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_castDeviceName);
     return $ret.address == 0 ? null : objc.NSString.fromPointer($ret, retain: true, release: true);
   }
 
-  /// castState
+  /// 当前无线投屏状态。
+  /// Current wireless cast state.
   objc.NSNumber? get castState {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_castState);
     return $ret.address == 0 ? null : objc.NSNumber.fromPointer($ret, retain: true, release: true);
   }
 
-  /// height
+  /// 视频固有高度（像素）。
+  /// Intrinsic video height in pixels.
   objc.NSNumber? get height {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_height);
@@ -2634,83 +3408,95 @@ extension PlayerEventDataBridge$Methods on PlayerEventDataBridge {
     return PlayerEventDataBridge.fromPointer($ret, retain: false, release: true);
   }
 
-  /// intValue
+  /// 整型载荷（位置/缓冲/时长，单位毫秒）。
+  /// Integer value payload (position/buffered/duration in ms).
   objc.NSNumber? get intValue {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_intValue);
     return $ret.address == 0 ? null : objc.NSNumber.fromPointer($ret, retain: true, release: true);
   }
 
-  /// kind
+  /// 事件类型标识。
+  /// Event kind discriminator.
   NativePlayerEventType get kind {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_1j65blh(_$$ref.pointer, _sel_kind);
     return NativePlayerEventType.fromValue($ret);
   }
 
-  /// message
+  /// 文本消息（错误原因等）。
+  /// Optional error or diagnostic message.
   objc.NSString? get message {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_message);
     return $ret.address == 0 ? null : objc.NSString.fromPointer($ret, retain: true, release: true);
   }
 
-  /// rotationDegrees
+  /// 视频旋转角度（<code>0</code>/<code>90</code>/<code>180</code>/<code>270</code>）。
+  /// Video rotation angle in degrees (<code>0</code>/<code>90</code>/<code>180</code>/<code>270</code>).
   objc.NSNumber? get rotationDegrees {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_rotationDegrees);
     return $ret.address == 0 ? null : objc.NSNumber.fromPointer($ret, retain: true, release: true);
   }
 
-  /// setBoolValue:
+  /// 布尔载荷（播放中/缓冲中）。
+  /// Boolean value payload (playing/buffering).
   set boolValue(objc.NSNumber? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setBoolValue_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setCastDeviceName:
+  /// 已连接的无线投屏设备名称。
+  /// Name of the connected cast receiver device.
   set castDeviceName(objc.NSString? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setCastDeviceName_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setCastState:
+  /// 当前无线投屏状态。
+  /// Current wireless cast state.
   set castState(objc.NSNumber? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setCastState_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setHeight:
+  /// 视频固有高度（像素）。
+  /// Intrinsic video height in pixels.
   set height(objc.NSNumber? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setHeight_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setIntValue:
+  /// 整型载荷（位置/缓冲/时长，单位毫秒）。
+  /// Integer value payload (position/buffered/duration in ms).
   set intValue(objc.NSNumber? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setIntValue_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setKind:
+  /// 事件类型标识。
+  /// Event kind discriminator.
   set kind(NativePlayerEventType value) {
     final _$$ref = object$.ref;
     _objc_msgSend_306yth(_$$ref.pointer, _sel_setKind_, value.value);
   }
 
-  /// setMessage:
+  /// 文本消息（错误原因等）。
+  /// Optional error or diagnostic message.
   set message(objc.NSString? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setMessage_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setRotationDegrees:
+  /// 视频旋转角度（<code>0</code>/<code>90</code>/<code>180</code>/<code>270</code>）。
+  /// Video rotation angle in degrees (<code>0</code>/<code>90</code>/<code>180</code>/<code>270</code>).
   set rotationDegrees(objc.NSNumber? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
@@ -2721,14 +3507,16 @@ extension PlayerEventDataBridge$Methods on PlayerEventDataBridge {
     );
   }
 
-  /// setWidth:
+  /// 视频固有宽度（像素）。
+  /// Intrinsic video width in pixels.
   set width(objc.NSNumber? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setWidth_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// width
+  /// 视频固有宽度（像素）。
+  /// Intrinsic video width in pixels.
   objc.NSNumber? get width {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_width);
@@ -2736,6 +3524,9 @@ extension PlayerEventDataBridge$Methods on PlayerEventDataBridge {
   }
 }
 
+/// 原生宿主向 Flutter 主动推送事件与预缓存进度的 Pigeon 回调接口。
+/// Pigeon Flutter API invoked by native hosts to push player events, window
+/// fullscreen notifications, and background precache progress updates.
 /// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
 extension type PlayerFlutterApiBridge._(objc.ObjCProtocol object$) implements objc.ObjCProtocol {
   /// Constructs a [PlayerFlutterApiBridge] that points to the same underlying object as [other].
@@ -2759,7 +3550,28 @@ extension type PlayerFlutterApiBridge._(objc.ObjCProtocol object$) implements ob
 }
 
 extension PlayerFlutterApiBridge$Methods on PlayerFlutterApiBridge {
-  /// onPlayerEventWithPigeonVar_args:error:completionHandler:
+  /// 推送后台预加载实时进度更新 [progress]。
+  /// Dispatches a real-time background precache [progress] update to Flutter.
+  void onCacheProgressWithPigeonVar_args(
+    objc.NSData pigeonVar_args, {
+    required PigeonError error,
+    required objc.ObjCBlock<ffi.Void Function()> completionHandler,
+  }) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = pigeonVar_args.ref;
+    final _$$ref$2 = error.ref;
+    final _$$ref$3 = completionHandler.ref;
+    _objc_msgSend_18qun1e(
+      _$$ref.pointer,
+      _sel_onCacheProgressWithPigeonVar_args_error_completionHandler_,
+      _$$ref$1.pointer,
+      _$$ref$2.pointer,
+      _$$ref$3.pointer,
+    );
+  }
+
+  /// 推送播放器生命周期与状态事件 [event]。
+  /// Dispatches a native player lifecycle or state [event] to Flutter.
   void onPlayerEventWithPigeonVar_args(
     objc.NSData pigeonVar_args, {
     required PigeonError error,
@@ -2778,7 +3590,8 @@ extension PlayerFlutterApiBridge$Methods on PlayerFlutterApiBridge {
     );
   }
 
-  /// onWindowFullscreenWithIsFullscreen:error:completionHandler:
+  /// 推送原生桌面窗口全屏状态变更 [isFullscreen]。
+  /// Dispatches a native desktop window fullscreen change [isFullscreen] to Flutter.
   void onWindowFullscreenWithIsFullscreen(
     bool isFullscreenArg, {
     required PigeonError error,
@@ -2809,12 +3622,16 @@ interface class PlayerFlutterApiBridge$Builder {
   /// alive until it is garbage collected by both Dart and ObjC.
   static PlayerFlutterApiBridge implement({
     required void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
+    onCacheProgressWithPigeonVar_args_error_completionHandler_,
+    required void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
     onPlayerEventWithPigeonVar_args_error_completionHandler_,
     required void Function(bool, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
     onWindowFullscreenWithIsFullscreen_error_completionHandler_,
     bool $keepIsolateAlive = true,
   }) {
     final builder = objc.ObjCProtocolBuilder(debugName: 'PlayerFlutterApiBridge');
+    PlayerFlutterApiBridge$Builder.onCacheProgressWithPigeonVar_args_error_completionHandler_
+        .implement(builder, onCacheProgressWithPigeonVar_args_error_completionHandler_);
     PlayerFlutterApiBridge$Builder.onPlayerEventWithPigeonVar_args_error_completionHandler_
         .implement(builder, onPlayerEventWithPigeonVar_args_error_completionHandler_);
     PlayerFlutterApiBridge$Builder.onWindowFullscreenWithIsFullscreen_error_completionHandler_
@@ -2830,11 +3647,15 @@ interface class PlayerFlutterApiBridge$Builder {
   static void addToBuilder(
     objc.ObjCProtocolBuilder builder, {
     required void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
+    onCacheProgressWithPigeonVar_args_error_completionHandler_,
+    required void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
     onPlayerEventWithPigeonVar_args_error_completionHandler_,
     required void Function(bool, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
     onWindowFullscreenWithIsFullscreen_error_completionHandler_,
     bool $keepIsolateAlive = true,
   }) {
+    PlayerFlutterApiBridge$Builder.onCacheProgressWithPigeonVar_args_error_completionHandler_
+        .implement(builder, onCacheProgressWithPigeonVar_args_error_completionHandler_);
     PlayerFlutterApiBridge$Builder.onPlayerEventWithPigeonVar_args_error_completionHandler_
         .implement(builder, onPlayerEventWithPigeonVar_args_error_completionHandler_);
     PlayerFlutterApiBridge$Builder.onWindowFullscreenWithIsFullscreen_error_completionHandler_
@@ -2850,12 +3671,16 @@ interface class PlayerFlutterApiBridge$Builder {
   /// alive until it is garbage collected by both Dart and ObjC.
   static PlayerFlutterApiBridge implementAsListener({
     required void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
+    onCacheProgressWithPigeonVar_args_error_completionHandler_,
+    required void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
     onPlayerEventWithPigeonVar_args_error_completionHandler_,
     required void Function(bool, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
     onWindowFullscreenWithIsFullscreen_error_completionHandler_,
     bool $keepIsolateAlive = true,
   }) {
     final builder = objc.ObjCProtocolBuilder(debugName: 'PlayerFlutterApiBridge');
+    PlayerFlutterApiBridge$Builder.onCacheProgressWithPigeonVar_args_error_completionHandler_
+        .implementAsListener(builder, onCacheProgressWithPigeonVar_args_error_completionHandler_);
     PlayerFlutterApiBridge$Builder.onPlayerEventWithPigeonVar_args_error_completionHandler_
         .implementAsListener(builder, onPlayerEventWithPigeonVar_args_error_completionHandler_);
     PlayerFlutterApiBridge$Builder.onWindowFullscreenWithIsFullscreen_error_completionHandler_
@@ -2872,11 +3697,15 @@ interface class PlayerFlutterApiBridge$Builder {
   static void addToBuilderAsListener(
     objc.ObjCProtocolBuilder builder, {
     required void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
+    onCacheProgressWithPigeonVar_args_error_completionHandler_,
+    required void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
     onPlayerEventWithPigeonVar_args_error_completionHandler_,
     required void Function(bool, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
     onWindowFullscreenWithIsFullscreen_error_completionHandler_,
     bool $keepIsolateAlive = true,
   }) {
+    PlayerFlutterApiBridge$Builder.onCacheProgressWithPigeonVar_args_error_completionHandler_
+        .implementAsListener(builder, onCacheProgressWithPigeonVar_args_error_completionHandler_);
     PlayerFlutterApiBridge$Builder.onPlayerEventWithPigeonVar_args_error_completionHandler_
         .implementAsListener(builder, onPlayerEventWithPigeonVar_args_error_completionHandler_);
     PlayerFlutterApiBridge$Builder.onWindowFullscreenWithIsFullscreen_error_completionHandler_
@@ -2892,12 +3721,16 @@ interface class PlayerFlutterApiBridge$Builder {
   /// alive until it is garbage collected by both Dart and ObjC.
   static PlayerFlutterApiBridge implementAsBlocking({
     required void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
+    onCacheProgressWithPigeonVar_args_error_completionHandler_,
+    required void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
     onPlayerEventWithPigeonVar_args_error_completionHandler_,
     required void Function(bool, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
     onWindowFullscreenWithIsFullscreen_error_completionHandler_,
     bool $keepIsolateAlive = true,
   }) {
     final builder = objc.ObjCProtocolBuilder(debugName: 'PlayerFlutterApiBridge');
+    PlayerFlutterApiBridge$Builder.onCacheProgressWithPigeonVar_args_error_completionHandler_
+        .implementAsBlocking(builder, onCacheProgressWithPigeonVar_args_error_completionHandler_);
     PlayerFlutterApiBridge$Builder.onPlayerEventWithPigeonVar_args_error_completionHandler_
         .implementAsBlocking(builder, onPlayerEventWithPigeonVar_args_error_completionHandler_);
     PlayerFlutterApiBridge$Builder.onWindowFullscreenWithIsFullscreen_error_completionHandler_
@@ -2914,11 +3747,15 @@ interface class PlayerFlutterApiBridge$Builder {
   static void addToBuilderAsBlocking(
     objc.ObjCProtocolBuilder builder, {
     required void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
+    onCacheProgressWithPigeonVar_args_error_completionHandler_,
+    required void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
     onPlayerEventWithPigeonVar_args_error_completionHandler_,
     required void Function(bool, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
     onWindowFullscreenWithIsFullscreen_error_completionHandler_,
     bool $keepIsolateAlive = true,
   }) {
+    PlayerFlutterApiBridge$Builder.onCacheProgressWithPigeonVar_args_error_completionHandler_
+        .implementAsBlocking(builder, onCacheProgressWithPigeonVar_args_error_completionHandler_);
     PlayerFlutterApiBridge$Builder.onPlayerEventWithPigeonVar_args_error_completionHandler_
         .implementAsBlocking(builder, onPlayerEventWithPigeonVar_args_error_completionHandler_);
     PlayerFlutterApiBridge$Builder.onWindowFullscreenWithIsFullscreen_error_completionHandler_
@@ -2926,7 +3763,63 @@ interface class PlayerFlutterApiBridge$Builder {
     builder.addProtocol($protocol);
   }
 
-  /// onPlayerEventWithPigeonVar_args:error:completionHandler:
+  /// 推送后台预加载实时进度更新 [progress]。
+  /// Dispatches a real-time background precache [progress] update to Flutter.
+  static final onCacheProgressWithPigeonVar_args_error_completionHandler_ =
+      objc.ObjCProtocolListenableMethod<
+        void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
+      >(
+        _protocol_PlayerFlutterApiBridge,
+        _sel_onCacheProgressWithPigeonVar_args_error_completionHandler_,
+        ffi.Native.addressOf<
+              ffi.NativeFunction<
+                ffi.Void Function(
+                  ffi.Pointer<objc.ObjCObjectImpl>,
+                  ffi.Pointer<ffi.Void>,
+                  ffi.Pointer<objc.ObjCObjectImpl>,
+                  ffi.Pointer<objc.ObjCObjectImpl>,
+                  ffi.Pointer<objc.ObjCBlockImpl>,
+                )
+              >
+            >(_13t6mte_protocolTrampoline_bklti2)
+            .cast(),
+        objc.getProtocolMethodSignature(
+          _protocol_PlayerFlutterApiBridge,
+          _sel_onCacheProgressWithPigeonVar_args_error_completionHandler_,
+          isRequired: true,
+          isInstanceMethod: true,
+        ),
+        (void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>) func) =>
+            ObjCBlock_ffiVoid_ffiVoid_NSData_PigeonError_ffiVoid.fromFunction(
+              (
+                ffi.Pointer<ffi.Void> _,
+                objc.NSData arg1,
+                PigeonError arg2,
+                objc.ObjCBlock<ffi.Void Function()> arg3,
+              ) => func(arg1, arg2, arg3),
+            ),
+        (void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>) func) =>
+            ObjCBlock_ffiVoid_ffiVoid_NSData_PigeonError_ffiVoid.listener(
+              (
+                ffi.Pointer<ffi.Void> _,
+                objc.NSData arg1,
+                PigeonError arg2,
+                objc.ObjCBlock<ffi.Void Function()> arg3,
+              ) => func(arg1, arg2, arg3),
+            ),
+        (void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>) func) =>
+            ObjCBlock_ffiVoid_ffiVoid_NSData_PigeonError_ffiVoid.blocking(
+              (
+                ffi.Pointer<ffi.Void> _,
+                objc.NSData arg1,
+                PigeonError arg2,
+                objc.ObjCBlock<ffi.Void Function()> arg3,
+              ) => func(arg1, arg2, arg3),
+            ),
+      );
+
+  /// 推送播放器生命周期与状态事件 [event]。
+  /// Dispatches a native player lifecycle or state [event] to Flutter.
   static final onPlayerEventWithPigeonVar_args_error_completionHandler_ =
       objc.ObjCProtocolListenableMethod<
         void Function(objc.NSData, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
@@ -2980,7 +3873,8 @@ interface class PlayerFlutterApiBridge$Builder {
             ),
       );
 
-  /// onWindowFullscreenWithIsFullscreen:error:completionHandler:
+  /// 推送原生桌面窗口全屏状态变更 [isFullscreen]。
+  /// Dispatches a native desktop window fullscreen change [isFullscreen] to Flutter.
   static final onWindowFullscreenWithIsFullscreen_error_completionHandler_ =
       objc.ObjCProtocolListenableMethod<
         void Function(bool, PigeonError, objc.ObjCBlock<ffi.Void Function()>)
@@ -3212,7 +4106,20 @@ extension type PlayerHostApiSetup._(objc.ObjCObject object$)
 }
 
 extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
-  /// cancelPrecacheWithCacheKey:wrappedError:
+  /// 取消全部活跃与排队中的后台预缓存任务。
+  /// Cancels all active and queued background precache tasks.
+  void cancelAllPrecachesWithWrappedError(PigeonError wrappedError) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = wrappedError.ref;
+    _objc_msgSend_xtuoz7(
+      _$$ref.pointer,
+      _sel_cancelAllPrecachesWithWrappedError_,
+      _$$ref$1.pointer,
+    );
+  }
+
+  /// 取消指定 [cacheKey] 对应的进行中预缓存任务。
+  /// Cancels an active precache task matching [cacheKey].
   void cancelPrecacheWithCacheKey(objc.NSString cacheKeyArg, {required PigeonError wrappedError}) {
     final _$$ref = object$.ref;
     final _$$ref$1 = cacheKeyArg.ref;
@@ -3225,7 +4132,8 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// clearCacheWithCacheDir:wrappedError:completionHandler:
+  /// 清空指定缓存目录 [cacheDir] 下的所有非活跃缓存。
+  /// Clears all non-pinned cached entries under [cacheDir].
   void clearCacheWithCacheDir(
     objc.NSString? cacheDirArg, {
     required PigeonError wrappedError,
@@ -3244,7 +4152,28 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// configureCacheWithPigeonVar_args:wrappedError:completionHandler:
+  /// 清理所有超过 TTL（<code>maxCacheAge</code>）且未被固定的过期缓存，返回释放的字节总数。
+  /// Purges all non-pinned cached entries older than <code>maxCacheAge</code> and returns total freed bytes.
+  void clearExpiredCacheWithCacheDir(
+    objc.NSString? cacheDirArg, {
+    required PigeonError wrappedError,
+    required objc.ObjCBlock<ffi.Void Function(objc.NSNumber?)> completionHandler,
+  }) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = cacheDirArg?.ref;
+    final _$$ref$2 = wrappedError.ref;
+    final _$$ref$3 = completionHandler.ref;
+    _objc_msgSend_18qun1e(
+      _$$ref.pointer,
+      _sel_clearExpiredCacheWithCacheDir_wrappedError_completionHandler_,
+      _$$ref$1?.pointer ?? ffi.nullptr,
+      _$$ref$2.pointer,
+      _$$ref$3.pointer,
+    );
+  }
+
+  /// 同步全局缓存配置 [request] 至原生缓存引擎。
+  /// Synchronizes global cache configuration [request] to the native cache engine.
   void configureCacheWithPigeonVar_args(
     objc.NSData pigeonVar_args, {
     required PigeonError wrappedError,
@@ -3263,7 +4192,8 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// createWithWrappedError:completionHandler:
+  /// 创建原生播放器实例并返回纹理 ID（PlatformView 平台返回 <code>0</code>）。
+  /// Creates the native player instance and returns a texture ID (<code>0</code> for PlatformView).
   void createWithWrappedError(
     PigeonError wrappedError, {
     required objc.ObjCBlock<ffi.Void Function(objc.NSNumber?)> completionHandler,
@@ -3279,14 +4209,16 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// disposeWithWrappedError:
+  /// 释放底层原生播放器资源。
+  /// Disposes the native player and frees its resources.
   void disposeWithWrappedError(PigeonError wrappedError) {
     final _$$ref = object$.ref;
     final _$$ref$1 = wrappedError.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_disposeWithWrappedError_, _$$ref$1.pointer);
   }
 
-  /// extractCoversWithPigeonVar_args:wrappedError:completionHandler:
+  /// 不起播抽取非黑候选封面帧列表。
+  /// Extracts non-black candidate cover frames for [request].
   void extractCoversWithPigeonVar_args(
     objc.NSData pigeonVar_args, {
     required PigeonError wrappedError,
@@ -3305,7 +4237,8 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// getBrightnessWithWrappedError:
+  /// 读取当前屏幕亮度（<code>0.0..1.0</code>）。
+  /// Reads current screen brightness (<code>0.0..1.0</code>).
   objc.NSNumber? getBrightnessWithWrappedError(PigeonError wrappedError) {
     final _$$ref = object$.ref;
     final _$$ref$1 = wrappedError.ref;
@@ -3317,7 +4250,8 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     return $ret.address == 0 ? null : objc.NSNumber.fromPointer($ret, retain: true, release: true);
   }
 
-  /// getCacheSizeWithCacheDir:wrappedError:completionHandler:
+  /// 获取指定缓存目录 [cacheDir] 当前占用的总字节数。
+  /// Returns total disk bytes used under [cacheDir] (or the active default directory).
   void getCacheSizeWithCacheDir(
     objc.NSString? cacheDirArg, {
     required PigeonError wrappedError,
@@ -3336,7 +4270,28 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// getDurationWithPigeonVar_args:wrappedError:completionHandler:
+  /// 查询 [request] 对应的媒体缓存详细状态与分片进度快照。
+  /// Returns a detailed [CacheStatusData] snapshot for the entry in [request].
+  void getCacheStatusWithPigeonVar_args(
+    objc.NSData pigeonVar_args, {
+    required PigeonError wrappedError,
+    required objc.ObjCBlock<ffi.Void Function(objc.NSData?)> completionHandler,
+  }) {
+    final _$$ref = object$.ref;
+    final _$$ref$1 = pigeonVar_args.ref;
+    final _$$ref$2 = wrappedError.ref;
+    final _$$ref$3 = completionHandler.ref;
+    _objc_msgSend_18qun1e(
+      _$$ref.pointer,
+      _sel_getCacheStatusWithPigeonVar_args_wrappedError_completionHandler_,
+      _$$ref$1.pointer,
+      _$$ref$2.pointer,
+      _$$ref$3.pointer,
+    );
+  }
+
+  /// 不起播探测媒体总时长（毫秒），失败或超时返回 <code>null</code>。
+  /// Probes total media duration in milliseconds for [request], or <code>null</code> on failure/timeout.
   void getDurationWithPigeonVar_args(
     objc.NSData pigeonVar_args, {
     required PigeonError wrappedError,
@@ -3367,7 +4322,8 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     return PlayerHostApiSetup.fromPointer($ret, retain: false, release: true);
   }
 
-  /// isCachedWithPigeonVar_args:wrappedError:completionHandler:
+  /// 查询 [request] 对应的媒体是否已完成 100% 本地缓存。
+  /// Returns <code>true</code> if the entry in [request] is 100% cached on disk.
   void isCachedWithPigeonVar_args(
     objc.NSData pigeonVar_args, {
     required PigeonError wrappedError,
@@ -3386,7 +4342,8 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// openWithPigeonVar_args:wrappedError:completionHandler:
+  /// 打开指定媒体播放源请求 [request]。
+  /// Opens the media source described by [request].
   void openWithPigeonVar_args(
     objc.NSData pigeonVar_args, {
     required PigeonError wrappedError,
@@ -3405,14 +4362,16 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// pauseWithWrappedError:
+  /// 暂停播放。
+  /// Pauses playback.
   void pauseWithWrappedError(PigeonError wrappedError) {
     final _$$ref = object$.ref;
     final _$$ref$1 = wrappedError.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_pauseWithWrappedError_, _$$ref$1.pointer);
   }
 
-  /// pinCacheKeyWithCacheKey:wrappedError:
+  /// 引用计数加一，固定 [cacheKey] 防止活跃播放期间被 LRU 淘汰。
+  /// Increments the pin reference count for [cacheKey] to protect it from LRU eviction.
   void pinCacheKeyWithCacheKey(objc.NSString cacheKeyArg, {required PigeonError wrappedError}) {
     final _$$ref = object$.ref;
     final _$$ref$1 = cacheKeyArg.ref;
@@ -3425,14 +4384,16 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// playWithWrappedError:
+  /// 开始或恢复播放。
+  /// Starts or resumes playback.
   void playWithWrappedError(PigeonError wrappedError) {
     final _$$ref = object$.ref;
     final _$$ref$1 = wrappedError.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_playWithWrappedError_, _$$ref$1.pointer);
   }
 
-  /// precacheWithPigeonVar_args:wrappedError:completionHandler:
+  /// 启动后台预缓存任务 [request]。
+  /// Starts a background precache task for [request].
   void precacheWithPigeonVar_args(
     objc.NSData pigeonVar_args, {
     required PigeonError wrappedError,
@@ -3451,7 +4412,8 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// removeCacheWithPigeonVar_args:wrappedError:completionHandler:
+  /// 删除 [request] 对应的单条磁盘缓存记录。
+  /// Removes the single cached entry identified by [request].
   void removeCacheWithPigeonVar_args(
     objc.NSData pigeonVar_args, {
     required PigeonError wrappedError,
@@ -3470,7 +4432,8 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// seekWithPositionMs:wrappedError:
+  /// 跳转至指定时间位置 [positionMs]（毫秒）。
+  /// Seeks to [positionMs] in milliseconds.
   void seekWithPositionMs(int positionMsArg, {required PigeonError wrappedError}) {
     final _$$ref = object$.ref;
     final _$$ref$1 = wrappedError.ref;
@@ -3482,7 +4445,8 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// setAspectRatioModeWithMode:wrappedError:
+  /// 设置视频画面宽高比适应模式 [mode]。
+  /// Sets video scaling [mode].
   void setAspectRatioModeWithMode(int modeArg, {required PigeonError wrappedError}) {
     final _$$ref = object$.ref;
     final _$$ref$1 = wrappedError.ref;
@@ -3494,7 +4458,8 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// setBrightnessWithValue:wrappedError:
+  /// 设置当前屏幕亮度 [value]（<code>0.0..1.0</code>）。
+  /// Sets current screen brightness to [value] (<code>0.0..1.0</code>).
   void setBrightnessWithValue(double valueArg, {required PigeonError wrappedError}) {
     final _$$ref = object$.ref;
     final _$$ref$1 = wrappedError.ref;
@@ -3506,7 +4471,8 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// setSpeedWithSpeed:wrappedError:
+  /// 设置播放倍速 [speed]。
+  /// Sets playback rate [speed].
   void setSpeedWithSpeed(double speedArg, {required PigeonError wrappedError}) {
     final _$$ref = object$.ref;
     final _$$ref$1 = wrappedError.ref;
@@ -3518,7 +4484,8 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// setVideoViewSizeWithWidth:height:devicePixelRatio:wrappedError:
+  /// 上报 Flutter 视频视图尺寸与像素比（供桌面纹理渲染适配）。
+  /// Reports Flutter view [width], [height], and [devicePixelRatio] to native hosts.
   void setVideoViewSizeWithWidth(
     double widthArg, {
     required double height,
@@ -3537,7 +4504,8 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// setVolumeWithVolume:wrappedError:
+  /// 设置播放音量 [volume]（<code>0.0..1.0</code>）。
+  /// Sets audio output [volume] (<code>0.0..1.0</code>).
   void setVolumeWithVolume(double volumeArg, {required PigeonError wrappedError}) {
     final _$$ref = object$.ref;
     final _$$ref$1 = wrappedError.ref;
@@ -3549,7 +4517,8 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// setWindowFullscreenWithValue:wrappedError:
+  /// 切换原生桌面窗口全屏状态 [value]。
+  /// Toggles native desktop window fullscreen state to [value].
   void setWindowFullscreenWithValue(bool valueArg, {required PigeonError wrappedError}) {
     final _$$ref = object$.ref;
     final _$$ref$1 = wrappedError.ref;
@@ -3561,21 +4530,24 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// showCastPickerWithWrappedError:
+  /// 唤起系统原生无线投屏选择器。
+  /// Presents the native wireless cast route picker.
   void showCastPickerWithWrappedError(PigeonError wrappedError) {
     final _$$ref = object$.ref;
     final _$$ref$1 = wrappedError.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_showCastPickerWithWrappedError_, _$$ref$1.pointer);
   }
 
-  /// stopCastingWithWrappedError:
+  /// 停止无线投屏并恢复本地播放。
+  /// Disconnects wireless casting and returns playback locally.
   void stopCastingWithWrappedError(PigeonError wrappedError) {
     final _$$ref = object$.ref;
     final _$$ref$1 = wrappedError.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_stopCastingWithWrappedError_, _$$ref$1.pointer);
   }
 
-  /// takeSnapshotWithWrappedError:completionHandler:
+  /// 截取当前视频画面帧，返回 [SnapshotData]（失败返回 <code>null</code>）。
+  /// Captures the current video frame as [SnapshotData], or <code>null</code> if unavailable.
   void takeSnapshotWithWrappedError(
     PigeonError wrappedError, {
     required objc.ObjCBlock<ffi.Void Function(objc.NSData?)> completionHandler,
@@ -3591,7 +4563,8 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
     );
   }
 
-  /// unpinCacheKeyWithCacheKey:wrappedError:
+  /// 引用计数减一，归零后解除 [cacheKey] 的 LRU 淘汰保护。
+  /// Decrements the pin reference count for [cacheKey], releasing protection at zero.
   void unpinCacheKeyWithCacheKey(objc.NSString cacheKeyArg, {required PigeonError wrappedError}) {
     final _$$ref = object$.ref;
     final _$$ref$1 = cacheKeyArg.ref;
@@ -3605,6 +4578,8 @@ extension PlayerHostApiSetup$Methods on PlayerHostApiSetup {
   }
 }
 
+/// 后台预缓存指定网络媒体的请求参数对象。
+/// Request payload for background precaching of a network media entry.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 extension type PrecacheRequestBridge._(objc.ObjCObject object$)
     implements objc.ObjCObject, objc.NSObject {
@@ -3641,21 +4616,31 @@ extension type PrecacheRequestBridge._(objc.ObjCObject object$)
 }
 
 extension PrecacheRequestBridge$Methods on PrecacheRequestBridge {
-  /// cacheDir
+  /// 可选缓存根目录路径。
+  /// Optional cache root directory path.
   objc.NSString? get cacheDir {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_cacheDir);
     return $ret.address == 0 ? null : objc.NSString.fromPointer($ret, retain: true, release: true);
   }
 
-  /// cacheKey
+  /// 可选 40 位 SHA-1 缓存键。
+  /// Optional 40-character SHA-1 cache key.
   objc.NSString? get cacheKey {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_cacheKey);
     return $ret.address == 0 ? null : objc.NSString.fromPointer($ret, retain: true, release: true);
   }
 
-  /// headers
+  /// 是否忽略全局 <code>enabled == false</code> 强制允许本次单源预热。
+  /// Whether to honor per-source <code>enableCache: true</code> even when global caching is disabled.
+  bool get forceEnable {
+    final _$$ref = object$.ref;
+    return _objc_msgSend_91o635(_$$ref.pointer, _sel_forceEnable);
+  }
+
+  /// 可选自定义 HTTP 请求头。
+  /// Optional custom HTTP request headers.
   objc.NSDictionary? get headers {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_headers);
@@ -3664,7 +4649,7 @@ extension PrecacheRequestBridge$Methods on PrecacheRequestBridge {
         : objc.NSDictionary.fromPointer($ret, retain: true, release: true);
   }
 
-  /// initWithUrl:cacheKey:cacheDir:headers:preloadBytes:maxSingleFileBytes:maxCacheBytes:
+  /// initWithUrl:cacheKey:cacheDir:headers:preloadBytes:maxSingleFileBytes:maxCacheBytes:forceEnable:
   PrecacheRequestBridge initWithUrl(
     objc.NSString url, {
     objc.NSString? cacheKey,
@@ -3673,6 +4658,7 @@ extension PrecacheRequestBridge$Methods on PrecacheRequestBridge {
     objc.NSNumber? preloadBytes,
     required int maxSingleFileBytes,
     required int maxCacheBytes,
+    required bool forceEnable,
   }) {
     final _$$ref = object$.ref;
     final _$$ref$1 = url.ref;
@@ -3680,9 +4666,9 @@ extension PrecacheRequestBridge$Methods on PrecacheRequestBridge {
     final _$$ref$3 = cacheDir?.ref;
     final _$$ref$4 = headers?.ref;
     final _$$ref$5 = preloadBytes?.ref;
-    final $ret = _objc_msgSend_81dl6b(
+    final $ret = _objc_msgSend_flqff3(
       _$$ref.retainAndReturnPointer(),
-      _sel_initWithUrl_cacheKey_cacheDir_headers_preloadBytes_maxSingleFileBytes_maxCacheBytes_,
+      _sel_initWithUrl_cacheKey_cacheDir_headers_preloadBytes_maxSingleFileBytes_maxCacheBytes_forceEnable_,
       _$$ref$1.pointer,
       _$$ref$2?.pointer ?? ffi.nullptr,
       _$$ref$3?.pointer ?? ffi.nullptr,
@@ -3690,77 +4676,96 @@ extension PrecacheRequestBridge$Methods on PrecacheRequestBridge {
       _$$ref$5?.pointer ?? ffi.nullptr,
       maxSingleFileBytes,
       maxCacheBytes,
+      forceEnable,
     );
     return PrecacheRequestBridge.fromPointer($ret, retain: false, release: true);
   }
 
-  /// maxCacheBytes
+  /// 缓存总容量上限（字节）。
+  /// Maximum total cache capacity in bytes.
   int get maxCacheBytes {
     final _$$ref = object$.ref;
     return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_maxCacheBytes);
   }
 
-  /// maxSingleFileBytes
+  /// 单文件缓存上限（字节）。
+  /// Maximum single-file size in bytes.
   int get maxSingleFileBytes {
     final _$$ref = object$.ref;
     return _objc_msgSend_pysgoz(_$$ref.pointer, _sel_maxSingleFileBytes);
   }
 
-  /// preloadBytes
+  /// 可选预加载字节数上限（<code>null</code> 表示完整下载）。
+  /// Optional byte limit for head precaching (<code>null</code> for full file).
   objc.NSNumber? get preloadBytes {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_preloadBytes);
     return $ret.address == 0 ? null : objc.NSNumber.fromPointer($ret, retain: true, release: true);
   }
 
-  /// setCacheDir:
+  /// 可选缓存根目录路径。
+  /// Optional cache root directory path.
   set cacheDir(objc.NSString? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setCacheDir_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setCacheKey:
+  /// 可选 40 位 SHA-1 缓存键。
+  /// Optional 40-character SHA-1 cache key.
   set cacheKey(objc.NSString? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setCacheKey_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setHeaders:
+  /// 是否忽略全局 <code>enabled == false</code> 强制允许本次单源预热。
+  /// Whether to honor per-source <code>enableCache: true</code> even when global caching is disabled.
+  set forceEnable(bool value) {
+    final _$$ref = object$.ref;
+    _objc_msgSend_1s56lr9(_$$ref.pointer, _sel_setForceEnable_, value);
+  }
+
+  /// 可选自定义 HTTP 请求头。
+  /// Optional custom HTTP request headers.
   set headers(objc.NSDictionary? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setHeaders_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setMaxCacheBytes:
+  /// 缓存总容量上限（字节）。
+  /// Maximum total cache capacity in bytes.
   set maxCacheBytes(int value) {
     final _$$ref = object$.ref;
     _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setMaxCacheBytes_, value);
   }
 
-  /// setMaxSingleFileBytes:
+  /// 单文件缓存上限（字节）。
+  /// Maximum single-file size in bytes.
   set maxSingleFileBytes(int value) {
     final _$$ref = object$.ref;
     _objc_msgSend_17gvxvj(_$$ref.pointer, _sel_setMaxSingleFileBytes_, value);
   }
 
-  /// setPreloadBytes:
+  /// 可选预加载字节数上限（<code>null</code> 表示完整下载）。
+  /// Optional byte limit for head precaching (<code>null</code> for full file).
   set preloadBytes(objc.NSNumber? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setPreloadBytes_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setUrl:
+  /// 目标网络媒体地址。
+  /// Target network media URL.
   set url(objc.NSString value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setUrl_, _$$ref$1.pointer);
   }
 
-  /// url
+  /// 目标网络媒体地址。
+  /// Target network media URL.
   objc.NSString get url {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_url);
@@ -3768,6 +4773,8 @@ extension PrecacheRequestBridge$Methods on PrecacheRequestBridge {
   }
 }
 
+/// 视频当前画面截图结果数据。
+/// Result payload returned by a video snapshot capture.
 /// Generated bridge class from Pigeon that moves data from Swift to Objective-C.
 extension type SnapshotDataBridge._(objc.ObjCObject object$)
     implements objc.ObjCObject, objc.NSObject {
@@ -3804,7 +4811,8 @@ extension type SnapshotDataBridge._(objc.ObjCObject object$)
 }
 
 extension SnapshotDataBridge$Methods on SnapshotDataBridge {
-  /// bytes
+  /// PNG 编码的截图二进制字节。
+  /// PNG-encoded snapshot image bytes.
   PlayerApiPigeonTypedData? get bytes {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_bytes);
@@ -3813,7 +4821,8 @@ extension SnapshotDataBridge$Methods on SnapshotDataBridge {
         : PlayerApiPigeonTypedData.fromPointer($ret, retain: true, release: true);
   }
 
-  /// dataUri
+  /// Base64 编码的 Data URI 字符串。
+  /// Base64-encoded Data URI string.
   objc.NSString? get dataUri {
     final _$$ref = object$.ref;
     final $ret = _objc_msgSend_151sglz(_$$ref.pointer, _sel_dataUri);
@@ -3834,14 +4843,16 @@ extension SnapshotDataBridge$Methods on SnapshotDataBridge {
     return SnapshotDataBridge.fromPointer($ret, retain: false, release: true);
   }
 
-  /// setBytes:
+  /// PNG 编码的截图二进制字节。
+  /// PNG-encoded snapshot image bytes.
   set bytes(PlayerApiPigeonTypedData? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
     _objc_msgSend_xtuoz7(_$$ref.pointer, _sel_setBytes_, _$$ref$1?.pointer ?? ffi.nullptr);
   }
 
-  /// setDataUri:
+  /// Base64 编码的 Data URI 字符串。
+  /// Base64-encoded Data URI string.
   set dataUri(objc.NSString? value) {
     final _$$ref = object$.ref;
     final _$$ref$1 = value?.ref;
@@ -4043,6 +5054,26 @@ final _class_CacheEntryRequestBridge = objc.getClass(
   "xue_hua_navite_video_player.CacheEntryRequestBridge",
   () =>
       ffi.Native.addressOf<ffi.Pointer<objc.ObjCObjectImpl>>(_class_CacheEntryRequestBridge_raw)
+          .cast(),
+);
+@ffi.Native<ffi.Pointer<objc.ObjCObjectImpl>>(
+  symbol: 'OBJC_CLASS_\$__TtC27xue_hua_navite_video_player23CacheProgressDataBridge',
+)
+external ffi.Pointer<objc.ObjCObjectImpl> _class_CacheProgressDataBridge_raw;
+final _class_CacheProgressDataBridge = objc.getClass(
+  "xue_hua_navite_video_player.CacheProgressDataBridge",
+  () =>
+      ffi.Native.addressOf<ffi.Pointer<objc.ObjCObjectImpl>>(_class_CacheProgressDataBridge_raw)
+          .cast(),
+);
+@ffi.Native<ffi.Pointer<objc.ObjCObjectImpl>>(
+  symbol: 'OBJC_CLASS_\$__TtC27xue_hua_navite_video_player21CacheStatusDataBridge',
+)
+external ffi.Pointer<objc.ObjCObjectImpl> _class_CacheStatusDataBridge_raw;
+final _class_CacheStatusDataBridge = objc.getClass(
+  "xue_hua_navite_video_player.CacheStatusDataBridge",
+  () =>
+      ffi.Native.addressOf<ffi.Pointer<objc.ObjCObjectImpl>>(_class_CacheStatusDataBridge_raw)
           .cast(),
 );
 @ffi.Native<ffi.Pointer<objc.ObjCObjectImpl>>(
@@ -4265,29 +5296,6 @@ final _objc_msgSend_151sglz = objc.msgSendPointer
         ffi.Pointer<objc.ObjCSelector>,
       )
     >();
-final _objc_msgSend_152yy77 = objc.msgSendPointer
-    .cast<
-      ffi.NativeFunction<
-        ffi.Pointer<objc.ObjCObjectImpl> Function(
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCSelector>,
-          ffi.Bool,
-          ffi.Int64,
-          ffi.Int64,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-        )
-      >
-    >()
-    .asFunction<
-      ffi.Pointer<objc.ObjCObjectImpl> Function(
-        ffi.Pointer<objc.ObjCObjectImpl>,
-        ffi.Pointer<objc.ObjCSelector>,
-        bool,
-        int,
-        int,
-        ffi.Pointer<objc.ObjCObjectImpl>,
-      )
-    >();
 final _objc_msgSend_15qeuct = objc.msgSendPointer
     .cast<
       ffi.NativeFunction<
@@ -4399,6 +5407,41 @@ final _objc_msgSend_19nvye5 = objc.msgSendPointer
       bool Function(
         ffi.Pointer<objc.ObjCObjectImpl>,
         ffi.Pointer<objc.ObjCSelector>,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+      )
+    >();
+final _objc_msgSend_1b2jirm = objc.msgSendPointer
+    .cast<
+      ffi.NativeFunction<
+        ffi.Pointer<objc.ObjCObjectImpl> Function(
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCSelector>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Long,
+          ffi.Int64,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Int64,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Int64,
+          ffi.Double,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+        )
+      >
+    >()
+    .asFunction<
+      ffi.Pointer<objc.ObjCObjectImpl> Function(
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCSelector>,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        int,
+        int,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        int,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        int,
+        double,
         ffi.Pointer<objc.ObjCObjectImpl>,
       )
     >();
@@ -4690,35 +5733,6 @@ final _objc_msgSend_6vqy4b = objc.msgSendPointer
         ffi.Pointer<objc.ObjCObjectImpl>,
       )
     >();
-final _objc_msgSend_81dl6b = objc.msgSendPointer
-    .cast<
-      ffi.NativeFunction<
-        ffi.Pointer<objc.ObjCObjectImpl> Function(
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCSelector>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Pointer<objc.ObjCObjectImpl>,
-          ffi.Int64,
-          ffi.Int64,
-        )
-      >
-    >()
-    .asFunction<
-      ffi.Pointer<objc.ObjCObjectImpl> Function(
-        ffi.Pointer<objc.ObjCObjectImpl>,
-        ffi.Pointer<objc.ObjCSelector>,
-        ffi.Pointer<objc.ObjCObjectImpl>,
-        ffi.Pointer<objc.ObjCObjectImpl>,
-        ffi.Pointer<objc.ObjCObjectImpl>,
-        ffi.Pointer<objc.ObjCObjectImpl>,
-        ffi.Pointer<objc.ObjCObjectImpl>,
-        int,
-        int,
-      )
-    >();
 final _objc_msgSend_91o635 = objc.msgSendPointer
     .cast<
       ffi.NativeFunction<
@@ -4726,6 +5740,19 @@ final _objc_msgSend_91o635 = objc.msgSendPointer
       >
     >()
     .asFunction<bool Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>)>();
+final _objc_msgSend_9pklil = objc.msgSendPointer
+    .cast<
+      ffi.NativeFunction<
+        ffi.Void Function(
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCSelector>,
+          ffi.Long,
+        )
+      >
+    >()
+    .asFunction<
+      void Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>, int)
+    >();
 final _objc_msgSend_9slupp = objc.msgSendPointer
     .cast<
       ffi.NativeFunction<
@@ -4767,6 +5794,37 @@ final _objc_msgSend_e3qsqz = objc.msgSendPointer
         ffi.Pointer<objc.ObjCObjectImpl>,
         ffi.Pointer<objc.ObjCSelector>,
         ffi.Pointer<objc.ObjCProtocolImpl>,
+      )
+    >();
+final _objc_msgSend_flqff3 = objc.msgSendPointer
+    .cast<
+      ffi.NativeFunction<
+        ffi.Pointer<objc.ObjCObjectImpl> Function(
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCSelector>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Int64,
+          ffi.Int64,
+          ffi.Bool,
+        )
+      >
+    >()
+    .asFunction<
+      ffi.Pointer<objc.ObjCObjectImpl> Function(
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCSelector>,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        int,
+        int,
+        bool,
       )
     >();
 final _objc_msgSend_ha8dep = objc.msgSendPointer
@@ -4821,6 +5879,13 @@ final _objc_msgSend_hk7n97 = objc.msgSendPointer
         ffi.Pointer<objc.ObjCObjectImpl>,
       )
     >();
+final _objc_msgSend_hnqpt = objc.msgSendPointer
+    .cast<
+      ffi.NativeFunction<
+        ffi.Long Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>)
+      >
+    >()
+    .asFunction<int Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>)>();
 final _objc_msgSend_hwm8nu = objc.msgSendPointer
     .cast<
       ffi.NativeFunction<
@@ -4978,6 +6043,35 @@ final _objc_msgSend_uwvaik = objc.msgSendPointer
         ffi.Pointer<objc.ObjCSelector>,
       )
     >();
+final _objc_msgSend_vjz68x = objc.msgSendPointer
+    .cast<
+      ffi.NativeFunction<
+        ffi.Pointer<objc.ObjCObjectImpl> Function(
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCSelector>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Long,
+          ffi.Int64,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Int64,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+        )
+      >
+    >()
+    .asFunction<
+      ffi.Pointer<objc.ObjCObjectImpl> Function(
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCSelector>,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        int,
+        int,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        int,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+      )
+    >();
 final _objc_msgSend_xtuoz7 = objc.msgSendPointer
     .cast<
       ffi.NativeFunction<
@@ -5002,6 +6096,55 @@ final _objc_msgSend_xw2lbc = objc.msgSendPointer
       >
     >()
     .asFunction<int Function(ffi.Pointer<objc.ObjCObjectImpl>, ffi.Pointer<objc.ObjCSelector>)>();
+final _objc_msgSend_ytye79 = objc.msgSendPointer
+    .cast<
+      ffi.NativeFunction<
+        ffi.Pointer<objc.ObjCObjectImpl> Function(
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCSelector>,
+          ffi.Bool,
+          ffi.Int64,
+          ffi.Int64,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Bool,
+          ffi.Int64,
+          ffi.Int64,
+          ffi.Int64,
+          ffi.Int64,
+          ffi.Int64,
+          ffi.Int64,
+          ffi.Int64,
+          ffi.Int64,
+          ffi.Int64,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Pointer<objc.ObjCObjectImpl>,
+          ffi.Bool,
+        )
+      >
+    >()
+    .asFunction<
+      ffi.Pointer<objc.ObjCObjectImpl> Function(
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCSelector>,
+        bool,
+        int,
+        int,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        bool,
+        int,
+        int,
+        int,
+        int,
+        int,
+        int,
+        int,
+        int,
+        int,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        ffi.Pointer<objc.ObjCObjectImpl>,
+        bool,
+      )
+    >();
 @ffi.Native<ffi.Pointer<objc.ObjCProtocolImpl> Function()>(
   symbol: '_13t6mte_PlayerFlutterApiBridge',
 )
@@ -5010,6 +6153,7 @@ final _protocol_PlayerFlutterApiBridge = objc.getProtocol(
   "xue_hua_navite_video_player.PlayerFlutterApiBridge",
   _protocol_PlayerFlutterApiBridge_raw,
 );
+late final _sel_activeThreads = objc.registerName("activeThreads");
 late final _sel_alloc = objc.registerName("alloc");
 late final _sel_allocWithZone_ = objc.registerName("allocWithZone:");
 late final _sel_arg0 = objc.registerName("arg0");
@@ -5019,8 +6163,13 @@ late final _sel_arg3 = objc.registerName("arg3");
 late final _sel_boolValue = objc.registerName("boolValue");
 late final _sel_brightness = objc.registerName("brightness");
 late final _sel_bytes = objc.registerName("bytes");
+late final _sel_bytesPerSecond = objc.registerName("bytesPerSecond");
 late final _sel_cacheDir = objc.registerName("cacheDir");
 late final _sel_cacheKey = objc.registerName("cacheKey");
+late final _sel_cachedBytes = objc.registerName("cachedBytes");
+late final _sel_cancelAllPrecachesWithWrappedError_ = objc.registerName(
+  "cancelAllPrecachesWithWrappedError:",
+);
 late final _sel_cancelPrecacheWithCacheKey_wrappedError_ = objc.registerName(
   "cancelPrecacheWithCacheKey:wrappedError:",
 );
@@ -5032,10 +6181,16 @@ late final _sel_certificates = objc.registerName("certificates");
 late final _sel_clearCacheWithCacheDir_wrappedError_completionHandler_ = objc.registerName(
   "clearCacheWithCacheDir:wrappedError:completionHandler:",
 );
+late final _sel_clearExpiredCacheWithCacheDir_wrappedError_completionHandler_ = objc.registerName(
+  "clearExpiredCacheWithCacheDir:wrappedError:completionHandler:",
+);
 late final _sel_code = objc.registerName("code");
+late final _sel_completedSegments = objc.registerName("completedSegments");
+late final _sel_concurrentDownloadThreads = objc.registerName("concurrentDownloadThreads");
 late final _sel_configureCacheWithPigeonVar_args_wrappedError_completionHandler_ = objc
     .registerName("configureCacheWithPigeonVar_args:wrappedError:completionHandler:");
 late final _sel_conformsToProtocol_ = objc.registerName("conformsToProtocol:");
+late final _sel_connectTimeoutMs = objc.registerName("connectTimeoutMs");
 late final _sel_copyWithZone_ = objc.registerName("copyWithZone:");
 late final _sel_count = objc.registerName("count");
 late final _sel_createWithWrappedError_completionHandler_ = objc.registerName(
@@ -5050,20 +6205,26 @@ late final _sel_credentialWithUser_password_persistence_ = objc.registerName(
 );
 late final _sel_data = objc.registerName("data");
 late final _sel_dataUri = objc.registerName("dataUri");
+late final _sel_defaultHeaders = objc.registerName("defaultHeaders");
 late final _sel_details = objc.registerName("details");
 late final _sel_disposeWithWrappedError_ = objc.registerName("disposeWithWrappedError:");
 late final _sel_enableCache = objc.registerName("enableCache");
+late final _sel_enableSegmentedDownload = objc.registerName("enableSegmentedDownload");
 late final _sel_enabled = objc.registerName("enabled");
 late final _sel_encodeWithCoder_ = objc.registerName("encodeWithCoder:");
+late final _sel_errorMessage = objc.registerName("errorMessage");
 late final _sel_extractCoversWithPigeonVar_args_wrappedError_completionHandler_ = objc.registerName(
   "extractCoversWithPigeonVar_args:wrappedError:completionHandler:",
 );
+late final _sel_forceEnable = objc.registerName("forceEnable");
 late final _sel_getBrightnessWithWrappedError_ = objc.registerName(
   "getBrightnessWithWrappedError:",
 );
 late final _sel_getCacheSizeWithCacheDir_wrappedError_completionHandler_ = objc.registerName(
   "getCacheSizeWithCacheDir:wrappedError:completionHandler:",
 );
+late final _sel_getCacheStatusWithPigeonVar_args_wrappedError_completionHandler_ = objc
+    .registerName("getCacheStatusWithPigeonVar_args:wrappedError:completionHandler:");
 late final _sel_getDurationWithPigeonVar_args_wrappedError_completionHandler_ = objc.registerName(
   "getDurationWithPigeonVar_args:wrappedError:completionHandler:",
 );
@@ -5074,12 +6235,17 @@ late final _sel_height = objc.registerName("height");
 late final _sel_identity = objc.registerName("identity");
 late final _sel_init = objc.registerName("init");
 late final _sel_initWithBytes_dataUri_ = objc.registerName("initWithBytes:dataUri:");
+late final _sel_initWithCacheKey_state_cachedBytes_totalBytes_completedSegments_totalSegments_lastModifiedMs_ =
+    objc.registerName(
+      "initWithCacheKey:state:cachedBytes:totalBytes:completedSegments:totalSegments:lastModifiedMs:",
+    );
 late final _sel_initWithCode_message_details_ = objc.registerName("initWithCode:message:details:");
 late final _sel_initWithCoder_ = objc.registerName("initWithCoder:");
 late final _sel_initWithData_type_ = objc.registerName("initWithData:type:");
-late final _sel_initWithEnabled_maxCacheBytes_maxSingleFileBytes_cacheDir_ = objc.registerName(
-  "initWithEnabled:maxCacheBytes:maxSingleFileBytes:cacheDir:",
-);
+late final _sel_initWithEnabled_maxCacheBytes_maxSingleFileBytes_cacheDir_enableSegmentedDownload_concurrentDownloadThreads_segmentSizeBytes_minSegmentedFileSizeBytes_prefetchAheadSegments_connectTimeoutMs_readTimeoutMs_maxRetryCount_retryBaseDelayMs_maxConcurrentPrecacheTasks_defaultHeaders_maxCacheAgeMs_validateContentIntegrity_ =
+    objc.registerName(
+      "initWithEnabled:maxCacheBytes:maxSingleFileBytes:cacheDir:enableSegmentedDownload:concurrentDownloadThreads:segmentSizeBytes:minSegmentedFileSizeBytes:prefetchAheadSegments:connectTimeoutMs:readTimeoutMs:maxRetryCount:retryBaseDelayMs:maxConcurrentPrecacheTasks:defaultHeaders:maxCacheAgeMs:validateContentIntegrity:",
+    );
 late final _sel_initWithKind_intValue_boolValue_message_width_height_rotationDegrees_castState_castDeviceName_ =
     objc.registerName(
       "initWithKind:intValue:boolValue:message:width:height:rotationDegrees:castState:castDeviceName:",
@@ -5091,9 +6257,13 @@ late final _sel_initWithPath_positionMs_brightness_ = objc.registerName(
 late final _sel_initWithUrl_cacheKey_cacheDir_ = objc.registerName(
   "initWithUrl:cacheKey:cacheDir:",
 );
-late final _sel_initWithUrl_cacheKey_cacheDir_headers_preloadBytes_maxSingleFileBytes_maxCacheBytes_ =
+late final _sel_initWithUrl_cacheKey_cacheDir_headers_preloadBytes_maxSingleFileBytes_maxCacheBytes_forceEnable_ =
     objc.registerName(
-      "initWithUrl:cacheKey:cacheDir:headers:preloadBytes:maxSingleFileBytes:maxCacheBytes:",
+      "initWithUrl:cacheKey:cacheDir:headers:preloadBytes:maxSingleFileBytes:maxCacheBytes:forceEnable:",
+    );
+late final _sel_initWithUrl_cacheKey_state_cachedBytes_totalBytes_completedSegments_totalSegments_activeThreads_bytesPerSecond_errorMessage_ =
+    objc.registerName(
+      "initWithUrl:cacheKey:state:cachedBytes:totalBytes:completedSegments:totalSegments:activeThreads:bytesPerSecond:errorMessage:",
     );
 late final _sel_initWithUrl_castUrl_cacheKey_headers_enableCache_ = objc.registerName(
   "initWithUrl:castUrl:cacheKey:headers:enableCache:",
@@ -5110,12 +6280,20 @@ late final _sel_isCachedWithPigeonVar_args_wrappedError_completionHandler_ = obj
 late final _sel_isEqual_ = objc.registerName("isEqual:");
 late final _sel_isKindOfClass_ = objc.registerName("isKindOfClass:");
 late final _sel_kind = objc.registerName("kind");
+late final _sel_lastModifiedMs = objc.registerName("lastModifiedMs");
+late final _sel_maxCacheAgeMs = objc.registerName("maxCacheAgeMs");
 late final _sel_maxCacheBytes = objc.registerName("maxCacheBytes");
+late final _sel_maxConcurrentPrecacheTasks = objc.registerName("maxConcurrentPrecacheTasks");
+late final _sel_maxRetryCount = objc.registerName("maxRetryCount");
 late final _sel_maxSingleFileBytes = objc.registerName("maxSingleFileBytes");
 late final _sel_message = objc.registerName("message");
 late final _sel_minBrightness = objc.registerName("minBrightness");
+late final _sel_minSegmentedFileSizeBytes = objc.registerName("minSegmentedFileSizeBytes");
 late final _sel_new = objc.registerName("new");
 late final _sel_number = objc.registerName("number");
+late final _sel_onCacheProgressWithPigeonVar_args_error_completionHandler_ = objc.registerName(
+  "onCacheProgressWithPigeonVar_args:error:completionHandler:",
+);
 late final _sel_onPlayerEventWithPigeonVar_args_error_completionHandler_ = objc.registerName(
   "onPlayerEventWithPigeonVar_args:error:completionHandler:",
 );
@@ -5142,17 +6320,22 @@ late final _sel_positionMs = objc.registerName("positionMs");
 late final _sel_precacheWithPigeonVar_args_wrappedError_completionHandler_ = objc.registerName(
   "precacheWithPigeonVar_args:wrappedError:completionHandler:",
 );
+late final _sel_prefetchAheadSegments = objc.registerName("prefetchAheadSegments");
 late final _sel_preloadBytes = objc.registerName("preloadBytes");
+late final _sel_readTimeoutMs = objc.registerName("readTimeoutMs");
 late final _sel_registerInstanceWithApi_engineId_affinityKey_name_ = objc.registerName(
   "registerInstanceWithApi:engineId:affinityKey:name:",
 );
 late final _sel_removeCacheWithPigeonVar_args_wrappedError_completionHandler_ = objc.registerName(
   "removeCacheWithPigeonVar_args:wrappedError:completionHandler:",
 );
+late final _sel_retryBaseDelayMs = objc.registerName("retryBaseDelayMs");
 late final _sel_rotationDegrees = objc.registerName("rotationDegrees");
 late final _sel_seekWithPositionMs_wrappedError_ = objc.registerName(
   "seekWithPositionMs:wrappedError:",
 );
+late final _sel_segmentSizeBytes = objc.registerName("segmentSizeBytes");
+late final _sel_setActiveThreads_ = objc.registerName("setActiveThreads:");
 late final _sel_setAspectRatioModeWithMode_wrappedError_ = objc.registerName(
   "setAspectRatioModeWithMode:wrappedError:",
 );
@@ -5161,39 +6344,63 @@ late final _sel_setBrightnessWithValue_wrappedError_ = objc.registerName(
   "setBrightnessWithValue:wrappedError:",
 );
 late final _sel_setBrightness_ = objc.registerName("setBrightness:");
+late final _sel_setBytesPerSecond_ = objc.registerName("setBytesPerSecond:");
 late final _sel_setBytes_ = objc.registerName("setBytes:");
 late final _sel_setCacheDir_ = objc.registerName("setCacheDir:");
 late final _sel_setCacheKey_ = objc.registerName("setCacheKey:");
+late final _sel_setCachedBytes_ = objc.registerName("setCachedBytes:");
 late final _sel_setCandidates_ = objc.registerName("setCandidates:");
 late final _sel_setCastDeviceName_ = objc.registerName("setCastDeviceName:");
 late final _sel_setCastState_ = objc.registerName("setCastState:");
 late final _sel_setCastUrl_ = objc.registerName("setCastUrl:");
 late final _sel_setCode_ = objc.registerName("setCode:");
+late final _sel_setCompletedSegments_ = objc.registerName("setCompletedSegments:");
+late final _sel_setConcurrentDownloadThreads_ = objc.registerName("setConcurrentDownloadThreads:");
+late final _sel_setConnectTimeoutMs_ = objc.registerName("setConnectTimeoutMs:");
 late final _sel_setCount_ = objc.registerName("setCount:");
 late final _sel_setDataUri_ = objc.registerName("setDataUri:");
+late final _sel_setDefaultHeaders_ = objc.registerName("setDefaultHeaders:");
 late final _sel_setDetails_ = objc.registerName("setDetails:");
 late final _sel_setEnableCache_ = objc.registerName("setEnableCache:");
+late final _sel_setEnableSegmentedDownload_ = objc.registerName("setEnableSegmentedDownload:");
 late final _sel_setEnabled_ = objc.registerName("setEnabled:");
+late final _sel_setErrorMessage_ = objc.registerName("setErrorMessage:");
+late final _sel_setForceEnable_ = objc.registerName("setForceEnable:");
 late final _sel_setHeaders_ = objc.registerName("setHeaders:");
 late final _sel_setHeight_ = objc.registerName("setHeight:");
 late final _sel_setIntValue_ = objc.registerName("setIntValue:");
 late final _sel_setKind_ = objc.registerName("setKind:");
+late final _sel_setLastModifiedMs_ = objc.registerName("setLastModifiedMs:");
+late final _sel_setMaxCacheAgeMs_ = objc.registerName("setMaxCacheAgeMs:");
 late final _sel_setMaxCacheBytes_ = objc.registerName("setMaxCacheBytes:");
+late final _sel_setMaxConcurrentPrecacheTasks_ = objc.registerName(
+  "setMaxConcurrentPrecacheTasks:",
+);
+late final _sel_setMaxRetryCount_ = objc.registerName("setMaxRetryCount:");
 late final _sel_setMaxSingleFileBytes_ = objc.registerName("setMaxSingleFileBytes:");
 late final _sel_setMessage_ = objc.registerName("setMessage:");
 late final _sel_setMinBrightness_ = objc.registerName("setMinBrightness:");
+late final _sel_setMinSegmentedFileSizeBytes_ = objc.registerName("setMinSegmentedFileSizeBytes:");
 late final _sel_setNumber_ = objc.registerName("setNumber:");
 late final _sel_setOutputDir_ = objc.registerName("setOutputDir:");
 late final _sel_setPath_ = objc.registerName("setPath:");
 late final _sel_setPositionMs_ = objc.registerName("setPositionMs:");
+late final _sel_setPrefetchAheadSegments_ = objc.registerName("setPrefetchAheadSegments:");
 late final _sel_setPreloadBytes_ = objc.registerName("setPreloadBytes:");
+late final _sel_setReadTimeoutMs_ = objc.registerName("setReadTimeoutMs:");
+late final _sel_setRetryBaseDelayMs_ = objc.registerName("setRetryBaseDelayMs:");
 late final _sel_setRotationDegrees_ = objc.registerName("setRotationDegrees:");
+late final _sel_setSegmentSizeBytes_ = objc.registerName("setSegmentSizeBytes:");
 late final _sel_setSpeedWithSpeed_wrappedError_ = objc.registerName(
   "setSpeedWithSpeed:wrappedError:",
 );
+late final _sel_setState_ = objc.registerName("setState:");
 late final _sel_setTimeoutMs_ = objc.registerName("setTimeoutMs:");
+late final _sel_setTotalBytes_ = objc.registerName("setTotalBytes:");
+late final _sel_setTotalSegments_ = objc.registerName("setTotalSegments:");
 late final _sel_setType_ = objc.registerName("setType:");
 late final _sel_setUrl_ = objc.registerName("setUrl:");
+late final _sel_setValidateContentIntegrity_ = objc.registerName("setValidateContentIntegrity:");
 late final _sel_setVideoViewSizeWithWidth_height_devicePixelRatio_wrappedError_ = objc.registerName(
   "setVideoViewSizeWithWidth:height:devicePixelRatio:wrappedError:",
 );
@@ -5207,12 +6414,15 @@ late final _sel_setWindowFullscreenWithValue_wrappedError_ = objc.registerName(
 late final _sel_showCastPickerWithWrappedError_ = objc.registerName(
   "showCastPickerWithWrappedError:",
 );
+late final _sel_state = objc.registerName("state");
 late final _sel_stopCastingWithWrappedError_ = objc.registerName("stopCastingWithWrappedError:");
 late final _sel_supportsSecureCoding = objc.registerName("supportsSecureCoding");
 late final _sel_takeSnapshotWithWrappedError_completionHandler_ = objc.registerName(
   "takeSnapshotWithWrappedError:completionHandler:",
 );
 late final _sel_timeoutMs = objc.registerName("timeoutMs");
+late final _sel_totalBytes = objc.registerName("totalBytes");
+late final _sel_totalSegments = objc.registerName("totalSegments");
 late final _sel_type = objc.registerName("type");
 late final _sel_unpinCacheKeyWithCacheKey_wrappedError_ = objc.registerName(
   "unpinCacheKeyWithCacheKey:wrappedError:",
@@ -5222,6 +6432,7 @@ late final _sel_unregisterInstanceWithApi_name_ = objc.registerName(
 );
 late final _sel_url = objc.registerName("url");
 late final _sel_user = objc.registerName("user");
+late final _sel_validateContentIntegrity = objc.registerName("validateContentIntegrity");
 late final _sel_width = objc.registerName("width");
 typedef instancetype = ffi.Pointer<objc.ObjCObjectImpl>;
 typedef Dartinstancetype = objc.ObjCObject;

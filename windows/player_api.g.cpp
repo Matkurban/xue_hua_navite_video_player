@@ -1003,20 +1003,68 @@ size_t PigeonInternalDeepHash(const SnapshotData& v) {
 CacheConfigRequest::CacheConfigRequest(
   bool enabled,
   int64_t max_cache_bytes,
-  int64_t max_single_file_bytes)
+  int64_t max_single_file_bytes,
+  bool enable_segmented_download,
+  int64_t concurrent_download_threads,
+  int64_t segment_size_bytes,
+  int64_t min_segmented_file_size_bytes,
+  int64_t prefetch_ahead_segments,
+  int64_t connect_timeout_ms,
+  int64_t read_timeout_ms,
+  int64_t max_retry_count,
+  int64_t retry_base_delay_ms,
+  int64_t max_concurrent_precache_tasks,
+  bool validate_content_integrity)
  : enabled_(enabled),
     max_cache_bytes_(max_cache_bytes),
-    max_single_file_bytes_(max_single_file_bytes) {}
+    max_single_file_bytes_(max_single_file_bytes),
+    enable_segmented_download_(enable_segmented_download),
+    concurrent_download_threads_(concurrent_download_threads),
+    segment_size_bytes_(segment_size_bytes),
+    min_segmented_file_size_bytes_(min_segmented_file_size_bytes),
+    prefetch_ahead_segments_(prefetch_ahead_segments),
+    connect_timeout_ms_(connect_timeout_ms),
+    read_timeout_ms_(read_timeout_ms),
+    max_retry_count_(max_retry_count),
+    retry_base_delay_ms_(retry_base_delay_ms),
+    max_concurrent_precache_tasks_(max_concurrent_precache_tasks),
+    validate_content_integrity_(validate_content_integrity) {}
 
 CacheConfigRequest::CacheConfigRequest(
   bool enabled,
   int64_t max_cache_bytes,
   int64_t max_single_file_bytes,
-  const std::string* cache_dir)
+  const std::string* cache_dir,
+  bool enable_segmented_download,
+  int64_t concurrent_download_threads,
+  int64_t segment_size_bytes,
+  int64_t min_segmented_file_size_bytes,
+  int64_t prefetch_ahead_segments,
+  int64_t connect_timeout_ms,
+  int64_t read_timeout_ms,
+  int64_t max_retry_count,
+  int64_t retry_base_delay_ms,
+  int64_t max_concurrent_precache_tasks,
+  const EncodableMap* default_headers,
+  const int64_t* max_cache_age_ms,
+  bool validate_content_integrity)
  : enabled_(enabled),
     max_cache_bytes_(max_cache_bytes),
     max_single_file_bytes_(max_single_file_bytes),
-    cache_dir_(cache_dir ? std::optional<std::string>(*cache_dir) : std::nullopt) {}
+    cache_dir_(cache_dir ? std::optional<std::string>(*cache_dir) : std::nullopt),
+    enable_segmented_download_(enable_segmented_download),
+    concurrent_download_threads_(concurrent_download_threads),
+    segment_size_bytes_(segment_size_bytes),
+    min_segmented_file_size_bytes_(min_segmented_file_size_bytes),
+    prefetch_ahead_segments_(prefetch_ahead_segments),
+    connect_timeout_ms_(connect_timeout_ms),
+    read_timeout_ms_(read_timeout_ms),
+    max_retry_count_(max_retry_count),
+    retry_base_delay_ms_(retry_base_delay_ms),
+    max_concurrent_precache_tasks_(max_concurrent_precache_tasks),
+    default_headers_(default_headers ? std::optional<EncodableMap>(*default_headers) : std::nullopt),
+    max_cache_age_ms_(max_cache_age_ms ? std::optional<int64_t>(*max_cache_age_ms) : std::nullopt),
+    validate_content_integrity_(validate_content_integrity) {}
 
 bool CacheConfigRequest::enabled() const {
   return enabled_;
@@ -1058,13 +1106,151 @@ void CacheConfigRequest::set_cache_dir(std::string_view value_arg) {
 }
 
 
+bool CacheConfigRequest::enable_segmented_download() const {
+  return enable_segmented_download_;
+}
+
+void CacheConfigRequest::set_enable_segmented_download(bool value_arg) {
+  enable_segmented_download_ = value_arg;
+}
+
+
+int64_t CacheConfigRequest::concurrent_download_threads() const {
+  return concurrent_download_threads_;
+}
+
+void CacheConfigRequest::set_concurrent_download_threads(int64_t value_arg) {
+  concurrent_download_threads_ = value_arg;
+}
+
+
+int64_t CacheConfigRequest::segment_size_bytes() const {
+  return segment_size_bytes_;
+}
+
+void CacheConfigRequest::set_segment_size_bytes(int64_t value_arg) {
+  segment_size_bytes_ = value_arg;
+}
+
+
+int64_t CacheConfigRequest::min_segmented_file_size_bytes() const {
+  return min_segmented_file_size_bytes_;
+}
+
+void CacheConfigRequest::set_min_segmented_file_size_bytes(int64_t value_arg) {
+  min_segmented_file_size_bytes_ = value_arg;
+}
+
+
+int64_t CacheConfigRequest::prefetch_ahead_segments() const {
+  return prefetch_ahead_segments_;
+}
+
+void CacheConfigRequest::set_prefetch_ahead_segments(int64_t value_arg) {
+  prefetch_ahead_segments_ = value_arg;
+}
+
+
+int64_t CacheConfigRequest::connect_timeout_ms() const {
+  return connect_timeout_ms_;
+}
+
+void CacheConfigRequest::set_connect_timeout_ms(int64_t value_arg) {
+  connect_timeout_ms_ = value_arg;
+}
+
+
+int64_t CacheConfigRequest::read_timeout_ms() const {
+  return read_timeout_ms_;
+}
+
+void CacheConfigRequest::set_read_timeout_ms(int64_t value_arg) {
+  read_timeout_ms_ = value_arg;
+}
+
+
+int64_t CacheConfigRequest::max_retry_count() const {
+  return max_retry_count_;
+}
+
+void CacheConfigRequest::set_max_retry_count(int64_t value_arg) {
+  max_retry_count_ = value_arg;
+}
+
+
+int64_t CacheConfigRequest::retry_base_delay_ms() const {
+  return retry_base_delay_ms_;
+}
+
+void CacheConfigRequest::set_retry_base_delay_ms(int64_t value_arg) {
+  retry_base_delay_ms_ = value_arg;
+}
+
+
+int64_t CacheConfigRequest::max_concurrent_precache_tasks() const {
+  return max_concurrent_precache_tasks_;
+}
+
+void CacheConfigRequest::set_max_concurrent_precache_tasks(int64_t value_arg) {
+  max_concurrent_precache_tasks_ = value_arg;
+}
+
+
+const EncodableMap* CacheConfigRequest::default_headers() const {
+  return default_headers_ ? &(*default_headers_) : nullptr;
+}
+
+void CacheConfigRequest::set_default_headers(const EncodableMap* value_arg) {
+  default_headers_ = value_arg ? std::optional<EncodableMap>(*value_arg) : std::nullopt;
+}
+
+void CacheConfigRequest::set_default_headers(const EncodableMap& value_arg) {
+  default_headers_ = value_arg;
+}
+
+
+const int64_t* CacheConfigRequest::max_cache_age_ms() const {
+  return max_cache_age_ms_ ? &(*max_cache_age_ms_) : nullptr;
+}
+
+void CacheConfigRequest::set_max_cache_age_ms(const int64_t* value_arg) {
+  max_cache_age_ms_ = value_arg ? std::optional<int64_t>(*value_arg) : std::nullopt;
+}
+
+void CacheConfigRequest::set_max_cache_age_ms(int64_t value_arg) {
+  max_cache_age_ms_ = value_arg;
+}
+
+
+bool CacheConfigRequest::validate_content_integrity() const {
+  return validate_content_integrity_;
+}
+
+void CacheConfigRequest::set_validate_content_integrity(bool value_arg) {
+  validate_content_integrity_ = value_arg;
+}
+
+
 EncodableList CacheConfigRequest::ToEncodableList() const {
   EncodableList list;
-  list.reserve(4);
+  list.reserve(17);
   list.push_back(EncodableValue(enabled_));
   list.push_back(EncodableValue(max_cache_bytes_));
   list.push_back(EncodableValue(max_single_file_bytes_));
   list.push_back(cache_dir_ ? EncodableValue(*cache_dir_) : EncodableValue());
+  list.push_back(EncodableValue(enable_segmented_download_));
+  list.push_back(EncodableValue(concurrent_download_threads_));
+  list.push_back(EncodableValue(segment_size_bytes_));
+  list.push_back(EncodableValue(min_segmented_file_size_bytes_));
+  list.push_back(EncodableValue(prefetch_ahead_segments_));
+  list.push_back(EncodableValue(connect_timeout_ms_));
+  list.push_back(EncodableValue(read_timeout_ms_));
+  list.push_back(EncodableValue(max_retry_count_));
+  list.push_back(EncodableValue(retry_base_delay_ms_));
+  list.push_back(EncodableValue(max_concurrent_precache_tasks_));
+  list.push_back(default_headers_ ? EncodableValue(*default_headers_) : EncodableValue());
+  list.push_back(max_cache_age_ms_ ? EncodableValue(*max_cache_age_ms_) : EncodableValue());
+  list.push_back(EncodableValue(validate_content_integrity_));
   return list;
 }
 
@@ -1072,16 +1258,35 @@ CacheConfigRequest CacheConfigRequest::FromEncodableList(const EncodableList& li
   CacheConfigRequest decoded(
     std::get<bool>(list[0]),
     std::get<int64_t>(list[1]),
-    std::get<int64_t>(list[2]));
+    std::get<int64_t>(list[2]),
+    std::get<bool>(list[4]),
+    std::get<int64_t>(list[5]),
+    std::get<int64_t>(list[6]),
+    std::get<int64_t>(list[7]),
+    std::get<int64_t>(list[8]),
+    std::get<int64_t>(list[9]),
+    std::get<int64_t>(list[10]),
+    std::get<int64_t>(list[11]),
+    std::get<int64_t>(list[12]),
+    std::get<int64_t>(list[13]),
+    std::get<bool>(list[16]));
   auto& encodable_cache_dir = list[3];
   if (!encodable_cache_dir.IsNull()) {
     decoded.set_cache_dir(std::get<std::string>(encodable_cache_dir));
+  }
+  auto& encodable_default_headers = list[14];
+  if (!encodable_default_headers.IsNull()) {
+    decoded.set_default_headers(std::get<EncodableMap>(encodable_default_headers));
+  }
+  auto& encodable_max_cache_age_ms = list[15];
+  if (!encodable_max_cache_age_ms.IsNull()) {
+    decoded.set_max_cache_age_ms(std::get<int64_t>(encodable_max_cache_age_ms));
   }
   return decoded;
 }
 
 bool CacheConfigRequest::operator==(const CacheConfigRequest& other) const {
-  return PigeonInternalDeepEquals(enabled_, other.enabled_) && PigeonInternalDeepEquals(max_cache_bytes_, other.max_cache_bytes_) && PigeonInternalDeepEquals(max_single_file_bytes_, other.max_single_file_bytes_) && PigeonInternalDeepEquals(cache_dir_, other.cache_dir_);
+  return PigeonInternalDeepEquals(enabled_, other.enabled_) && PigeonInternalDeepEquals(max_cache_bytes_, other.max_cache_bytes_) && PigeonInternalDeepEquals(max_single_file_bytes_, other.max_single_file_bytes_) && PigeonInternalDeepEquals(cache_dir_, other.cache_dir_) && PigeonInternalDeepEquals(enable_segmented_download_, other.enable_segmented_download_) && PigeonInternalDeepEquals(concurrent_download_threads_, other.concurrent_download_threads_) && PigeonInternalDeepEquals(segment_size_bytes_, other.segment_size_bytes_) && PigeonInternalDeepEquals(min_segmented_file_size_bytes_, other.min_segmented_file_size_bytes_) && PigeonInternalDeepEquals(prefetch_ahead_segments_, other.prefetch_ahead_segments_) && PigeonInternalDeepEquals(connect_timeout_ms_, other.connect_timeout_ms_) && PigeonInternalDeepEquals(read_timeout_ms_, other.read_timeout_ms_) && PigeonInternalDeepEquals(max_retry_count_, other.max_retry_count_) && PigeonInternalDeepEquals(retry_base_delay_ms_, other.retry_base_delay_ms_) && PigeonInternalDeepEquals(max_concurrent_precache_tasks_, other.max_concurrent_precache_tasks_) && PigeonInternalDeepEquals(default_headers_, other.default_headers_) && PigeonInternalDeepEquals(max_cache_age_ms_, other.max_cache_age_ms_) && PigeonInternalDeepEquals(validate_content_integrity_, other.validate_content_integrity_);
 }
 
 bool CacheConfigRequest::operator!=(const CacheConfigRequest& other) const {
@@ -1094,6 +1299,19 @@ size_t CacheConfigRequest::Hash() const {
   result = result * 31 + PigeonInternalDeepHash(max_cache_bytes_);
   result = result * 31 + PigeonInternalDeepHash(max_single_file_bytes_);
   result = result * 31 + PigeonInternalDeepHash(cache_dir_);
+  result = result * 31 + PigeonInternalDeepHash(enable_segmented_download_);
+  result = result * 31 + PigeonInternalDeepHash(concurrent_download_threads_);
+  result = result * 31 + PigeonInternalDeepHash(segment_size_bytes_);
+  result = result * 31 + PigeonInternalDeepHash(min_segmented_file_size_bytes_);
+  result = result * 31 + PigeonInternalDeepHash(prefetch_ahead_segments_);
+  result = result * 31 + PigeonInternalDeepHash(connect_timeout_ms_);
+  result = result * 31 + PigeonInternalDeepHash(read_timeout_ms_);
+  result = result * 31 + PigeonInternalDeepHash(max_retry_count_);
+  result = result * 31 + PigeonInternalDeepHash(retry_base_delay_ms_);
+  result = result * 31 + PigeonInternalDeepHash(max_concurrent_precache_tasks_);
+  result = result * 31 + PigeonInternalDeepHash(default_headers_);
+  result = result * 31 + PigeonInternalDeepHash(max_cache_age_ms_);
+  result = result * 31 + PigeonInternalDeepHash(validate_content_integrity_);
   return result;
 }
 
@@ -1114,6 +1332,42 @@ std::ostream& operator<<(
   else {
     os << "null";
   }
+  os << ", enable_segmented_download: ";
+  os << PigeonInternalToString(obj.enable_segmented_download_);
+  os << ", concurrent_download_threads: ";
+  os << PigeonInternalToString(obj.concurrent_download_threads_);
+  os << ", segment_size_bytes: ";
+  os << PigeonInternalToString(obj.segment_size_bytes_);
+  os << ", min_segmented_file_size_bytes: ";
+  os << PigeonInternalToString(obj.min_segmented_file_size_bytes_);
+  os << ", prefetch_ahead_segments: ";
+  os << PigeonInternalToString(obj.prefetch_ahead_segments_);
+  os << ", connect_timeout_ms: ";
+  os << PigeonInternalToString(obj.connect_timeout_ms_);
+  os << ", read_timeout_ms: ";
+  os << PigeonInternalToString(obj.read_timeout_ms_);
+  os << ", max_retry_count: ";
+  os << PigeonInternalToString(obj.max_retry_count_);
+  os << ", retry_base_delay_ms: ";
+  os << PigeonInternalToString(obj.retry_base_delay_ms_);
+  os << ", max_concurrent_precache_tasks: ";
+  os << PigeonInternalToString(obj.max_concurrent_precache_tasks_);
+  os << ", default_headers: ";
+  if (obj.default_headers_) {
+    os << PigeonInternalToString(*obj.default_headers_);
+  }
+  else {
+    os << "null";
+  }
+  os << ", max_cache_age_ms: ";
+  if (obj.max_cache_age_ms_) {
+    os << PigeonInternalToString(*obj.max_cache_age_ms_);
+  }
+  else {
+    os << "null";
+  }
+  os << ", validate_content_integrity: ";
+  os << PigeonInternalToString(obj.validate_content_integrity_);
   os << ")";
   return os;
 }
@@ -1127,10 +1381,12 @@ size_t PigeonInternalDeepHash(const CacheConfigRequest& v) {
 PrecacheRequest::PrecacheRequest(
   const std::string& url,
   int64_t max_single_file_bytes,
-  int64_t max_cache_bytes)
+  int64_t max_cache_bytes,
+  bool force_enable)
  : url_(url),
     max_single_file_bytes_(max_single_file_bytes),
-    max_cache_bytes_(max_cache_bytes) {}
+    max_cache_bytes_(max_cache_bytes),
+    force_enable_(force_enable) {}
 
 PrecacheRequest::PrecacheRequest(
   const std::string& url,
@@ -1139,14 +1395,16 @@ PrecacheRequest::PrecacheRequest(
   const EncodableMap* headers,
   const int64_t* preload_bytes,
   int64_t max_single_file_bytes,
-  int64_t max_cache_bytes)
+  int64_t max_cache_bytes,
+  bool force_enable)
  : url_(url),
     cache_key_(cache_key ? std::optional<std::string>(*cache_key) : std::nullopt),
     cache_dir_(cache_dir ? std::optional<std::string>(*cache_dir) : std::nullopt),
     headers_(headers ? std::optional<EncodableMap>(*headers) : std::nullopt),
     preload_bytes_(preload_bytes ? std::optional<int64_t>(*preload_bytes) : std::nullopt),
     max_single_file_bytes_(max_single_file_bytes),
-    max_cache_bytes_(max_cache_bytes) {}
+    max_cache_bytes_(max_cache_bytes),
+    force_enable_(force_enable) {}
 
 const std::string& PrecacheRequest::url() const {
   return url_;
@@ -1227,9 +1485,18 @@ void PrecacheRequest::set_max_cache_bytes(int64_t value_arg) {
 }
 
 
+bool PrecacheRequest::force_enable() const {
+  return force_enable_;
+}
+
+void PrecacheRequest::set_force_enable(bool value_arg) {
+  force_enable_ = value_arg;
+}
+
+
 EncodableList PrecacheRequest::ToEncodableList() const {
   EncodableList list;
-  list.reserve(7);
+  list.reserve(8);
   list.push_back(EncodableValue(url_));
   list.push_back(cache_key_ ? EncodableValue(*cache_key_) : EncodableValue());
   list.push_back(cache_dir_ ? EncodableValue(*cache_dir_) : EncodableValue());
@@ -1237,6 +1504,7 @@ EncodableList PrecacheRequest::ToEncodableList() const {
   list.push_back(preload_bytes_ ? EncodableValue(*preload_bytes_) : EncodableValue());
   list.push_back(EncodableValue(max_single_file_bytes_));
   list.push_back(EncodableValue(max_cache_bytes_));
+  list.push_back(EncodableValue(force_enable_));
   return list;
 }
 
@@ -1244,7 +1512,8 @@ PrecacheRequest PrecacheRequest::FromEncodableList(const EncodableList& list) {
   PrecacheRequest decoded(
     std::get<std::string>(list[0]),
     std::get<int64_t>(list[5]),
-    std::get<int64_t>(list[6]));
+    std::get<int64_t>(list[6]),
+    std::get<bool>(list[7]));
   auto& encodable_cache_key = list[1];
   if (!encodable_cache_key.IsNull()) {
     decoded.set_cache_key(std::get<std::string>(encodable_cache_key));
@@ -1265,7 +1534,7 @@ PrecacheRequest PrecacheRequest::FromEncodableList(const EncodableList& list) {
 }
 
 bool PrecacheRequest::operator==(const PrecacheRequest& other) const {
-  return PigeonInternalDeepEquals(url_, other.url_) && PigeonInternalDeepEquals(cache_key_, other.cache_key_) && PigeonInternalDeepEquals(cache_dir_, other.cache_dir_) && PigeonInternalDeepEquals(headers_, other.headers_) && PigeonInternalDeepEquals(preload_bytes_, other.preload_bytes_) && PigeonInternalDeepEquals(max_single_file_bytes_, other.max_single_file_bytes_) && PigeonInternalDeepEquals(max_cache_bytes_, other.max_cache_bytes_);
+  return PigeonInternalDeepEquals(url_, other.url_) && PigeonInternalDeepEquals(cache_key_, other.cache_key_) && PigeonInternalDeepEquals(cache_dir_, other.cache_dir_) && PigeonInternalDeepEquals(headers_, other.headers_) && PigeonInternalDeepEquals(preload_bytes_, other.preload_bytes_) && PigeonInternalDeepEquals(max_single_file_bytes_, other.max_single_file_bytes_) && PigeonInternalDeepEquals(max_cache_bytes_, other.max_cache_bytes_) && PigeonInternalDeepEquals(force_enable_, other.force_enable_);
 }
 
 bool PrecacheRequest::operator!=(const PrecacheRequest& other) const {
@@ -1281,6 +1550,7 @@ size_t PrecacheRequest::Hash() const {
   result = result * 31 + PigeonInternalDeepHash(preload_bytes_);
   result = result * 31 + PigeonInternalDeepHash(max_single_file_bytes_);
   result = result * 31 + PigeonInternalDeepHash(max_cache_bytes_);
+  result = result * 31 + PigeonInternalDeepHash(force_enable_);
   return result;
 }
 
@@ -1322,6 +1592,8 @@ std::ostream& operator<<(
   os << PigeonInternalToString(obj.max_single_file_bytes_);
   os << ", max_cache_bytes: ";
   os << PigeonInternalToString(obj.max_cache_bytes_);
+  os << ", force_enable: ";
+  os << PigeonInternalToString(obj.force_enable_);
   os << ")";
   return os;
 }
@@ -1442,6 +1714,456 @@ std::ostream& operator<<(
 }
 
 size_t PigeonInternalDeepHash(const CacheEntryRequest& v) {
+  return v.Hash();
+}
+
+// CacheStatusData
+
+CacheStatusData::CacheStatusData(
+  const std::string& cache_key,
+  const NativeCacheState& state,
+  int64_t cached_bytes,
+  int64_t completed_segments)
+ : cache_key_(cache_key),
+    state_(state),
+    cached_bytes_(cached_bytes),
+    completed_segments_(completed_segments) {}
+
+CacheStatusData::CacheStatusData(
+  const std::string& cache_key,
+  const NativeCacheState& state,
+  int64_t cached_bytes,
+  const int64_t* total_bytes,
+  int64_t completed_segments,
+  const int64_t* total_segments,
+  const int64_t* last_modified_ms)
+ : cache_key_(cache_key),
+    state_(state),
+    cached_bytes_(cached_bytes),
+    total_bytes_(total_bytes ? std::optional<int64_t>(*total_bytes) : std::nullopt),
+    completed_segments_(completed_segments),
+    total_segments_(total_segments ? std::optional<int64_t>(*total_segments) : std::nullopt),
+    last_modified_ms_(last_modified_ms ? std::optional<int64_t>(*last_modified_ms) : std::nullopt) {}
+
+const std::string& CacheStatusData::cache_key() const {
+  return cache_key_;
+}
+
+void CacheStatusData::set_cache_key(std::string_view value_arg) {
+  cache_key_ = value_arg;
+}
+
+
+const NativeCacheState& CacheStatusData::state() const {
+  return state_;
+}
+
+void CacheStatusData::set_state(const NativeCacheState& value_arg) {
+  state_ = value_arg;
+}
+
+
+int64_t CacheStatusData::cached_bytes() const {
+  return cached_bytes_;
+}
+
+void CacheStatusData::set_cached_bytes(int64_t value_arg) {
+  cached_bytes_ = value_arg;
+}
+
+
+const int64_t* CacheStatusData::total_bytes() const {
+  return total_bytes_ ? &(*total_bytes_) : nullptr;
+}
+
+void CacheStatusData::set_total_bytes(const int64_t* value_arg) {
+  total_bytes_ = value_arg ? std::optional<int64_t>(*value_arg) : std::nullopt;
+}
+
+void CacheStatusData::set_total_bytes(int64_t value_arg) {
+  total_bytes_ = value_arg;
+}
+
+
+int64_t CacheStatusData::completed_segments() const {
+  return completed_segments_;
+}
+
+void CacheStatusData::set_completed_segments(int64_t value_arg) {
+  completed_segments_ = value_arg;
+}
+
+
+const int64_t* CacheStatusData::total_segments() const {
+  return total_segments_ ? &(*total_segments_) : nullptr;
+}
+
+void CacheStatusData::set_total_segments(const int64_t* value_arg) {
+  total_segments_ = value_arg ? std::optional<int64_t>(*value_arg) : std::nullopt;
+}
+
+void CacheStatusData::set_total_segments(int64_t value_arg) {
+  total_segments_ = value_arg;
+}
+
+
+const int64_t* CacheStatusData::last_modified_ms() const {
+  return last_modified_ms_ ? &(*last_modified_ms_) : nullptr;
+}
+
+void CacheStatusData::set_last_modified_ms(const int64_t* value_arg) {
+  last_modified_ms_ = value_arg ? std::optional<int64_t>(*value_arg) : std::nullopt;
+}
+
+void CacheStatusData::set_last_modified_ms(int64_t value_arg) {
+  last_modified_ms_ = value_arg;
+}
+
+
+EncodableList CacheStatusData::ToEncodableList() const {
+  EncodableList list;
+  list.reserve(7);
+  list.push_back(EncodableValue(cache_key_));
+  list.push_back(CustomEncodableValue(state_));
+  list.push_back(EncodableValue(cached_bytes_));
+  list.push_back(total_bytes_ ? EncodableValue(*total_bytes_) : EncodableValue());
+  list.push_back(EncodableValue(completed_segments_));
+  list.push_back(total_segments_ ? EncodableValue(*total_segments_) : EncodableValue());
+  list.push_back(last_modified_ms_ ? EncodableValue(*last_modified_ms_) : EncodableValue());
+  return list;
+}
+
+CacheStatusData CacheStatusData::FromEncodableList(const EncodableList& list) {
+  CacheStatusData decoded(
+    std::get<std::string>(list[0]),
+    std::any_cast<const NativeCacheState&>(std::get<CustomEncodableValue>(list[1])),
+    std::get<int64_t>(list[2]),
+    std::get<int64_t>(list[4]));
+  auto& encodable_total_bytes = list[3];
+  if (!encodable_total_bytes.IsNull()) {
+    decoded.set_total_bytes(std::get<int64_t>(encodable_total_bytes));
+  }
+  auto& encodable_total_segments = list[5];
+  if (!encodable_total_segments.IsNull()) {
+    decoded.set_total_segments(std::get<int64_t>(encodable_total_segments));
+  }
+  auto& encodable_last_modified_ms = list[6];
+  if (!encodable_last_modified_ms.IsNull()) {
+    decoded.set_last_modified_ms(std::get<int64_t>(encodable_last_modified_ms));
+  }
+  return decoded;
+}
+
+bool CacheStatusData::operator==(const CacheStatusData& other) const {
+  return PigeonInternalDeepEquals(cache_key_, other.cache_key_) && PigeonInternalDeepEquals(state_, other.state_) && PigeonInternalDeepEquals(cached_bytes_, other.cached_bytes_) && PigeonInternalDeepEquals(total_bytes_, other.total_bytes_) && PigeonInternalDeepEquals(completed_segments_, other.completed_segments_) && PigeonInternalDeepEquals(total_segments_, other.total_segments_) && PigeonInternalDeepEquals(last_modified_ms_, other.last_modified_ms_);
+}
+
+bool CacheStatusData::operator!=(const CacheStatusData& other) const {
+  return !(*this == other);
+}
+
+size_t CacheStatusData::Hash() const {
+  size_t result = 1;
+  result = result * 31 + PigeonInternalDeepHash(cache_key_);
+  result = result * 31 + PigeonInternalDeepHash(state_);
+  result = result * 31 + PigeonInternalDeepHash(cached_bytes_);
+  result = result * 31 + PigeonInternalDeepHash(total_bytes_);
+  result = result * 31 + PigeonInternalDeepHash(completed_segments_);
+  result = result * 31 + PigeonInternalDeepHash(total_segments_);
+  result = result * 31 + PigeonInternalDeepHash(last_modified_ms_);
+  return result;
+}
+
+std::ostream& operator<<(
+  std::ostream& os,
+  const CacheStatusData& obj) {
+  os << "CacheStatusData(";
+  os << "cache_key: ";
+  os << PigeonInternalToString(obj.cache_key_);
+  os << ", state: ";
+  os << PigeonInternalToString(obj.state_);
+  os << ", cached_bytes: ";
+  os << PigeonInternalToString(obj.cached_bytes_);
+  os << ", total_bytes: ";
+  if (obj.total_bytes_) {
+    os << PigeonInternalToString(*obj.total_bytes_);
+  }
+  else {
+    os << "null";
+  }
+  os << ", completed_segments: ";
+  os << PigeonInternalToString(obj.completed_segments_);
+  os << ", total_segments: ";
+  if (obj.total_segments_) {
+    os << PigeonInternalToString(*obj.total_segments_);
+  }
+  else {
+    os << "null";
+  }
+  os << ", last_modified_ms: ";
+  if (obj.last_modified_ms_) {
+    os << PigeonInternalToString(*obj.last_modified_ms_);
+  }
+  else {
+    os << "null";
+  }
+  os << ")";
+  return os;
+}
+
+size_t PigeonInternalDeepHash(const CacheStatusData& v) {
+  return v.Hash();
+}
+
+// CacheProgressData
+
+CacheProgressData::CacheProgressData(
+  const std::string& url,
+  const std::string& cache_key,
+  const NativeCacheState& state,
+  int64_t cached_bytes,
+  int64_t completed_segments,
+  int64_t active_threads,
+  double bytes_per_second)
+ : url_(url),
+    cache_key_(cache_key),
+    state_(state),
+    cached_bytes_(cached_bytes),
+    completed_segments_(completed_segments),
+    active_threads_(active_threads),
+    bytes_per_second_(bytes_per_second) {}
+
+CacheProgressData::CacheProgressData(
+  const std::string& url,
+  const std::string& cache_key,
+  const NativeCacheState& state,
+  int64_t cached_bytes,
+  const int64_t* total_bytes,
+  int64_t completed_segments,
+  const int64_t* total_segments,
+  int64_t active_threads,
+  double bytes_per_second,
+  const std::string* error_message)
+ : url_(url),
+    cache_key_(cache_key),
+    state_(state),
+    cached_bytes_(cached_bytes),
+    total_bytes_(total_bytes ? std::optional<int64_t>(*total_bytes) : std::nullopt),
+    completed_segments_(completed_segments),
+    total_segments_(total_segments ? std::optional<int64_t>(*total_segments) : std::nullopt),
+    active_threads_(active_threads),
+    bytes_per_second_(bytes_per_second),
+    error_message_(error_message ? std::optional<std::string>(*error_message) : std::nullopt) {}
+
+const std::string& CacheProgressData::url() const {
+  return url_;
+}
+
+void CacheProgressData::set_url(std::string_view value_arg) {
+  url_ = value_arg;
+}
+
+
+const std::string& CacheProgressData::cache_key() const {
+  return cache_key_;
+}
+
+void CacheProgressData::set_cache_key(std::string_view value_arg) {
+  cache_key_ = value_arg;
+}
+
+
+const NativeCacheState& CacheProgressData::state() const {
+  return state_;
+}
+
+void CacheProgressData::set_state(const NativeCacheState& value_arg) {
+  state_ = value_arg;
+}
+
+
+int64_t CacheProgressData::cached_bytes() const {
+  return cached_bytes_;
+}
+
+void CacheProgressData::set_cached_bytes(int64_t value_arg) {
+  cached_bytes_ = value_arg;
+}
+
+
+const int64_t* CacheProgressData::total_bytes() const {
+  return total_bytes_ ? &(*total_bytes_) : nullptr;
+}
+
+void CacheProgressData::set_total_bytes(const int64_t* value_arg) {
+  total_bytes_ = value_arg ? std::optional<int64_t>(*value_arg) : std::nullopt;
+}
+
+void CacheProgressData::set_total_bytes(int64_t value_arg) {
+  total_bytes_ = value_arg;
+}
+
+
+int64_t CacheProgressData::completed_segments() const {
+  return completed_segments_;
+}
+
+void CacheProgressData::set_completed_segments(int64_t value_arg) {
+  completed_segments_ = value_arg;
+}
+
+
+const int64_t* CacheProgressData::total_segments() const {
+  return total_segments_ ? &(*total_segments_) : nullptr;
+}
+
+void CacheProgressData::set_total_segments(const int64_t* value_arg) {
+  total_segments_ = value_arg ? std::optional<int64_t>(*value_arg) : std::nullopt;
+}
+
+void CacheProgressData::set_total_segments(int64_t value_arg) {
+  total_segments_ = value_arg;
+}
+
+
+int64_t CacheProgressData::active_threads() const {
+  return active_threads_;
+}
+
+void CacheProgressData::set_active_threads(int64_t value_arg) {
+  active_threads_ = value_arg;
+}
+
+
+double CacheProgressData::bytes_per_second() const {
+  return bytes_per_second_;
+}
+
+void CacheProgressData::set_bytes_per_second(double value_arg) {
+  bytes_per_second_ = value_arg;
+}
+
+
+const std::string* CacheProgressData::error_message() const {
+  return error_message_ ? &(*error_message_) : nullptr;
+}
+
+void CacheProgressData::set_error_message(const std::string_view* value_arg) {
+  error_message_ = value_arg ? std::optional<std::string>(*value_arg) : std::nullopt;
+}
+
+void CacheProgressData::set_error_message(std::string_view value_arg) {
+  error_message_ = value_arg;
+}
+
+
+EncodableList CacheProgressData::ToEncodableList() const {
+  EncodableList list;
+  list.reserve(10);
+  list.push_back(EncodableValue(url_));
+  list.push_back(EncodableValue(cache_key_));
+  list.push_back(CustomEncodableValue(state_));
+  list.push_back(EncodableValue(cached_bytes_));
+  list.push_back(total_bytes_ ? EncodableValue(*total_bytes_) : EncodableValue());
+  list.push_back(EncodableValue(completed_segments_));
+  list.push_back(total_segments_ ? EncodableValue(*total_segments_) : EncodableValue());
+  list.push_back(EncodableValue(active_threads_));
+  list.push_back(EncodableValue(bytes_per_second_));
+  list.push_back(error_message_ ? EncodableValue(*error_message_) : EncodableValue());
+  return list;
+}
+
+CacheProgressData CacheProgressData::FromEncodableList(const EncodableList& list) {
+  CacheProgressData decoded(
+    std::get<std::string>(list[0]),
+    std::get<std::string>(list[1]),
+    std::any_cast<const NativeCacheState&>(std::get<CustomEncodableValue>(list[2])),
+    std::get<int64_t>(list[3]),
+    std::get<int64_t>(list[5]),
+    std::get<int64_t>(list[7]),
+    std::get<double>(list[8]));
+  auto& encodable_total_bytes = list[4];
+  if (!encodable_total_bytes.IsNull()) {
+    decoded.set_total_bytes(std::get<int64_t>(encodable_total_bytes));
+  }
+  auto& encodable_total_segments = list[6];
+  if (!encodable_total_segments.IsNull()) {
+    decoded.set_total_segments(std::get<int64_t>(encodable_total_segments));
+  }
+  auto& encodable_error_message = list[9];
+  if (!encodable_error_message.IsNull()) {
+    decoded.set_error_message(std::get<std::string>(encodable_error_message));
+  }
+  return decoded;
+}
+
+bool CacheProgressData::operator==(const CacheProgressData& other) const {
+  return PigeonInternalDeepEquals(url_, other.url_) && PigeonInternalDeepEquals(cache_key_, other.cache_key_) && PigeonInternalDeepEquals(state_, other.state_) && PigeonInternalDeepEquals(cached_bytes_, other.cached_bytes_) && PigeonInternalDeepEquals(total_bytes_, other.total_bytes_) && PigeonInternalDeepEquals(completed_segments_, other.completed_segments_) && PigeonInternalDeepEquals(total_segments_, other.total_segments_) && PigeonInternalDeepEquals(active_threads_, other.active_threads_) && PigeonInternalDeepEquals(bytes_per_second_, other.bytes_per_second_) && PigeonInternalDeepEquals(error_message_, other.error_message_);
+}
+
+bool CacheProgressData::operator!=(const CacheProgressData& other) const {
+  return !(*this == other);
+}
+
+size_t CacheProgressData::Hash() const {
+  size_t result = 1;
+  result = result * 31 + PigeonInternalDeepHash(url_);
+  result = result * 31 + PigeonInternalDeepHash(cache_key_);
+  result = result * 31 + PigeonInternalDeepHash(state_);
+  result = result * 31 + PigeonInternalDeepHash(cached_bytes_);
+  result = result * 31 + PigeonInternalDeepHash(total_bytes_);
+  result = result * 31 + PigeonInternalDeepHash(completed_segments_);
+  result = result * 31 + PigeonInternalDeepHash(total_segments_);
+  result = result * 31 + PigeonInternalDeepHash(active_threads_);
+  result = result * 31 + PigeonInternalDeepHash(bytes_per_second_);
+  result = result * 31 + PigeonInternalDeepHash(error_message_);
+  return result;
+}
+
+std::ostream& operator<<(
+  std::ostream& os,
+  const CacheProgressData& obj) {
+  os << "CacheProgressData(";
+  os << "url: ";
+  os << PigeonInternalToString(obj.url_);
+  os << ", cache_key: ";
+  os << PigeonInternalToString(obj.cache_key_);
+  os << ", state: ";
+  os << PigeonInternalToString(obj.state_);
+  os << ", cached_bytes: ";
+  os << PigeonInternalToString(obj.cached_bytes_);
+  os << ", total_bytes: ";
+  if (obj.total_bytes_) {
+    os << PigeonInternalToString(*obj.total_bytes_);
+  }
+  else {
+    os << "null";
+  }
+  os << ", completed_segments: ";
+  os << PigeonInternalToString(obj.completed_segments_);
+  os << ", total_segments: ";
+  if (obj.total_segments_) {
+    os << PigeonInternalToString(*obj.total_segments_);
+  }
+  else {
+    os << "null";
+  }
+  os << ", active_threads: ";
+  os << PigeonInternalToString(obj.active_threads_);
+  os << ", bytes_per_second: ";
+  os << PigeonInternalToString(obj.bytes_per_second_);
+  os << ", error_message: ";
+  if (obj.error_message_) {
+    os << PigeonInternalToString(*obj.error_message_);
+  }
+  else {
+    os << "null";
+  }
+  os << ")";
+  return os;
+}
+
+size_t PigeonInternalDeepHash(const CacheProgressData& v) {
   return v.Hash();
 }
 
@@ -1751,30 +2473,41 @@ EncodableValue PigeonInternalCodecSerializer::ReadValueOfType(
         return encodable_enum_arg.IsNull() ? EncodableValue() : CustomEncodableValue(static_cast<NativePlayerEventType>(enum_arg_value));
       }
     case 132: {
-        return CustomEncodableValue(OpenMediaRequest::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
+        const auto& encodable_enum_arg = ReadValue(stream);
+        const int64_t enum_arg_value = encodable_enum_arg.IsNull() ? 0 : encodable_enum_arg.LongValue();
+        return encodable_enum_arg.IsNull() ? EncodableValue() : CustomEncodableValue(static_cast<NativeCacheState>(enum_arg_value));
       }
     case 133: {
-        return CustomEncodableValue(DurationProbeRequest::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
+        return CustomEncodableValue(OpenMediaRequest::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
       }
     case 134: {
-        return CustomEncodableValue(CoverExtractRequest::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
+        return CustomEncodableValue(DurationProbeRequest::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
       }
     case 135: {
-        return CustomEncodableValue(CoverFrameData::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
+        return CustomEncodableValue(CoverExtractRequest::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
       }
     case 136: {
-        return CustomEncodableValue(SnapshotData::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
+        return CustomEncodableValue(CoverFrameData::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
       }
     case 137: {
-        return CustomEncodableValue(CacheConfigRequest::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
+        return CustomEncodableValue(SnapshotData::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
       }
     case 138: {
-        return CustomEncodableValue(PrecacheRequest::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
+        return CustomEncodableValue(CacheConfigRequest::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
       }
     case 139: {
-        return CustomEncodableValue(CacheEntryRequest::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
+        return CustomEncodableValue(PrecacheRequest::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
       }
     case 140: {
+        return CustomEncodableValue(CacheEntryRequest::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
+      }
+    case 141: {
+        return CustomEncodableValue(CacheStatusData::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
+      }
+    case 142: {
+        return CustomEncodableValue(CacheProgressData::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
+      }
+    case 143: {
         return CustomEncodableValue(PlayerEventData::FromEncodableList(std::get<EncodableList>(ReadValue(stream))));
       }
     default:
@@ -1801,48 +2534,63 @@ void PigeonInternalCodecSerializer::WriteValue(
       WriteValue(EncodableValue(static_cast<int>(std::any_cast<NativePlayerEventType>(*custom_value))), stream);
       return;
     }
-    if (custom_value->type() == typeid(OpenMediaRequest)) {
+    if (custom_value->type() == typeid(NativeCacheState)) {
       stream->WriteByte(132);
+      WriteValue(EncodableValue(static_cast<int>(std::any_cast<NativeCacheState>(*custom_value))), stream);
+      return;
+    }
+    if (custom_value->type() == typeid(OpenMediaRequest)) {
+      stream->WriteByte(133);
       WriteValue(EncodableValue(std::any_cast<OpenMediaRequest>(*custom_value).ToEncodableList()), stream);
       return;
     }
     if (custom_value->type() == typeid(DurationProbeRequest)) {
-      stream->WriteByte(133);
+      stream->WriteByte(134);
       WriteValue(EncodableValue(std::any_cast<DurationProbeRequest>(*custom_value).ToEncodableList()), stream);
       return;
     }
     if (custom_value->type() == typeid(CoverExtractRequest)) {
-      stream->WriteByte(134);
+      stream->WriteByte(135);
       WriteValue(EncodableValue(std::any_cast<CoverExtractRequest>(*custom_value).ToEncodableList()), stream);
       return;
     }
     if (custom_value->type() == typeid(CoverFrameData)) {
-      stream->WriteByte(135);
+      stream->WriteByte(136);
       WriteValue(EncodableValue(std::any_cast<CoverFrameData>(*custom_value).ToEncodableList()), stream);
       return;
     }
     if (custom_value->type() == typeid(SnapshotData)) {
-      stream->WriteByte(136);
+      stream->WriteByte(137);
       WriteValue(EncodableValue(std::any_cast<SnapshotData>(*custom_value).ToEncodableList()), stream);
       return;
     }
     if (custom_value->type() == typeid(CacheConfigRequest)) {
-      stream->WriteByte(137);
+      stream->WriteByte(138);
       WriteValue(EncodableValue(std::any_cast<CacheConfigRequest>(*custom_value).ToEncodableList()), stream);
       return;
     }
     if (custom_value->type() == typeid(PrecacheRequest)) {
-      stream->WriteByte(138);
+      stream->WriteByte(139);
       WriteValue(EncodableValue(std::any_cast<PrecacheRequest>(*custom_value).ToEncodableList()), stream);
       return;
     }
     if (custom_value->type() == typeid(CacheEntryRequest)) {
-      stream->WriteByte(139);
+      stream->WriteByte(140);
       WriteValue(EncodableValue(std::any_cast<CacheEntryRequest>(*custom_value).ToEncodableList()), stream);
       return;
     }
+    if (custom_value->type() == typeid(CacheStatusData)) {
+      stream->WriteByte(141);
+      WriteValue(EncodableValue(std::any_cast<CacheStatusData>(*custom_value).ToEncodableList()), stream);
+      return;
+    }
+    if (custom_value->type() == typeid(CacheProgressData)) {
+      stream->WriteByte(142);
+      WriteValue(EncodableValue(std::any_cast<CacheProgressData>(*custom_value).ToEncodableList()), stream);
+      return;
+    }
     if (custom_value->type() == typeid(PlayerEventData)) {
-      stream->WriteByte(140);
+      stream->WriteByte(143);
       WriteValue(EncodableValue(std::any_cast<PlayerEventData>(*custom_value).ToEncodableList()), stream);
       return;
     }
@@ -2429,6 +3177,27 @@ void PlayerHostApi::SetUp(
     }
   }
   {
+    BasicMessageChannel<> channel(binary_messenger, "dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.cancelAllPrecaches" + prepended_suffix, &GetCodec());
+    if (api != nullptr) {
+      channel.SetMessageHandler([api](const EncodableValue& message, const ::flutter::MessageReply<EncodableValue>& reply) {
+        try {
+          std::optional<FlutterError> output = api->CancelAllPrecaches();
+          if (output.has_value()) {
+            reply(WrapError(output.value()));
+            return;
+          }
+          EncodableList wrapped;
+          wrapped.push_back(EncodableValue());
+          reply(EncodableValue(std::move(wrapped)));
+        } catch (const std::exception& exception) {
+          reply(WrapError(exception.what()));
+        }
+      });
+    } else {
+      channel.SetMessageHandler(nullptr);
+    }
+  }
+  {
     BasicMessageChannel<> channel(binary_messenger, "dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.isCached" + prepended_suffix, &GetCodec());
     if (api != nullptr) {
       channel.SetMessageHandler([api](const EncodableValue& message, const ::flutter::MessageReply<EncodableValue>& reply) {
@@ -2447,6 +3216,35 @@ void PlayerHostApi::SetUp(
             }
             EncodableList wrapped;
             wrapped.push_back(EncodableValue(std::move(output).TakeValue()));
+            reply(EncodableValue(std::move(wrapped)));
+          });
+        } catch (const std::exception& exception) {
+          reply(WrapError(exception.what()));
+        }
+      });
+    } else {
+      channel.SetMessageHandler(nullptr);
+    }
+  }
+  {
+    BasicMessageChannel<> channel(binary_messenger, "dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.getCacheStatus" + prepended_suffix, &GetCodec());
+    if (api != nullptr) {
+      channel.SetMessageHandler([api](const EncodableValue& message, const ::flutter::MessageReply<EncodableValue>& reply) {
+        try {
+          const auto& args = std::get<EncodableList>(message);
+          const auto& encodable_request_arg = args.at(0);
+          if (encodable_request_arg.IsNull()) {
+            reply(WrapError("request_arg unexpectedly null."));
+            return;
+          }
+          const auto& request_arg = std::any_cast<const CacheEntryRequest&>(std::get<CustomEncodableValue>(encodable_request_arg));
+          api->GetCacheStatus(request_arg, [reply](ErrorOr<CacheStatusData>&& output) {
+            if (output.has_error()) {
+              reply(WrapError(output.error()));
+              return;
+            }
+            EncodableList wrapped;
+            wrapped.push_back(CustomEncodableValue(std::move(output).TakeValue()));
             reply(EncodableValue(std::move(wrapped)));
           });
         } catch (const std::exception& exception) {
@@ -2526,6 +3324,31 @@ void PlayerHostApi::SetUp(
             }
             EncodableList wrapped;
             wrapped.push_back(EncodableValue());
+            reply(EncodableValue(std::move(wrapped)));
+          });
+        } catch (const std::exception& exception) {
+          reply(WrapError(exception.what()));
+        }
+      });
+    } else {
+      channel.SetMessageHandler(nullptr);
+    }
+  }
+  {
+    BasicMessageChannel<> channel(binary_messenger, "dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.clearExpiredCache" + prepended_suffix, &GetCodec());
+    if (api != nullptr) {
+      channel.SetMessageHandler([api](const EncodableValue& message, const ::flutter::MessageReply<EncodableValue>& reply) {
+        try {
+          const auto& args = std::get<EncodableList>(message);
+          const auto& encodable_cache_dir_arg = args.at(0);
+          const auto* cache_dir_arg = std::get_if<std::string>(&encodable_cache_dir_arg);
+          api->ClearExpiredCache(cache_dir_arg, [reply](ErrorOr<int64_t>&& output) {
+            if (output.has_error()) {
+              reply(WrapError(output.error()));
+              return;
+            }
+            EncodableList wrapped;
+            wrapped.push_back(EncodableValue(std::move(output).TakeValue()));
             reply(EncodableValue(std::move(wrapped)));
           });
         } catch (const std::exception& exception) {
@@ -2658,6 +3481,31 @@ void PlayerFlutterApi::OnWindowFullscreen(
   BasicMessageChannel<> channel(binary_messenger_, channel_name, &GetCodec());
   EncodableValue encoded_api_arguments = EncodableValue(EncodableList{
     EncodableValue(is_fullscreen_arg),
+  });
+  channel.Send(encoded_api_arguments, [channel_name, on_success = std::move(on_success), on_error = std::move(on_error)](const uint8_t* reply, size_t reply_size) {
+    std::unique_ptr<EncodableValue> response = GetCodec().DecodeMessage(reply, reply_size);
+    const auto& encodable_return_value = *response;
+    const auto* list_return_value = std::get_if<EncodableList>(&encodable_return_value);
+    if (list_return_value) {
+      if (list_return_value->size() > 1) {
+        on_error(FlutterError(std::get<std::string>(list_return_value->at(0)), std::get<std::string>(list_return_value->at(1)), list_return_value->at(2)));
+      } else {
+        on_success();
+      }
+    } else {
+      on_error(CreateConnectionError(channel_name));
+    } 
+  });
+}
+
+void PlayerFlutterApi::OnCacheProgress(
+  const CacheProgressData& progress_arg,
+  std::function<void(void)>&& on_success,
+  std::function<void(const FlutterError&)>&& on_error) {
+  const std::string channel_name = "dev.flutter.pigeon.xue_hua_navite_video_player.PlayerFlutterApi.onCacheProgress" + message_channel_suffix_;
+  BasicMessageChannel<> channel(binary_messenger_, channel_name, &GetCodec());
+  EncodableValue encoded_api_arguments = EncodableValue(EncodableList{
+    CustomEncodableValue(progress_arg),
   });
   channel.Send(encoded_api_arguments, [channel_name, on_success = std::move(on_success), on_error = std::move(on_error)](const uint8_t* reply, size_t reply_size) {
     std::unique_ptr<EncodableValue> response = GetCodec().DecodeMessage(reply, reply_size);

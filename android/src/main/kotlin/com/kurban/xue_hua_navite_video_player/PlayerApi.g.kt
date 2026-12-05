@@ -271,10 +271,30 @@ private object PlayerApiPigeonEngineKeys {
   }
 }
 
+/**
+ * 画面宽高比适应模式枚举。
+ *
+ * Native video aspect-ratio scaling mode enum.
+ */
 @Keep
 enum class NativeAspectRatioMode(val raw: Int) {
+  /**
+   * 保持宽高比完整适应容器（可能出现黑边）。
+   *
+   * Scales video proportionally to fit inside the viewport (letterbox/pillarbox).
+   */
   FIT(0),
+  /**
+   * 保持宽高比填满整个容器（可能裁剪边缘）。
+   *
+   * Scales video proportionally to fill the viewport (cropping overflow).
+   */
   FILL(1),
+  /**
+   * 不保持宽高比直接拉伸至填满容器。
+   *
+   * Stretches video to match the viewport bounds without preserving aspect ratio.
+   */
   STRETCH(2);
 
   @Keep
@@ -287,12 +307,42 @@ enum class NativeAspectRatioMode(val raw: Int) {
   }
 }
 
+/**
+ * 无线投屏会话状态枚举。
+ *
+ * Native wireless cast session state enum.
+ */
 @Keep
 enum class NativeCastState(val raw: Int) {
+  /**
+   * 当前设备或环境不支持无线投屏。
+   *
+   * Wireless casting is unavailable on the current platform or environment.
+   */
   UNAVAILABLE(0),
+  /**
+   * 投屏功能可用但尚未连接任何设备。
+   *
+   * Casting is available and currently disconnected.
+   */
   NOT_CONNECTED(1),
+  /**
+   * 正在建立与远程投屏设备的连接。
+   *
+   * Connecting to a remote cast receiver.
+   */
   CONNECTING(2),
+  /**
+   * 已成功连接至远程投屏设备。
+   *
+   * Connected to a remote cast receiver.
+   */
   CONNECTED(3),
+  /**
+   * 正在断开与远程投屏设备的连接。
+   *
+   * Disconnecting from a remote cast receiver.
+   */
   DISCONNECTING(4);
 
   @Keep
@@ -305,16 +355,66 @@ enum class NativeCastState(val raw: Int) {
   }
 }
 
+/**
+ * 原生播放器事件类型枚举。
+ *
+ * Native player event type enum.
+ */
 @Keep
 enum class NativePlayerEventType(val raw: Int) {
+  /**
+   * 当前播放进度位置更新事件（毫秒）。
+   *
+   * Current playback position update event (milliseconds).
+   */
   POSITION(0),
+  /**
+   * 当前已缓冲进度位置更新事件（毫秒）。
+   *
+   * Current buffered position update event (milliseconds).
+   */
   BUFFERED(1),
+  /**
+   * 媒体总时长解析完成事件（毫秒）。
+   *
+   * Total media duration resolved event (milliseconds).
+   */
   DURATION(2),
+  /**
+   * 播放/暂停状态变更事件。
+   *
+   * Playing/paused state change event.
+   */
   PLAYING(3),
+  /**
+   * 缓冲加载状态变更事件。
+   *
+   * Buffering state change event.
+   */
   BUFFERING(4),
+  /**
+   * 播放错误事件。
+   *
+   * Playback error event.
+   */
   ERROR(5),
+  /**
+   * 媒体播放完成事件。
+   *
+   * Playback completion event.
+   */
   COMPLETED(6),
+  /**
+   * 视频固有分辨率与旋转角度变更事件。
+   *
+   * Intrinsic video dimensions and rotation change event.
+   */
   VIDEO_SIZE(7),
+  /**
+   * 无线投屏状态与设备名称变更事件。
+   *
+   * Wireless cast state and receiver name change event.
+   */
   CAST_STATE(8);
 
   @Keep
@@ -327,13 +427,86 @@ enum class NativePlayerEventType(val raw: Int) {
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * 原生磁盘缓存条目状态枚举。
+ *
+ * Native on-disk cache entry state enum.
+ */
+@Keep
+enum class NativeCacheState(val raw: Int) {
+  /**
+   * 磁盘中不存在该媒体的缓存数据。
+   *
+   * No cached data exists on disk for this media entry.
+   */
+  NOT_CACHED(0),
+  /**
+   * 磁盘中已存在部分分片缓存，尚未完整落盘且当前无活跃下载任务。
+   *
+   * One or more segments are cached on disk, not yet complete, and idle.
+   */
+  PARTIAL(1),
+  /**
+   * 正在活跃下载或后台预加载该媒体的分片数据。
+   *
+   * Actively downloading or precaching segments for this media entry.
+   */
+  DOWNLOADING(2),
+  /**
+   * 该媒体已 100% 完整缓存并提升为可直接播放的本地文件。
+   *
+   * Media is 100% cached and promoted to a complete playable local file.
+   */
+  COMPLETE(3);
+
+  @Keep
+  companion object {
+    private val pigeonValues = values()
+
+    fun ofRaw(raw: Int): NativeCacheState? {
+      return pigeonValues.getOrNull(raw)
+    }
+  }
+}
+
+/**
+ * 打开媒体播放源的请求参数对象。
+ *
+ * Request payload for opening a media source in the native player.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 @Keep
 data class OpenMediaRequest (
+  /**
+   * 待播放的媒体地址（`http(s)://`、`file://` 或本地回环代理地址）。
+   *
+   * Media URL to open (`http(s)://`, `file://`, or loopback proxy URL).
+   */
   val url: String,
+  /**
+   * 无线投屏接收端使用的原始远程地址。
+   *
+   * Original remote URL reserved for wireless casting receivers.
+   */
   val castUrl: String? = null,
+  /**
+   * 40 位十六进制 SHA-1 缓存键。
+   *
+   * 40-character hexadecimal SHA-1 cache key.
+   */
   val cacheKey: String? = null,
+  /**
+   * 自定义 HTTP 请求头映射。
+   *
+   * Optional custom HTTP request headers.
+   */
   val headers: Map<String, String>? = null,
+  /**
+   * 本次打开是否启用缓存。
+   *
+   * Whether caching is enabled for this open request.
+   */
   val enableCache: Boolean? = null
 )
  {
@@ -381,12 +554,38 @@ data class OpenMediaRequest (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * 不起播探测媒体总时长的请求参数对象。
+ *
+ * Request payload for probing media duration without starting playback.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 @Keep
 data class DurationProbeRequest (
+  /**
+   * 目标媒体地址。
+   *
+   * Target media URL or local file path.
+   */
   val url: String,
+  /**
+   * 探测超时时间（毫秒）。
+   *
+   * Probe timeout in milliseconds.
+   */
   val timeoutMs: Long,
+  /**
+   * 可选缓存键。
+   *
+   * Optional cache key.
+   */
   val cacheKey: String? = null,
+  /**
+   * 可选自定义 HTTP 请求头。
+   *
+   * Optional custom HTTP request headers.
+   */
   val headers: Map<String, String>? = null
 )
  {
@@ -431,15 +630,56 @@ data class DurationProbeRequest (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * 不起播抽取视频候选封面帧的请求参数对象。
+ *
+ * Request payload for extracting candidate video cover frames without playback.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 @Keep
 data class CoverExtractRequest (
+  /**
+   * 目标媒体地址。
+   *
+   * Target media URL or local file path.
+   */
   val url: String,
+  /**
+   * 期望返回的封面帧数量。
+   *
+   * Desired number of returned cover frames.
+   */
   val count: Long,
+  /**
+   * 内部采样候选帧总数。
+   *
+   * Total number of candidate timestamps sampled.
+   */
   val candidates: Long,
+  /**
+   * 过滤暗帧/黑帧的最小平均亮度阈值（`0.0..1.0`）。
+   *
+   * Minimum average brightness threshold (`0.0..1.0`) to reject dark frames.
+   */
   val minBrightness: Double,
+  /**
+   * 提取出的封面图落盘目录。
+   *
+   * Output directory where extracted cover PNG files are saved.
+   */
   val outputDir: String,
+  /**
+   * 可选缓存键。
+   *
+   * Optional cache key.
+   */
   val cacheKey: String? = null,
+  /**
+   * 可选自定义 HTTP 请求头。
+   *
+   * Optional custom HTTP request headers.
+   */
   val headers: Map<String, String>? = null
 )
  {
@@ -493,11 +733,32 @@ data class CoverExtractRequest (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * 单张抽取出的视频封面候选帧数据。
+ *
+ * Metadata and file location of a single extracted candidate cover frame.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 @Keep
 data class CoverFrameData (
+  /**
+   * 封面图文件路径或 Data URI。
+   *
+   * Cover image file path or Data URI.
+   */
   val path: String,
+  /**
+   * 帧采样位置（毫秒）。
+   *
+   * Frame timestamp in milliseconds.
+   */
   val positionMs: Long,
+  /**
+   * 画面 Rec.601 平均亮度（`0.0..1.0`）。
+   *
+   * Average Rec.601 frame luminance (`0.0..1.0`).
+   */
   val brightness: Double
 )
  {
@@ -539,10 +800,26 @@ data class CoverFrameData (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * 视频当前画面截图结果数据。
+ *
+ * Result payload returned by a video snapshot capture.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 @Keep
 data class SnapshotData (
+  /**
+   * PNG 编码的截图二进制字节。
+   *
+   * PNG-encoded snapshot image bytes.
+   */
   val bytes: ByteArray? = null,
+  /**
+   * Base64 编码的 Data URI 字符串。
+   *
+   * Base64-encoded Data URI string.
+   */
   val dataUri: String? = null
 )
  {
@@ -581,13 +858,117 @@ data class SnapshotData (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * 同步至原生缓存引擎的全局磁盘缓存与多线程分片下载配置请求。
+ *
+ * Global disk cache and multi-threaded segmented download configuration synced to native engines.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 @Keep
 data class CacheConfigRequest (
+  /**
+   * 是否全局启用磁盘缓存。
+   *
+   * Whether disk caching is globally enabled.
+   */
   val enabled: Boolean,
+  /**
+   * 磁盘缓存总容量上限（字节）。
+   *
+   * Maximum total disk cache capacity in bytes.
+   */
   val maxCacheBytes: Long,
+  /**
+   * 单个文件允许写入缓存的最大字节数。
+   *
+   * Maximum single-file size in bytes eligible for caching.
+   */
   val maxSingleFileBytes: Long,
-  val cacheDir: String? = null
+  /**
+   * 可选自定义缓存根目录路径。
+   *
+   * Optional custom cache root directory path.
+   */
+  val cacheDir: String? = null,
+  /**
+   * 是否启用多线程分片并发下载。
+   *
+   * Whether multi-threaded segmented downloading is enabled.
+   */
+  val enableSegmentedDownload: Boolean,
+  /**
+   * 单媒体最大并发下载线程数（`1..16`，默认 `3`）。
+   *
+   * Maximum concurrent download threads per media item (`1..16`, default `3`).
+   */
+  val concurrentDownloadThreads: Long,
+  /**
+   * 固定分片大小（字节，默认 2 MiB）。
+   *
+   * Fixed segment size in bytes (default 2 MiB).
+   */
+  val segmentSizeBytes: Long,
+  /**
+   * 启用多线程分片下载的最小文件体积阈值（字节，默认 4 MiB）。
+   *
+   * Minimum file size in bytes required to activate segmented mode (default 4 MiB).
+   */
+  val minSegmentedFileSizeBytes: Long,
+  /**
+   * 播放游标前方并发预取的分片数量（默认 `3`）。
+   *
+   * Number of lookahead segments ahead of the playback cursor to prefetch (default `3`).
+   */
+  val prefetchAheadSegments: Long,
+  /**
+   * HTTP 建立连接超时时长（毫秒，默认 `15000`）。
+   *
+   * HTTP connection timeout in milliseconds (default `15000`).
+   */
+  val connectTimeoutMs: Long,
+  /**
+   * HTTP 读取分片数据超时时长（毫秒，默认 `20000`）。
+   *
+   * HTTP socket read timeout in milliseconds (default `20000`).
+   */
+  val readTimeoutMs: Long,
+  /**
+   * 单分片遭遇瞬时错误时的最大重试次数（默认 `3`）。
+   *
+   * Maximum retry attempts per segment on transient errors (default `3`).
+   */
+  val maxRetryCount: Long,
+  /**
+   * 指数退避重试的基础延迟时间（毫秒，默认 `500`）。
+   *
+   * Base delay in milliseconds for exponential retry backoff (default `500`).
+   */
+  val retryBaseDelayMs: Long,
+  /**
+   * 全局并发预加载任务队列上限（默认 `2`）。
+   *
+   * Global maximum concurrent precache tasks (default `2`).
+   */
+  val maxConcurrentPrecacheTasks: Long,
+  /**
+   * 可选全局默认 HTTP 请求头。
+   *
+   * Optional global default HTTP request headers.
+   */
+  val defaultHeaders: Map<String, String>? = null,
+  /**
+   * 可选缓存过期时间 TTL（毫秒，`null` 表示永不过期）。
+   *
+   * Optional cache entry TTL in milliseconds (`null` means never expire).
+   */
+  val maxCacheAgeMs: Long? = null,
+  /**
+   * 断点续传时是否校验 `ETag` / `Last-Modified` / `Content-Length` 一致性（默认 `true`）。
+   *
+   * Whether to validate `ETag` / `Last-Modified` / `Content-Length` on resume (default `true`).
+   */
+  val validateContentIntegrity: Boolean
 )
  {
   companion object {
@@ -596,7 +977,20 @@ data class CacheConfigRequest (
       val maxCacheBytes = pigeonVar_list[1] as Long
       val maxSingleFileBytes = pigeonVar_list[2] as Long
       val cacheDir = pigeonVar_list[3] as String?
-      return CacheConfigRequest(enabled, maxCacheBytes, maxSingleFileBytes, cacheDir)
+      val enableSegmentedDownload = pigeonVar_list[4] as Boolean
+      val concurrentDownloadThreads = pigeonVar_list[5] as Long
+      val segmentSizeBytes = pigeonVar_list[6] as Long
+      val minSegmentedFileSizeBytes = pigeonVar_list[7] as Long
+      val prefetchAheadSegments = pigeonVar_list[8] as Long
+      val connectTimeoutMs = pigeonVar_list[9] as Long
+      val readTimeoutMs = pigeonVar_list[10] as Long
+      val maxRetryCount = pigeonVar_list[11] as Long
+      val retryBaseDelayMs = pigeonVar_list[12] as Long
+      val maxConcurrentPrecacheTasks = pigeonVar_list[13] as Long
+      val defaultHeaders = pigeonVar_list[14] as Map<String, String>?
+      val maxCacheAgeMs = pigeonVar_list[15] as Long?
+      val validateContentIntegrity = pigeonVar_list[16] as Boolean
+      return CacheConfigRequest(enabled, maxCacheBytes, maxSingleFileBytes, cacheDir, enableSegmentedDownload, concurrentDownloadThreads, segmentSizeBytes, minSegmentedFileSizeBytes, prefetchAheadSegments, connectTimeoutMs, readTimeoutMs, maxRetryCount, retryBaseDelayMs, maxConcurrentPrecacheTasks, defaultHeaders, maxCacheAgeMs, validateContentIntegrity)
     }
   }
   fun toList(): List<Any?> {
@@ -605,6 +999,19 @@ data class CacheConfigRequest (
       maxCacheBytes,
       maxSingleFileBytes,
       cacheDir,
+      enableSegmentedDownload,
+      concurrentDownloadThreads,
+      segmentSizeBytes,
+      minSegmentedFileSizeBytes,
+      prefetchAheadSegments,
+      connectTimeoutMs,
+      readTimeoutMs,
+      maxRetryCount,
+      retryBaseDelayMs,
+      maxConcurrentPrecacheTasks,
+      defaultHeaders,
+      maxCacheAgeMs,
+      validateContentIntegrity,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -615,7 +1022,7 @@ data class CacheConfigRequest (
       return true
     }
     val other = other as CacheConfigRequest
-    return PlayerApiPigeonUtils.deepEquals(this.enabled, other.enabled) && PlayerApiPigeonUtils.deepEquals(this.maxCacheBytes, other.maxCacheBytes) && PlayerApiPigeonUtils.deepEquals(this.maxSingleFileBytes, other.maxSingleFileBytes) && PlayerApiPigeonUtils.deepEquals(this.cacheDir, other.cacheDir)
+    return PlayerApiPigeonUtils.deepEquals(this.enabled, other.enabled) && PlayerApiPigeonUtils.deepEquals(this.maxCacheBytes, other.maxCacheBytes) && PlayerApiPigeonUtils.deepEquals(this.maxSingleFileBytes, other.maxSingleFileBytes) && PlayerApiPigeonUtils.deepEquals(this.cacheDir, other.cacheDir) && PlayerApiPigeonUtils.deepEquals(this.enableSegmentedDownload, other.enableSegmentedDownload) && PlayerApiPigeonUtils.deepEquals(this.concurrentDownloadThreads, other.concurrentDownloadThreads) && PlayerApiPigeonUtils.deepEquals(this.segmentSizeBytes, other.segmentSizeBytes) && PlayerApiPigeonUtils.deepEquals(this.minSegmentedFileSizeBytes, other.minSegmentedFileSizeBytes) && PlayerApiPigeonUtils.deepEquals(this.prefetchAheadSegments, other.prefetchAheadSegments) && PlayerApiPigeonUtils.deepEquals(this.connectTimeoutMs, other.connectTimeoutMs) && PlayerApiPigeonUtils.deepEquals(this.readTimeoutMs, other.readTimeoutMs) && PlayerApiPigeonUtils.deepEquals(this.maxRetryCount, other.maxRetryCount) && PlayerApiPigeonUtils.deepEquals(this.retryBaseDelayMs, other.retryBaseDelayMs) && PlayerApiPigeonUtils.deepEquals(this.maxConcurrentPrecacheTasks, other.maxConcurrentPrecacheTasks) && PlayerApiPigeonUtils.deepEquals(this.defaultHeaders, other.defaultHeaders) && PlayerApiPigeonUtils.deepEquals(this.maxCacheAgeMs, other.maxCacheAgeMs) && PlayerApiPigeonUtils.deepEquals(this.validateContentIntegrity, other.validateContentIntegrity)
   }
 
   override fun hashCode(): Int {
@@ -624,23 +1031,83 @@ data class CacheConfigRequest (
     result = 31 * result + PlayerApiPigeonUtils.deepHash(this.maxCacheBytes)
     result = 31 * result + PlayerApiPigeonUtils.deepHash(this.maxSingleFileBytes)
     result = 31 * result + PlayerApiPigeonUtils.deepHash(this.cacheDir)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.enableSegmentedDownload)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.concurrentDownloadThreads)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.segmentSizeBytes)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.minSegmentedFileSizeBytes)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.prefetchAheadSegments)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.connectTimeoutMs)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.readTimeoutMs)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.maxRetryCount)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.retryBaseDelayMs)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.maxConcurrentPrecacheTasks)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.defaultHeaders)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.maxCacheAgeMs)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.validateContentIntegrity)
     return result
   }
   override fun toString(): String {
-    return "CacheConfigRequest(enabled=$enabled, maxCacheBytes=$maxCacheBytes, maxSingleFileBytes=$maxSingleFileBytes, cacheDir=$cacheDir)"
+    return "CacheConfigRequest(enabled=$enabled, maxCacheBytes=$maxCacheBytes, maxSingleFileBytes=$maxSingleFileBytes, cacheDir=$cacheDir, enableSegmentedDownload=$enableSegmentedDownload, concurrentDownloadThreads=$concurrentDownloadThreads, segmentSizeBytes=$segmentSizeBytes, minSegmentedFileSizeBytes=$minSegmentedFileSizeBytes, prefetchAheadSegments=$prefetchAheadSegments, connectTimeoutMs=$connectTimeoutMs, readTimeoutMs=$readTimeoutMs, maxRetryCount=$maxRetryCount, retryBaseDelayMs=$retryBaseDelayMs, maxConcurrentPrecacheTasks=$maxConcurrentPrecacheTasks, defaultHeaders=$defaultHeaders, maxCacheAgeMs=$maxCacheAgeMs, validateContentIntegrity=$validateContentIntegrity)"
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * 后台预缓存指定网络媒体的请求参数对象。
+ *
+ * Request payload for background precaching of a network media entry.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 @Keep
 data class PrecacheRequest (
+  /**
+   * 目标网络媒体地址。
+   *
+   * Target network media URL.
+   */
   val url: String,
+  /**
+   * 可选 40 位 SHA-1 缓存键。
+   *
+   * Optional 40-character SHA-1 cache key.
+   */
   val cacheKey: String? = null,
+  /**
+   * 可选缓存根目录路径。
+   *
+   * Optional cache root directory path.
+   */
   val cacheDir: String? = null,
+  /**
+   * 可选自定义 HTTP 请求头。
+   *
+   * Optional custom HTTP request headers.
+   */
   val headers: Map<String, String>? = null,
+  /**
+   * 可选预加载字节数上限（`null` 表示完整下载）。
+   *
+   * Optional byte limit for head precaching (`null` for full file).
+   */
   val preloadBytes: Long? = null,
+  /**
+   * 单文件缓存上限（字节）。
+   *
+   * Maximum single-file size in bytes.
+   */
   val maxSingleFileBytes: Long,
-  val maxCacheBytes: Long
+  /**
+   * 缓存总容量上限（字节）。
+   *
+   * Maximum total cache capacity in bytes.
+   */
+  val maxCacheBytes: Long,
+  /**
+   * 是否忽略全局 `enabled == false` 强制允许本次单源预热。
+   *
+   * Whether to honor per-source `enableCache: true` even when global caching is disabled.
+   */
+  val forceEnable: Boolean
 )
  {
   companion object {
@@ -652,7 +1119,8 @@ data class PrecacheRequest (
       val preloadBytes = pigeonVar_list[4] as Long?
       val maxSingleFileBytes = pigeonVar_list[5] as Long
       val maxCacheBytes = pigeonVar_list[6] as Long
-      return PrecacheRequest(url, cacheKey, cacheDir, headers, preloadBytes, maxSingleFileBytes, maxCacheBytes)
+      val forceEnable = pigeonVar_list[7] as Boolean
+      return PrecacheRequest(url, cacheKey, cacheDir, headers, preloadBytes, maxSingleFileBytes, maxCacheBytes, forceEnable)
     }
   }
   fun toList(): List<Any?> {
@@ -664,6 +1132,7 @@ data class PrecacheRequest (
       preloadBytes,
       maxSingleFileBytes,
       maxCacheBytes,
+      forceEnable,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -674,7 +1143,7 @@ data class PrecacheRequest (
       return true
     }
     val other = other as PrecacheRequest
-    return PlayerApiPigeonUtils.deepEquals(this.url, other.url) && PlayerApiPigeonUtils.deepEquals(this.cacheKey, other.cacheKey) && PlayerApiPigeonUtils.deepEquals(this.cacheDir, other.cacheDir) && PlayerApiPigeonUtils.deepEquals(this.headers, other.headers) && PlayerApiPigeonUtils.deepEquals(this.preloadBytes, other.preloadBytes) && PlayerApiPigeonUtils.deepEquals(this.maxSingleFileBytes, other.maxSingleFileBytes) && PlayerApiPigeonUtils.deepEquals(this.maxCacheBytes, other.maxCacheBytes)
+    return PlayerApiPigeonUtils.deepEquals(this.url, other.url) && PlayerApiPigeonUtils.deepEquals(this.cacheKey, other.cacheKey) && PlayerApiPigeonUtils.deepEquals(this.cacheDir, other.cacheDir) && PlayerApiPigeonUtils.deepEquals(this.headers, other.headers) && PlayerApiPigeonUtils.deepEquals(this.preloadBytes, other.preloadBytes) && PlayerApiPigeonUtils.deepEquals(this.maxSingleFileBytes, other.maxSingleFileBytes) && PlayerApiPigeonUtils.deepEquals(this.maxCacheBytes, other.maxCacheBytes) && PlayerApiPigeonUtils.deepEquals(this.forceEnable, other.forceEnable)
   }
 
   override fun hashCode(): Int {
@@ -686,18 +1155,40 @@ data class PrecacheRequest (
     result = 31 * result + PlayerApiPigeonUtils.deepHash(this.preloadBytes)
     result = 31 * result + PlayerApiPigeonUtils.deepHash(this.maxSingleFileBytes)
     result = 31 * result + PlayerApiPigeonUtils.deepHash(this.maxCacheBytes)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.forceEnable)
     return result
   }
   override fun toString(): String {
-    return "PrecacheRequest(url=$url, cacheKey=$cacheKey, cacheDir=$cacheDir, headers=$headers, preloadBytes=$preloadBytes, maxSingleFileBytes=$maxSingleFileBytes, maxCacheBytes=$maxCacheBytes)"
+    return "PrecacheRequest(url=$url, cacheKey=$cacheKey, cacheDir=$cacheDir, headers=$headers, preloadBytes=$preloadBytes, maxSingleFileBytes=$maxSingleFileBytes, maxCacheBytes=$maxCacheBytes, forceEnable=$forceEnable)"
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * 查询或删除单条磁盘缓存记录的请求参数对象。
+ *
+ * Request payload identifying a single cache entry for query or removal.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 @Keep
 data class CacheEntryRequest (
+  /**
+   * 媒体原始 URL。
+   *
+   * Original media URL.
+   */
   val url: String,
+  /**
+   * 可选 40 位 SHA-1 缓存键。
+   *
+   * Optional 40-character SHA-1 cache key.
+   */
   val cacheKey: String? = null,
+  /**
+   * 可选缓存根目录路径。
+   *
+   * Optional cache root directory path.
+   */
   val cacheDir: String? = null
 )
  {
@@ -739,17 +1230,301 @@ data class CacheEntryRequest (
   }
 }
 
-/** Generated class from Pigeon that represents data sent in messages. */
+/**
+ * 单条媒体缓存的当前状态与分片落盘快照数据。
+ *
+ * Snapshot of the current on-disk cache state and segment counts for a media entry.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+@Keep
+data class CacheStatusData (
+  /**
+   * 40 位十六进制 SHA-1 缓存键。
+   *
+   * 40-character hexadecimal SHA-1 cache key.
+   */
+  val cacheKey: String,
+  /**
+   * 当前缓存状态。
+   *
+   * Current cache entry state.
+   */
+  val state: NativeCacheState,
+  /**
+   * 当前已落盘的有效字节数。
+   *
+   * Number of valid cached bytes currently on disk.
+   */
+  val cachedBytes: Long,
+  /**
+   * 媒体总字节数（未知时为 `null`）。
+   *
+   * Total media size in bytes, or `null` when unknown.
+   */
+  val totalBytes: Long? = null,
+  /**
+   * 已完成的分片数量。
+   *
+   * Number of completed segments.
+   */
+  val completedSegments: Long,
+  /**
+   * 总分片数量（未知时为 `null`）。
+   *
+   * Total number of segments, or `null` when unknown.
+   */
+  val totalSegments: Long? = null,
+  /**
+   * 最近修改时间（Unix 毫秒时间戳）。
+   *
+   * Last modification timestamp in Unix epoch milliseconds.
+   */
+  val lastModifiedMs: Long? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): CacheStatusData {
+      val cacheKey = pigeonVar_list[0] as String
+      val state = pigeonVar_list[1] as NativeCacheState
+      val cachedBytes = pigeonVar_list[2] as Long
+      val totalBytes = pigeonVar_list[3] as Long?
+      val completedSegments = pigeonVar_list[4] as Long
+      val totalSegments = pigeonVar_list[5] as Long?
+      val lastModifiedMs = pigeonVar_list[6] as Long?
+      return CacheStatusData(cacheKey, state, cachedBytes, totalBytes, completedSegments, totalSegments, lastModifiedMs)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      cacheKey,
+      state,
+      cachedBytes,
+      totalBytes,
+      completedSegments,
+      totalSegments,
+      lastModifiedMs,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as CacheStatusData
+    return PlayerApiPigeonUtils.deepEquals(this.cacheKey, other.cacheKey) && PlayerApiPigeonUtils.deepEquals(this.state, other.state) && PlayerApiPigeonUtils.deepEquals(this.cachedBytes, other.cachedBytes) && PlayerApiPigeonUtils.deepEquals(this.totalBytes, other.totalBytes) && PlayerApiPigeonUtils.deepEquals(this.completedSegments, other.completedSegments) && PlayerApiPigeonUtils.deepEquals(this.totalSegments, other.totalSegments) && PlayerApiPigeonUtils.deepEquals(this.lastModifiedMs, other.lastModifiedMs)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.cacheKey)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.state)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.cachedBytes)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.totalBytes)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.completedSegments)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.totalSegments)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.lastModifiedMs)
+    return result
+  }
+  override fun toString(): String {
+    return "CacheStatusData(cacheKey=$cacheKey, state=$state, cachedBytes=$cachedBytes, totalBytes=$totalBytes, completedSegments=$completedSegments, totalSegments=$totalSegments, lastModifiedMs=$lastModifiedMs)"
+  }
+}
+
+/**
+ * 后台预加载实时进度推送数据。
+ *
+ * Real-time background precache progress event payload pushed from native to Flutter.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+@Keep
+data class CacheProgressData (
+  /**
+   * 目标网络媒体 URL。
+   *
+   * Target network media URL.
+   */
+  val url: String,
+  /**
+   * 40 位十六进制 SHA-1 缓存键。
+   *
+   * 40-character hexadecimal SHA-1 cache key.
+   */
+  val cacheKey: String,
+  /**
+   * 当前缓存状态。
+   *
+   * Current cache state.
+   */
+  val state: NativeCacheState,
+  /**
+   * 当前已缓存字节数。
+   *
+   * Total cached bytes so far.
+   */
+  val cachedBytes: Long,
+  /**
+   * 媒体总字节数（未知时为 `null`）。
+   *
+   * Total media length in bytes, or `null` if unknown.
+   */
+  val totalBytes: Long? = null,
+  /**
+   * 已完成分片数。
+   *
+   * Number of completed segments.
+   */
+  val completedSegments: Long,
+  /**
+   * 总分片数（未知时为 `null`）。
+   *
+   * Total number of segments, or `null` if unknown.
+   */
+  val totalSegments: Long? = null,
+  /**
+   * 当前活跃并发下载线程数。
+   *
+   * Number of currently active download threads.
+   */
+  val activeThreads: Long,
+  /**
+   * 当前估算下载速率（字节/秒）。
+   *
+   * Rolling download throughput in bytes per second.
+   */
+  val bytesPerSecond: Double,
+  /**
+   * 失败时的错误描述信息。
+   *
+   * Optional error message if the precache task failed.
+   */
+  val errorMessage: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): CacheProgressData {
+      val url = pigeonVar_list[0] as String
+      val cacheKey = pigeonVar_list[1] as String
+      val state = pigeonVar_list[2] as NativeCacheState
+      val cachedBytes = pigeonVar_list[3] as Long
+      val totalBytes = pigeonVar_list[4] as Long?
+      val completedSegments = pigeonVar_list[5] as Long
+      val totalSegments = pigeonVar_list[6] as Long?
+      val activeThreads = pigeonVar_list[7] as Long
+      val bytesPerSecond = pigeonVar_list[8] as Double
+      val errorMessage = pigeonVar_list[9] as String?
+      return CacheProgressData(url, cacheKey, state, cachedBytes, totalBytes, completedSegments, totalSegments, activeThreads, bytesPerSecond, errorMessage)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      url,
+      cacheKey,
+      state,
+      cachedBytes,
+      totalBytes,
+      completedSegments,
+      totalSegments,
+      activeThreads,
+      bytesPerSecond,
+      errorMessage,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as CacheProgressData
+    return PlayerApiPigeonUtils.deepEquals(this.url, other.url) && PlayerApiPigeonUtils.deepEquals(this.cacheKey, other.cacheKey) && PlayerApiPigeonUtils.deepEquals(this.state, other.state) && PlayerApiPigeonUtils.deepEquals(this.cachedBytes, other.cachedBytes) && PlayerApiPigeonUtils.deepEquals(this.totalBytes, other.totalBytes) && PlayerApiPigeonUtils.deepEquals(this.completedSegments, other.completedSegments) && PlayerApiPigeonUtils.deepEquals(this.totalSegments, other.totalSegments) && PlayerApiPigeonUtils.deepEquals(this.activeThreads, other.activeThreads) && PlayerApiPigeonUtils.deepEquals(this.bytesPerSecond, other.bytesPerSecond) && PlayerApiPigeonUtils.deepEquals(this.errorMessage, other.errorMessage)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.url)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.cacheKey)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.state)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.cachedBytes)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.totalBytes)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.completedSegments)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.totalSegments)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.activeThreads)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.bytesPerSecond)
+    result = 31 * result + PlayerApiPigeonUtils.deepHash(this.errorMessage)
+    return result
+  }
+  override fun toString(): String {
+    return "CacheProgressData(url=$url, cacheKey=$cacheKey, state=$state, cachedBytes=$cachedBytes, totalBytes=$totalBytes, completedSegments=$completedSegments, totalSegments=$totalSegments, activeThreads=$activeThreads, bytesPerSecond=$bytesPerSecond, errorMessage=$errorMessage)"
+  }
+}
+
+/**
+ * 原生播放器上报至 Flutter 的通用事件载荷。
+ *
+ * Generic event payload emitted by the native player to Flutter.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
 @Keep
 data class PlayerEventData (
+  /**
+   * 事件类型标识。
+   *
+   * Event kind discriminator.
+   */
   val kind: NativePlayerEventType,
+  /**
+   * 整型载荷（位置/缓冲/时长，单位毫秒）。
+   *
+   * Integer value payload (position/buffered/duration in ms).
+   */
   val intValue: Long? = null,
+  /**
+   * 布尔载荷（播放中/缓冲中）。
+   *
+   * Boolean value payload (playing/buffering).
+   */
   val boolValue: Boolean? = null,
+  /**
+   * 文本消息（错误原因等）。
+   *
+   * Optional error or diagnostic message.
+   */
   val message: String? = null,
+  /**
+   * 视频固有宽度（像素）。
+   *
+   * Intrinsic video width in pixels.
+   */
   val width: Double? = null,
+  /**
+   * 视频固有高度（像素）。
+   *
+   * Intrinsic video height in pixels.
+   */
   val height: Double? = null,
+  /**
+   * 视频旋转角度（`0`/`90`/`180`/`270`）。
+   *
+   * Video rotation angle in degrees (`0`/`90`/`180`/`270`).
+   */
   val rotationDegrees: Long? = null,
+  /**
+   * 当前无线投屏状态。
+   *
+   * Current wireless cast state.
+   */
   val castState: NativeCastState? = null,
+  /**
+   * 已连接的无线投屏设备名称。
+   *
+   * Name of the connected cast receiver device.
+   */
   val castDeviceName: String? = null
 )
  {
@@ -827,46 +1602,61 @@ private open class PlayerApiPigeonCodec : StandardMessageCodec() {
         }
       }
       132.toByte() -> {
-        (readValue(buffer) as? List<Any?>)?.let {
-          OpenMediaRequest.fromList(it)
+        (readValue(buffer) as Long?)?.let {
+          NativeCacheState.ofRaw(it.toInt())
         }
       }
       133.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          DurationProbeRequest.fromList(it)
+          OpenMediaRequest.fromList(it)
         }
       }
       134.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          CoverExtractRequest.fromList(it)
+          DurationProbeRequest.fromList(it)
         }
       }
       135.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          CoverFrameData.fromList(it)
+          CoverExtractRequest.fromList(it)
         }
       }
       136.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          SnapshotData.fromList(it)
+          CoverFrameData.fromList(it)
         }
       }
       137.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          CacheConfigRequest.fromList(it)
+          SnapshotData.fromList(it)
         }
       }
       138.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PrecacheRequest.fromList(it)
+          CacheConfigRequest.fromList(it)
         }
       }
       139.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          CacheEntryRequest.fromList(it)
+          PrecacheRequest.fromList(it)
         }
       }
       140.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          CacheEntryRequest.fromList(it)
+        }
+      }
+      141.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          CacheStatusData.fromList(it)
+        }
+      }
+      142.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          CacheProgressData.fromList(it)
+        }
+      }
+      143.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           PlayerEventData.fromList(it)
         }
@@ -888,40 +1678,52 @@ private open class PlayerApiPigeonCodec : StandardMessageCodec() {
         stream.write(131)
         writeValue(stream, value.raw.toLong())
       }
-      is OpenMediaRequest -> {
+      is NativeCacheState -> {
         stream.write(132)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw.toLong())
       }
-      is DurationProbeRequest -> {
+      is OpenMediaRequest -> {
         stream.write(133)
         writeValue(stream, value.toList())
       }
-      is CoverExtractRequest -> {
+      is DurationProbeRequest -> {
         stream.write(134)
         writeValue(stream, value.toList())
       }
-      is CoverFrameData -> {
+      is CoverExtractRequest -> {
         stream.write(135)
         writeValue(stream, value.toList())
       }
-      is SnapshotData -> {
+      is CoverFrameData -> {
         stream.write(136)
         writeValue(stream, value.toList())
       }
-      is CacheConfigRequest -> {
+      is SnapshotData -> {
         stream.write(137)
         writeValue(stream, value.toList())
       }
-      is PrecacheRequest -> {
+      is CacheConfigRequest -> {
         stream.write(138)
         writeValue(stream, value.toList())
       }
-      is CacheEntryRequest -> {
+      is PrecacheRequest -> {
         stream.write(139)
         writeValue(stream, value.toList())
       }
-      is PlayerEventData -> {
+      is CacheEntryRequest -> {
         stream.write(140)
+        writeValue(stream, value.toList())
+      }
+      is CacheStatusData -> {
+        stream.write(141)
+        writeValue(stream, value.toList())
+      }
+      is CacheProgressData -> {
+        stream.write(142)
+        writeValue(stream, value.toList())
+      }
+      is PlayerEventData -> {
+        stream.write(143)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -958,32 +1760,185 @@ private object PlayerApiPigeonInteropCodec : PlayerApiPigeonCodec() {
 val PlayerHostApiInstances: MutableMap<String, MutableList<PlayerHostApiRegistrar>> = mutableMapOf()
 @Keep
 interface PlayerHostApi {
+  /**
+   * 创建原生播放器实例并返回纹理 ID（PlatformView 平台返回 `0`）。
+   *
+   * Creates the native player instance and returns a texture ID (`0` for PlatformView).
+   */
   suspend fun create(): Long
+  /**
+   * 打开指定媒体播放源请求 [request]。
+   *
+   * Opens the media source described by [request].
+   */
   suspend fun open(request: OpenMediaRequest)
+  /**
+   * 开始或恢复播放。
+   *
+   * Starts or resumes playback.
+   */
   fun play()
+  /**
+   * 暂停播放。
+   *
+   * Pauses playback.
+   */
   fun pause()
+  /**
+   * 跳转至指定时间位置 [positionMs]（毫秒）。
+   *
+   * Seeks to [positionMs] in milliseconds.
+   */
   fun seek(positionMs: Long)
+  /**
+   * 设置播放音量 [volume]（`0.0..1.0`）。
+   *
+   * Sets audio output [volume] (`0.0..1.0`).
+   */
   fun setVolume(volume: Double)
+  /**
+   * 设置播放倍速 [speed]。
+   *
+   * Sets playback rate [speed].
+   */
   fun setSpeed(speed: Double)
+  /**
+   * 设置视频画面宽高比适应模式 [mode]。
+   *
+   * Sets video scaling [mode].
+   */
   fun setAspectRatioMode(mode: NativeAspectRatioMode)
+  /**
+   * 上报 Flutter 视频视图尺寸与像素比（供桌面纹理渲染适配）。
+   *
+   * Reports Flutter view [width], [height], and [devicePixelRatio] to native hosts.
+   */
   fun setVideoViewSize(width: Double, height: Double, devicePixelRatio: Double)
+  /**
+   * 唤起系统原生无线投屏选择器。
+   *
+   * Presents the native wireless cast route picker.
+   */
   fun showCastPicker()
+  /**
+   * 停止无线投屏并恢复本地播放。
+   *
+   * Disconnects wireless casting and returns playback locally.
+   */
   fun stopCasting()
+  /**
+   * 释放底层原生播放器资源。
+   *
+   * Disposes the native player and frees its resources.
+   */
   fun dispose()
+  /**
+   * 读取当前屏幕亮度（`0.0..1.0`）。
+   *
+   * Reads current screen brightness (`0.0..1.0`).
+   */
   fun getBrightness(): Double
+  /**
+   * 设置当前屏幕亮度 [value]（`0.0..1.0`）。
+   *
+   * Sets current screen brightness to [value] (`0.0..1.0`).
+   */
   fun setBrightness(value: Double)
+  /**
+   * 切换原生桌面窗口全屏状态 [value]。
+   *
+   * Toggles native desktop window fullscreen state to [value].
+   */
   fun setWindowFullscreen(value: Boolean)
+  /**
+   * 截取当前视频画面帧，返回 [SnapshotData]（失败返回 `null`）。
+   *
+   * Captures the current video frame as [SnapshotData], or `null` if unavailable.
+   */
   suspend fun takeSnapshot(): SnapshotData?
+  /**
+   * 不起播探测媒体总时长（毫秒），失败或超时返回 `null`。
+   *
+   * Probes total media duration in milliseconds for [request], or `null` on failure/timeout.
+   */
   suspend fun getDuration(request: DurationProbeRequest): Long?
+  /**
+   * 不起播抽取非黑候选封面帧列表。
+   *
+   * Extracts non-black candidate cover frames for [request].
+   */
   suspend fun extractCovers(request: CoverExtractRequest): List<CoverFrameData>
+  /**
+   * 同步全局缓存配置 [request] 至原生缓存引擎。
+   *
+   * Synchronizes global cache configuration [request] to the native cache engine.
+   */
   suspend fun configureCache(request: CacheConfigRequest)
+  /**
+   * 启动后台预缓存任务 [request]。
+   *
+   * Starts a background precache task for [request].
+   */
   suspend fun precache(request: PrecacheRequest)
+  /**
+   * 取消指定 [cacheKey] 对应的进行中预缓存任务。
+   *
+   * Cancels an active precache task matching [cacheKey].
+   */
   fun cancelPrecache(cacheKey: String)
+  /**
+   * 取消全部活跃与排队中的后台预缓存任务。
+   *
+   * Cancels all active and queued background precache tasks.
+   */
+  fun cancelAllPrecaches()
+  /**
+   * 查询 [request] 对应的媒体是否已完成 100% 本地缓存。
+   *
+   * Returns `true` if the entry in [request] is 100% cached on disk.
+   */
   suspend fun isCached(request: CacheEntryRequest): Boolean
+  /**
+   * 查询 [request] 对应的媒体缓存详细状态与分片进度快照。
+   *
+   * Returns a detailed [CacheStatusData] snapshot for the entry in [request].
+   */
+  suspend fun getCacheStatus(request: CacheEntryRequest): CacheStatusData
+  /**
+   * 获取指定缓存目录 [cacheDir] 当前占用的总字节数。
+   *
+   * Returns total disk bytes used under [cacheDir] (or the active default directory).
+   */
   suspend fun getCacheSize(cacheDir: String?): Long
+  /**
+   * 删除 [request] 对应的单条磁盘缓存记录。
+   *
+   * Removes the single cached entry identified by [request].
+   */
   suspend fun removeCache(request: CacheEntryRequest)
+  /**
+   * 清空指定缓存目录 [cacheDir] 下的所有非活跃缓存。
+   *
+   * Clears all non-pinned cached entries under [cacheDir].
+   */
   suspend fun clearCache(cacheDir: String?)
+  /**
+   * 清理所有超过 TTL（`maxCacheAge`）且未被固定的过期缓存，返回释放的字节总数。
+   *
+   * Purges all non-pinned cached entries older than `maxCacheAge` and returns total freed bytes.
+   */
+  suspend fun clearExpiredCache(cacheDir: String?): Long
+  /**
+   * 引用计数加一，固定 [cacheKey] 防止活跃播放期间被 LRU 淘汰。
+   *
+   * Increments the pin reference count for [cacheKey] to protect it from LRU eviction.
+   */
   fun pinCacheKey(cacheKey: String)
+  /**
+   * 引用计数减一，归零后解除 [cacheKey] 的 LRU 淘汰保护。
+   *
+   * Decrements the pin reference count for [cacheKey], releasing protection at zero.
+   */
   fun unpinCacheKey(cacheKey: String)
 }
 @Keep
@@ -1340,12 +2295,34 @@ class PlayerHostApiRegistrar private constructor(private val engineKey: Long) {
       }
     }
   }
+  fun cancelAllPrecaches() {
+    val pigeonVar_api = this.api ?: throw FlutterError("unregistered-instance", "PlayerHostApi has not been registered.")
+    try {
+      pigeonVar_api.cancelAllPrecaches()
+    } catch (e: FlutterError) {
+      throw FlutterError(e.code, e.message, PlayerApiPigeonInteropCodec.encodeOrNull(e.details)).apply {
+        stackTrace = e.stackTrace
+      }
+    }
+  }
   suspend fun isCached(pigeonVar_args: ByteArray): Boolean {
     val pigeonVar_api = this.api ?: throw FlutterError("unregistered-instance", "PlayerHostApi has not been registered.")
     try {
       val pigeonVar_decodedArgs = PlayerApiPigeonInteropCodec.decodeArguments(pigeonVar_args)
       val pigeonVar_arg_request = pigeonVar_decodedArgs[0] as CacheEntryRequest
       return pigeonVar_api.isCached(pigeonVar_arg_request)
+    } catch (e: FlutterError) {
+      throw FlutterError(e.code, e.message, PlayerApiPigeonInteropCodec.encodeOrNull(e.details)).apply {
+        stackTrace = e.stackTrace
+      }
+    }
+  }
+  suspend fun getCacheStatus(pigeonVar_args: ByteArray): ByteArray? {
+    val pigeonVar_api = this.api ?: throw FlutterError("unregistered-instance", "PlayerHostApi has not been registered.")
+    try {
+      val pigeonVar_decodedArgs = PlayerApiPigeonInteropCodec.decodeArguments(pigeonVar_args)
+      val pigeonVar_arg_request = pigeonVar_decodedArgs[0] as CacheEntryRequest
+      return PlayerApiPigeonInteropCodec.encodeOrNull(pigeonVar_api.getCacheStatus(pigeonVar_arg_request))
     } catch (e: FlutterError) {
       throw FlutterError(e.code, e.message, PlayerApiPigeonInteropCodec.encodeOrNull(e.details)).apply {
         stackTrace = e.stackTrace
@@ -1384,6 +2361,16 @@ class PlayerHostApiRegistrar private constructor(private val engineKey: Long) {
       }
     }
   }
+  suspend fun clearExpiredCache(cacheDir: String?): Long {
+    val pigeonVar_api = this.api ?: throw FlutterError("unregistered-instance", "PlayerHostApi has not been registered.")
+    try {
+      return pigeonVar_api.clearExpiredCache(cacheDir)
+    } catch (e: FlutterError) {
+      throw FlutterError(e.code, e.message, PlayerApiPigeonInteropCodec.encodeOrNull(e.details)).apply {
+        stackTrace = e.stackTrace
+      }
+    }
+  }
   fun pinCacheKey(cacheKey: String) {
     val pigeonVar_api = this.api ?: throw FlutterError("unregistered-instance", "PlayerHostApi has not been registered.")
     try {
@@ -1405,7 +2392,14 @@ class PlayerHostApiRegistrar private constructor(private val engineKey: Long) {
     }
   }
 }
-/** Generated class from Pigeon that represents Flutter messages that can be called from Kotlin. */
+/**
+ * 原生宿主向 Flutter 主动推送事件与预缓存进度的 Pigeon 回调接口。
+ *
+ * Pigeon Flutter API invoked by native hosts to push player events, window
+ * fullscreen notifications, and background precache progress updates.
+ *
+ * Generated class from Pigeon that represents Flutter messages that can be called from Kotlin.
+ */
 /** A registered [PlayerFlutterApi] and the keys of the engine it belongs to. */
 class PlayerFlutterApiRegistration(val api: PlayerFlutterApi, val engineId: Long, val affinityKey: Long)
 
@@ -1498,8 +2492,24 @@ class PlayerFlutterApiRegistrar() {
   }
 }
 interface PlayerFlutterApi {
+  /**
+   * 推送播放器生命周期与状态事件 [event]。
+   *
+   * Dispatches a native player lifecycle or state [event] to Flutter.
+   */
   suspend fun onPlayerEvent(event: PlayerEventData)
+  /**
+   * 推送原生桌面窗口全屏状态变更 [isFullscreen]。
+   *
+   * Dispatches a native desktop window fullscreen change [isFullscreen] to Flutter.
+   */
   suspend fun onWindowFullscreen(isFullscreen: Boolean)
+  /**
+   * 推送后台预加载实时进度更新 [progress]。
+   *
+   * Dispatches a real-time background precache [progress] update to Flutter.
+   */
+  suspend fun onCacheProgress(progress: CacheProgressData)
 }
 
 /**
@@ -1513,6 +2523,7 @@ interface PlayerFlutterApi {
 interface PlayerFlutterApiBridge {
   suspend fun onPlayerEvent(pigeonVar_args: ByteArray)
   suspend fun onWindowFullscreen(isFullscreen: Boolean)
+  suspend fun onCacheProgress(pigeonVar_args: ByteArray)
 }
 
 private class PlayerFlutterApiBridgeAdapter(val bridge: PlayerFlutterApiBridge) : PlayerFlutterApi {
@@ -1523,5 +2534,9 @@ private class PlayerFlutterApiBridgeAdapter(val bridge: PlayerFlutterApiBridge) 
   override suspend fun onWindowFullscreen(isFullscreen: Boolean)
  {
     this.bridge.onWindowFullscreen(isFullscreen)
+  }
+  override suspend fun onCacheProgress(progress: CacheProgressData)
+ {
+    this.bridge.onCacheProgress(PlayerApiPigeonInteropCodec.encode(listOf<Any?>(progress)))
   }
 }

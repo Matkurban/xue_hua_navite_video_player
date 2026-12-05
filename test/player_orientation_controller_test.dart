@@ -182,13 +182,18 @@ void main() {
         ),
       );
 
+      final Finder viewportTransform = find.descendant(
+        of: find.byType(WebOrientationViewport),
+        matching: find.byType(Transform),
+      );
+
       // Not fullscreen -> no Transform.rotate wrapper.
-      expect(find.byType(Transform), findsNothing);
+      expect(viewportTransform, findsNothing);
 
       // Enter fullscreen -> rotates to landscapeLeft (+90 deg).
       await controller.enterFullscreen(landscapeVideo: true);
       await tester.pumpAndSettle();
-      expect(find.byType(Transform), findsOneWidget);
+      expect(viewportTransform, findsOneWidget);
       expect(controller.cssRotationRadians.value, greaterThan(0.0));
 
       // Flip to landscapeRight -> rotates to -90 deg.
@@ -199,7 +204,7 @@ void main() {
       // Exit fullscreen -> returns to normal unrotated viewport.
       await controller.exitFullscreen();
       await tester.pumpAndSettle();
-      expect(find.byType(Transform), findsNothing);
+      expect(viewportTransform, findsNothing);
 
       controller.dispose();
       platform.dispose();

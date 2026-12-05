@@ -13,7 +13,6 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
 import 'package:jni/jni.dart';
 import 'package:objective_c/objective_c.dart';
-
 import './player_api.g.dart';
 import './player_api.g.ffi.dart' as ffi_bridge;
 import './player_api.g.jni.dart' as jni_bridge;
@@ -100,7 +99,9 @@ class _PigeonJniCodec {
   static JObject get _kotlinUnit {
     final JClass unitClass = JClass.forName('kotlin/Unit');
     try {
-      return unitClass.staticFieldId('INSTANCE', 'Lkotlin/Unit;').get(unitClass, JObject.type);
+      return unitClass
+          .staticFieldId('INSTANCE', 'Lkotlin/Unit;')
+          .get(unitClass, JObject.type);
     } finally {
       unitClass.release();
     }
@@ -125,10 +126,13 @@ class _PigeonJniCodec {
   static final JClass _classCacheConfigRequest = jni_bridge.CacheConfigRequest.type.jClass;
   static final JClass _classPrecacheRequest = jni_bridge.PrecacheRequest.type.jClass;
   static final JClass _classCacheEntryRequest = jni_bridge.CacheEntryRequest.type.jClass;
+  static final JClass _classCacheStatusData = jni_bridge.CacheStatusData.type.jClass;
+  static final JClass _classCacheProgressData = jni_bridge.CacheProgressData.type.jClass;
   static final JClass _classPlayerEventData = jni_bridge.PlayerEventData.type.jClass;
   static final JClass _classNativeAspectRatioMode = jni_bridge.NativeAspectRatioMode.type.jClass;
   static final JClass _classNativeCastState = jni_bridge.NativeCastState.type.jClass;
   static final JClass _classNativePlayerEventType = jni_bridge.NativePlayerEventType.type.jClass;
+  static final JClass _classNativeCacheState = jni_bridge.NativeCacheState.type.jClass;
   static Object? readValue(JObject? value) {
     if (value == null) {
       return null;
@@ -171,52 +175,40 @@ class _PigeonJniCodec {
         entryValue?.release();
       }
       return res;
-    } else if (value.isInstanceOf(_classOpenMediaRequest)) {
-      return PigeonInternalOpenMediaRequestNativeInterop.fromJni(
-        value as jni_bridge.OpenMediaRequest,
-      );
-    } else if (value.isInstanceOf(_classDurationProbeRequest)) {
-      return PigeonInternalDurationProbeRequestNativeInterop.fromJni(
-        value as jni_bridge.DurationProbeRequest,
-      );
-    } else if (value.isInstanceOf(_classCoverExtractRequest)) {
-      return PigeonInternalCoverExtractRequestNativeInterop.fromJni(
-        value as jni_bridge.CoverExtractRequest,
-      );
-    } else if (value.isInstanceOf(_classCoverFrameData)) {
+          } else if (value.isInstanceOf(_classOpenMediaRequest)) {
+      return PigeonInternalOpenMediaRequestNativeInterop.fromJni(value as jni_bridge.OpenMediaRequest);
+              } else if (value.isInstanceOf(_classDurationProbeRequest)) {
+      return PigeonInternalDurationProbeRequestNativeInterop.fromJni(value as jni_bridge.DurationProbeRequest);
+              } else if (value.isInstanceOf(_classCoverExtractRequest)) {
+      return PigeonInternalCoverExtractRequestNativeInterop.fromJni(value as jni_bridge.CoverExtractRequest);
+              } else if (value.isInstanceOf(_classCoverFrameData)) {
       return PigeonInternalCoverFrameDataNativeInterop.fromJni(value as jni_bridge.CoverFrameData);
-    } else if (value.isInstanceOf(_classSnapshotData)) {
+              } else if (value.isInstanceOf(_classSnapshotData)) {
       return PigeonInternalSnapshotDataNativeInterop.fromJni(value as jni_bridge.SnapshotData);
-    } else if (value.isInstanceOf(_classCacheConfigRequest)) {
-      return PigeonInternalCacheConfigRequestNativeInterop.fromJni(
-        value as jni_bridge.CacheConfigRequest,
-      );
-    } else if (value.isInstanceOf(_classPrecacheRequest)) {
-      return PigeonInternalPrecacheRequestNativeInterop.fromJni(
-        value as jni_bridge.PrecacheRequest,
-      );
-    } else if (value.isInstanceOf(_classCacheEntryRequest)) {
-      return PigeonInternalCacheEntryRequestNativeInterop.fromJni(
-        value as jni_bridge.CacheEntryRequest,
-      );
-    } else if (value.isInstanceOf(_classPlayerEventData)) {
-      return PigeonInternalPlayerEventDataNativeInterop.fromJni(
-        value as jni_bridge.PlayerEventData,
-      );
-    } else if (value.isInstanceOf(_classNativeAspectRatioMode)) {
-      return PigeonInternalNativeAspectRatioModeNativeInterop.fromJni(
-        value as jni_bridge.NativeAspectRatioMode,
-      );
-    } else if (value.isInstanceOf(_classNativeCastState)) {
-      return PigeonInternalNativeCastStateNativeInterop.fromJni(
-        value as jni_bridge.NativeCastState,
-      );
-    } else if (value.isInstanceOf(_classNativePlayerEventType)) {
-      return PigeonInternalNativePlayerEventTypeNativeInterop.fromJni(
-        value as jni_bridge.NativePlayerEventType,
-      );
+              } else if (value.isInstanceOf(_classCacheConfigRequest)) {
+      return PigeonInternalCacheConfigRequestNativeInterop.fromJni(value as jni_bridge.CacheConfigRequest);
+              } else if (value.isInstanceOf(_classPrecacheRequest)) {
+      return PigeonInternalPrecacheRequestNativeInterop.fromJni(value as jni_bridge.PrecacheRequest);
+              } else if (value.isInstanceOf(_classCacheEntryRequest)) {
+      return PigeonInternalCacheEntryRequestNativeInterop.fromJni(value as jni_bridge.CacheEntryRequest);
+              } else if (value.isInstanceOf(_classCacheStatusData)) {
+      return PigeonInternalCacheStatusDataNativeInterop.fromJni(value as jni_bridge.CacheStatusData);
+              } else if (value.isInstanceOf(_classCacheProgressData)) {
+      return PigeonInternalCacheProgressDataNativeInterop.fromJni(value as jni_bridge.CacheProgressData);
+              } else if (value.isInstanceOf(_classPlayerEventData)) {
+      return PigeonInternalPlayerEventDataNativeInterop.fromJni(value as jni_bridge.PlayerEventData);
+        
+          } else if (value.isInstanceOf(_classNativeAspectRatioMode)) {
+      return PigeonInternalNativeAspectRatioModeNativeInterop.fromJni(value as jni_bridge.NativeAspectRatioMode);
+              } else if (value.isInstanceOf(_classNativeCastState)) {
+      return PigeonInternalNativeCastStateNativeInterop.fromJni(value as jni_bridge.NativeCastState);
+              } else if (value.isInstanceOf(_classNativePlayerEventType)) {
+      return PigeonInternalNativePlayerEventTypeNativeInterop.fromJni(value as jni_bridge.NativePlayerEventType);
+              } else if (value.isInstanceOf(_classNativeCacheState)) {
+      return PigeonInternalNativeCacheStateNativeInterop.fromJni(value as jni_bridge.NativeCacheState);
+        
     } else {
-      throw ArgumentError.value(value);
+    throw ArgumentError.value(value);
     }
   }
 
@@ -241,71 +233,73 @@ class _PigeonJniCodec {
       return _int64ListToJni(value) as T;
     } else if (value is Float64List) {
       return _float64ListToJni(value) as T;
-    } else if (value is List<CoverFrameData>) {
+        } else if (value is List<CoverFrameData>) {
       return value
-              .map<jni_bridge.CoverFrameData>((e) => writeValue<jni_bridge.CoverFrameData>(e))
-              .toJList()
-          as T;
+          .map<jni_bridge.CoverFrameData>((e) => writeValue<jni_bridge.CoverFrameData>(e))
+          .toJList() as T;
+        
     } else if (value is List<Object>) {
       return value.map<JObject>((e) => writeValue<JObject>(e)).toJList() as T;
     } else if (value is List) {
       return value.map<JObject?>((e) => writeValue<JObject?>(e)).toJList() as T;
-    } else if (value is Map<String, String>) {
+        } else if (value is Map<String, String>) {
       return value
-              .map<JString, JString>(
-                (k, v) => MapEntry(writeValue<JString>(k), writeValue<JString>(v)),
-              )
-              .toJMap()
-          as T;
+          .map<JString, JString>(
+              (k, v) => MapEntry(writeValue<JString>(k), writeValue<JString>(v)))
+          .toJMap() as T;
+        
     } else if (value is Map<Object, Object>) {
       return value
-              .map<JObject, JObject>(
-                (k, v) => MapEntry(writeValue<JObject>(k), writeValue<JObject>(v)),
-              )
-              .toJMap()
-          as T;
+          .map<JObject, JObject>((k, v) =>
+              MapEntry(writeValue<JObject>(k), writeValue<JObject>(v)))
+          .toJMap() as T;
     } else if (value is Map<Object, Object?>) {
       return value
-              .map<JObject, JObject?>(
-                (k, v) => MapEntry(writeValue<JObject>(k), writeValue<JObject?>(v)),
-              )
-              .toJMap()
-          as T;
+          .map<JObject, JObject?>((k, v) =>
+              MapEntry(writeValue<JObject>(k), writeValue<JObject?>(v)))
+          .toJMap() as T;
     } else if (value is Map) {
       return value
-              .map<JObject?, JObject?>(
-                (k, v) => MapEntry(writeValue<JObject?>(k), writeValue<JObject?>(v)),
-              )
-              .toJMap()
-          as T;
-    } else if (value is OpenMediaRequest) {
-      return value.toJni() as T;
-    } else if (value is DurationProbeRequest) {
-      return value.toJni() as T;
-    } else if (value is CoverExtractRequest) {
-      return value.toJni() as T;
-    } else if (value is CoverFrameData) {
-      return value.toJni() as T;
-    } else if (value is SnapshotData) {
-      return value.toJni() as T;
-    } else if (value is CacheConfigRequest) {
-      return value.toJni() as T;
-    } else if (value is PrecacheRequest) {
-      return value.toJni() as T;
-    } else if (value is CacheEntryRequest) {
-      return value.toJni() as T;
-    } else if (value is PlayerEventData) {
-      return value.toJni() as T;
-    } else if (value is NativeAspectRatioMode) {
-      return value.toJni() as T;
-    } else if (value is NativeCastState) {
-      return value.toJni() as T;
-    } else if (value is NativePlayerEventType) {
-      return value.toJni() as T;
+          .map<JObject?, JObject?>((k, v) =>
+              MapEntry(writeValue<JObject?>(k), writeValue<JObject?>(v)))
+          .toJMap() as T;
+          } else if (value is OpenMediaRequest) {
+        return value.toJni() as T;
+              } else if (value is DurationProbeRequest) {
+        return value.toJni() as T;
+              } else if (value is CoverExtractRequest) {
+        return value.toJni() as T;
+              } else if (value is CoverFrameData) {
+        return value.toJni() as T;
+              } else if (value is SnapshotData) {
+        return value.toJni() as T;
+              } else if (value is CacheConfigRequest) {
+        return value.toJni() as T;
+              } else if (value is PrecacheRequest) {
+        return value.toJni() as T;
+              } else if (value is CacheEntryRequest) {
+        return value.toJni() as T;
+              } else if (value is CacheStatusData) {
+        return value.toJni() as T;
+              } else if (value is CacheProgressData) {
+        return value.toJni() as T;
+              } else if (value is PlayerEventData) {
+        return value.toJni() as T;
+        
+          } else if (value is NativeAspectRatioMode) {
+        return value.toJni() as T;
+              } else if (value is NativeCastState) {
+        return value.toJni() as T;
+              } else if (value is NativePlayerEventType) {
+        return value.toJni() as T;
+              } else if (value is NativeCacheState) {
+        return value.toJni() as T;
+        
     } else {
-      throw ArgumentError.value(value);
+    throw ArgumentError.value(value);
     }
   }
+    
 }
 
 // ignore: unused_element
@@ -313,11 +307,7 @@ class _PigeonJniBuffers {
   static JByteArray encode(Object? value) {
     final ByteData data = pigeon_PlayerApimessageCodec.encodeMessage(value)!;
     final JByteArray array = JByteArray(data.lengthInBytes);
-    array.setRange(
-      0,
-      data.lengthInBytes,
-      data.buffer.asInt8List(data.offsetInBytes, data.lengthInBytes),
-    );
+    array.setRange(0, data.lengthInBytes, data.buffer.asInt8List(data.offsetInBytes, data.lengthInBytes));
     return array;
   }
 
@@ -327,11 +317,10 @@ class _PigeonJniBuffers {
 
   static Object? decode(JByteArray? array) {
     final Uint8List? bytes = _jByteArrayToDart(array, release: true);
-    return bytes == null
-        ? null
-        : pigeon_PlayerApimessageCodec.decodeMessage(ByteData.sublistView(bytes));
+    return bytes == null ? null : pigeon_PlayerApimessageCodec.decodeMessage(ByteData.sublistView(bytes));
   }
 }
+
 
 // ignore: unused_element
 class _PigeonFfiCodec {
@@ -348,12 +337,18 @@ class _PigeonFfiCodec {
         return numValue.doubleValue;
       } else if (type == bool) {
         return numValue.boolValue;
-      } else if (type == NativeAspectRatioMode) {
+      }
+            else if (type == NativeAspectRatioMode) {
         return PigeonInternalNativeAspectRatioModeNativeInterop.fromNSNumber(numValue);
-      } else if (type == NativeCastState) {
+      }
+      else if (type == NativeCastState) {
         return PigeonInternalNativeCastStateNativeInterop.fromNSNumber(numValue);
-      } else if (type == NativePlayerEventType) {
+      }
+      else if (type == NativePlayerEventType) {
         return PigeonInternalNativePlayerEventTypeNativeInterop.fromNSNumber(numValue);
+      }
+      else if (type == NativeCacheState) {
+        return PigeonInternalNativeCacheStateNativeInterop.fromNSNumber(numValue);
       }
 
       return numValue.longValue;
@@ -379,48 +374,38 @@ class _PigeonFfiCodec {
       return res;
     } else if (ffi_bridge.PlayerApiNumberWrapper.isA(value)) {
       return _convertNumberWrapperToDart(ffi_bridge.PlayerApiNumberWrapper.as(value));
-    } else if (ffi_bridge.OpenMediaRequestBridge.isA(value)) {
-      return PigeonInternalOpenMediaRequestNativeInterop.fromFfi(
-        ffi_bridge.OpenMediaRequestBridge.as(value),
-      );
-    } else if (ffi_bridge.DurationProbeRequestBridge.isA(value)) {
-      return PigeonInternalDurationProbeRequestNativeInterop.fromFfi(
-        ffi_bridge.DurationProbeRequestBridge.as(value),
-      );
-    } else if (ffi_bridge.CoverExtractRequestBridge.isA(value)) {
-      return PigeonInternalCoverExtractRequestNativeInterop.fromFfi(
-        ffi_bridge.CoverExtractRequestBridge.as(value),
-      );
-    } else if (ffi_bridge.CoverFrameDataBridge.isA(value)) {
-      return PigeonInternalCoverFrameDataNativeInterop.fromFfi(
-        ffi_bridge.CoverFrameDataBridge.as(value),
-      );
-    } else if (ffi_bridge.SnapshotDataBridge.isA(value)) {
-      return PigeonInternalSnapshotDataNativeInterop.fromFfi(
-        ffi_bridge.SnapshotDataBridge.as(value),
-      );
-    } else if (ffi_bridge.CacheConfigRequestBridge.isA(value)) {
-      return PigeonInternalCacheConfigRequestNativeInterop.fromFfi(
-        ffi_bridge.CacheConfigRequestBridge.as(value),
-      );
-    } else if (ffi_bridge.PrecacheRequestBridge.isA(value)) {
-      return PigeonInternalPrecacheRequestNativeInterop.fromFfi(
-        ffi_bridge.PrecacheRequestBridge.as(value),
-      );
-    } else if (ffi_bridge.CacheEntryRequestBridge.isA(value)) {
-      return PigeonInternalCacheEntryRequestNativeInterop.fromFfi(
-        ffi_bridge.CacheEntryRequestBridge.as(value),
-      );
-    } else if (ffi_bridge.PlayerEventDataBridge.isA(value)) {
-      return PigeonInternalPlayerEventDataNativeInterop.fromFfi(
-        ffi_bridge.PlayerEventDataBridge.as(value),
-      );
+          } else if (ffi_bridge.OpenMediaRequestBridge.isA(value)) {
+        return PigeonInternalOpenMediaRequestNativeInterop.fromFfi(ffi_bridge.OpenMediaRequestBridge.as(value));
+              } else if (ffi_bridge.DurationProbeRequestBridge.isA(value)) {
+        return PigeonInternalDurationProbeRequestNativeInterop.fromFfi(ffi_bridge.DurationProbeRequestBridge.as(value));
+              } else if (ffi_bridge.CoverExtractRequestBridge.isA(value)) {
+        return PigeonInternalCoverExtractRequestNativeInterop.fromFfi(ffi_bridge.CoverExtractRequestBridge.as(value));
+              } else if (ffi_bridge.CoverFrameDataBridge.isA(value)) {
+        return PigeonInternalCoverFrameDataNativeInterop.fromFfi(ffi_bridge.CoverFrameDataBridge.as(value));
+              } else if (ffi_bridge.SnapshotDataBridge.isA(value)) {
+        return PigeonInternalSnapshotDataNativeInterop.fromFfi(ffi_bridge.SnapshotDataBridge.as(value));
+              } else if (ffi_bridge.CacheConfigRequestBridge.isA(value)) {
+        return PigeonInternalCacheConfigRequestNativeInterop.fromFfi(ffi_bridge.CacheConfigRequestBridge.as(value));
+              } else if (ffi_bridge.PrecacheRequestBridge.isA(value)) {
+        return PigeonInternalPrecacheRequestNativeInterop.fromFfi(ffi_bridge.PrecacheRequestBridge.as(value));
+              } else if (ffi_bridge.CacheEntryRequestBridge.isA(value)) {
+        return PigeonInternalCacheEntryRequestNativeInterop.fromFfi(ffi_bridge.CacheEntryRequestBridge.as(value));
+              } else if (ffi_bridge.CacheStatusDataBridge.isA(value)) {
+        return PigeonInternalCacheStatusDataNativeInterop.fromFfi(ffi_bridge.CacheStatusDataBridge.as(value));
+              } else if (ffi_bridge.CacheProgressDataBridge.isA(value)) {
+        return PigeonInternalCacheProgressDataNativeInterop.fromFfi(ffi_bridge.CacheProgressDataBridge.as(value));
+              } else if (ffi_bridge.PlayerEventDataBridge.isA(value)) {
+        return PigeonInternalPlayerEventDataNativeInterop.fromFfi(ffi_bridge.PlayerEventDataBridge.as(value));
+        
     } else {
-      throw ArgumentError.value(value);
+    throw ArgumentError.value(value);
     }
   }
 
-  static T writeValue<T extends ObjCObject?>(Object? value, {bool generic = false}) {
+  static T writeValue<T extends ObjCObject?>(
+    Object? value, {
+    bool generic = false,
+  }) {
     if (value == null) {
       if (_isTypeOrNullableType<T>(ObjCObject) || _isTypeOrNullableType<T>(NSObject)) {
         return ffi_bridge.PlayerApiPigeonInternalNull() as T;
@@ -429,79 +414,78 @@ class _PigeonFfiCodec {
     }
     if (value is bool) {
       return (generic
-              ? _convertToFfiNumberWrapper(value)
-              : NSNumber.alloc().initWithLong(value ? 1 : 0))
-          as T;
+          ? _convertToFfiNumberWrapper(value)
+          : NSNumber.alloc().initWithLong(value ? 1 : 0)) as T;
     } else if (value is double) {
-      return (generic ? _convertToFfiNumberWrapper(value) : NSNumber.alloc().initWithDouble(value))
-          as T;
+      return (generic
+          ? _convertToFfiNumberWrapper(value)
+          : NSNumber.alloc().initWithDouble(value)) as T;
       // ignore: avoid_double_and_int_checks
     } else if (value is int) {
-      return (generic ? _convertToFfiNumberWrapper(value) : NSNumber.alloc().initWithLong(value))
-          as T;
+      return (generic
+          ? _convertToFfiNumberWrapper(value)
+          : NSNumber.alloc().initWithLong(value)) as T;
     } else if (value is Enum) {
       return (generic
-              ? _convertToFfiNumberWrapper(value)
-              : NSNumber.alloc().initWithLong(value.index))
-          as T;
+          ? _convertToFfiNumberWrapper(value)
+          : NSNumber.alloc().initWithLong(value.index)) as T;
     } else if (value is String) {
       return NSString(value) as T;
     } else if (value is TypedData) {
       return _toPigeonTypedData(value) as T;
-    } else if (value is List<CoverFrameData> && _isTypeOrNullableType<NSMutableArray>(T)) {
+        } else if (value is List<CoverFrameData> && _isTypeOrNullableType<NSMutableArray>(T)) {
       final NSMutableArray res = NSMutableArray();
       for (final CoverFrameData entry in value) {
         res.addObject(writeValue<ffi_bridge.CoverFrameDataBridge>(entry, generic: true));
       }
       return res as T;
+        
     } else if (value is List) {
       final NSMutableArray res = NSMutableArray();
       for (final Object? entry in value) {
-        res.addObject(
-          entry == null
-              ? ffi_bridge.PlayerApiPigeonInternalNull()
-              : writeValue(entry, generic: true),
-        );
+        res.addObject(entry == null
+            ? ffi_bridge.PlayerApiPigeonInternalNull()
+            : writeValue(entry, generic: true));
       }
       return res as T;
-    } else if (value is Map<String, String> && _isTypeOrNullableType<NSDictionary>(T)) {
+        } else if (value is Map<String, String> && _isTypeOrNullableType<NSDictionary>(T)) {
       final NSMutableDictionary res = NSMutableDictionary();
       for (final MapEntry<String, String> entry in value.entries) {
-        res.setObject(
-          writeValue(entry.value, generic: true),
-          forKey: NSCopying.as(writeValue(entry.key, generic: true)),
-        );
+        res.setObject(writeValue(entry.value, generic: true), forKey: NSCopying.as(writeValue(entry.key, generic: true)));
       }
       return res as T;
+        
     } else if (value is Map) {
       final NSMutableDictionary res = NSMutableDictionary();
       for (final MapEntry<Object?, Object?> entry in value.entries) {
-        res.setObject(
-          writeValue(entry.value, generic: true),
-          forKey: NSCopying.as(writeValue(entry.key, generic: true)),
-        );
+        res.setObject(writeValue(entry.value, generic: true), forKey: NSCopying.as(writeValue(entry.key, generic: true)));
       }
       return res as T;
-    } else if (value is OpenMediaRequest) {
-      return value.toFfi() as T;
-    } else if (value is DurationProbeRequest) {
-      return value.toFfi() as T;
-    } else if (value is CoverExtractRequest) {
-      return value.toFfi() as T;
-    } else if (value is CoverFrameData) {
-      return value.toFfi() as T;
-    } else if (value is SnapshotData) {
-      return value.toFfi() as T;
-    } else if (value is CacheConfigRequest) {
-      return value.toFfi() as T;
-    } else if (value is PrecacheRequest) {
-      return value.toFfi() as T;
-    } else if (value is CacheEntryRequest) {
-      return value.toFfi() as T;
-    } else if (value is PlayerEventData) {
-      return value.toFfi() as T;
+          } else if (value is OpenMediaRequest) {
+        return value.toFfi() as T;
+              } else if (value is DurationProbeRequest) {
+        return value.toFfi() as T;
+              } else if (value is CoverExtractRequest) {
+        return value.toFfi() as T;
+              } else if (value is CoverFrameData) {
+        return value.toFfi() as T;
+              } else if (value is SnapshotData) {
+        return value.toFfi() as T;
+              } else if (value is CacheConfigRequest) {
+        return value.toFfi() as T;
+              } else if (value is PrecacheRequest) {
+        return value.toFfi() as T;
+              } else if (value is CacheEntryRequest) {
+        return value.toFfi() as T;
+              } else if (value is CacheStatusData) {
+        return value.toFfi() as T;
+              } else if (value is CacheProgressData) {
+        return value.toFfi() as T;
+              } else if (value is PlayerEventData) {
+        return value.toFfi() as T;
+        
     } else {
-      throw ArgumentError.value(value);
+    throw ArgumentError.value(value);
     }
   }
 }
@@ -536,6 +520,8 @@ ffi_bridge.PlayerApiPigeonTypedData _toPigeonTypedData(TypedData value) {
   );
 }
 
+
+
 Object? _getValueFromPigeonTypedData(ffi_bridge.PlayerApiPigeonTypedData value) {
   final NSData data = value.data;
   final ObjCObjectRef dataRef = data.object$.ref;
@@ -554,16 +540,25 @@ Object? _getValueFromPigeonTypedData(ffi_bridge.PlayerApiPigeonTypedData value) 
     final Pointer<Void> bytes = data.bytes;
     return switch (value.type) {
       0 => Uint8List.fromList(bytes.cast<Uint8>().asTypedList(lengthInBytes)),
-      1 => Int32List.fromList(bytes.cast<Int32>().asTypedList(lengthInBytes ~/ 4)),
-      2 => Int64List.fromList(bytes.cast<Int64>().asTypedList(lengthInBytes ~/ 8)),
-      3 => Float32List.fromList(bytes.cast<Float>().asTypedList(lengthInBytes ~/ 4)),
-      4 => Float64List.fromList(bytes.cast<Double>().asTypedList(lengthInBytes ~/ 8)),
+      1 => Int32List.fromList(
+        bytes.cast<Int32>().asTypedList(lengthInBytes ~/ 4),
+      ),
+      2 => Int64List.fromList(
+        bytes.cast<Int64>().asTypedList(lengthInBytes ~/ 8),
+      ),
+      3 => Float32List.fromList(
+        bytes.cast<Float>().asTypedList(lengthInBytes ~/ 4),
+      ),
+      4 => Float64List.fromList(
+        bytes.cast<Double>().asTypedList(lengthInBytes ~/ 8),
+      ),
       _ => throw ArgumentError.value(value),
     };
   } finally {
     dataRef.release();
   }
 }
+    
 
 // ignore: unused_element
 class _PigeonFfiBuffers {
@@ -594,11 +589,10 @@ class _PigeonFfiBuffers {
 
   static Object? decode(NSData? data) {
     final Uint8List? bytes = toUint8List(data);
-    return bytes == null
-        ? null
-        : pigeon_PlayerApimessageCodec.decodeMessage(ByteData.sublistView(bytes));
+    return bytes == null ? null : pigeon_PlayerApimessageCodec.decodeMessage(ByteData.sublistView(bytes));
   }
 }
+
 
 Object? _convertNumberWrapperToDart(ffi_bridge.PlayerApiNumberWrapper value) {
   switch (value.type) {
@@ -614,39 +608,32 @@ Object? _convertNumberWrapperToDart(ffi_bridge.PlayerApiNumberWrapper value) {
       return PigeonInternalNativeCastStateNativeInterop.fromNSNumber(value.number);
     case 6:
       return PigeonInternalNativePlayerEventTypeNativeInterop.fromNSNumber(value.number);
+    case 7:
+      return PigeonInternalNativeCacheStateNativeInterop.fromNSNumber(value.number);
     default:
       throw ArgumentError.value(value);
   }
 }
-
 ffi_bridge.PlayerApiNumberWrapper _convertToFfiNumberWrapper(Object value) {
   switch (value) {
     case int _:
-      return ffi_bridge.PlayerApiNumberWrapper.alloc().initWithNumber(
-        NSNumber.alloc().initWithLong(value),
-        type: 1,
-      );
+      return ffi_bridge.PlayerApiNumberWrapper.alloc().initWithNumber(NSNumber.alloc().initWithLong(value), type: 1);
     case double _:
-      return ffi_bridge.PlayerApiNumberWrapper.alloc().initWithNumber(
-        NSNumber.alloc().initWithDouble(value),
-        type: 2,
-      );
+      return ffi_bridge.PlayerApiNumberWrapper.alloc().initWithNumber(NSNumber.alloc().initWithDouble(value), type: 2);
     case bool _:
-      return ffi_bridge.PlayerApiNumberWrapper.alloc().initWithNumber(
-        NSNumber.alloc().initWithLong(value ? 1 : 0),
-        type: 3,
-      );
+      return ffi_bridge.PlayerApiNumberWrapper.alloc().initWithNumber(NSNumber.alloc().initWithLong(value ? 1 : 0), type: 3);
     case NativeAspectRatioMode _:
       return ffi_bridge.PlayerApiNumberWrapper.alloc().initWithNumber(value.toNSNumber(), type: 4);
     case NativeCastState _:
       return ffi_bridge.PlayerApiNumberWrapper.alloc().initWithNumber(value.toNSNumber(), type: 5);
     case NativePlayerEventType _:
       return ffi_bridge.PlayerApiNumberWrapper.alloc().initWithNumber(value.toNSNumber(), type: 6);
+    case NativeCacheState _:
+      return ffi_bridge.PlayerApiNumberWrapper.alloc().initWithNumber(value.toNSNumber(), type: 7);
     default:
       throw ArgumentError.value(value);
   }
 }
-
 bool _isType<T>(Type t) => T == t;
 bool _isTypeOrNullableType<T>(Type t) => _isType<T>(t) || _isType<T?>(t);
 
@@ -675,18 +662,20 @@ int? _pigeonEngineAffinity;
 void _pigeonUpdateFlutterApiEngineAffinity() {
   _PlayerFlutterApiRegistrar.pigeonVar_updateEngineAffinity();
 }
-
 void _throwIfFfiError(ffi_bridge.PigeonError error) {
   if (error.code != null) {
     throw _wrapFfiError(error);
   }
 }
 
-PlatformException _wrapFfiError(ffi_bridge.PigeonError error) => PlatformException(
-  code: error.code!.toDartString(),
-  message: error.message?.toDartString(),
-  details: NSString.isA(error.details) ? error.details!.toDartString() : error.details,
-);
+PlatformException _wrapFfiError(ffi_bridge.PigeonError error) =>
+    PlatformException(
+      code: error.code!.toDartString(),
+      message: error.message?.toDartString(),
+      details: NSString.isA(error.details)
+          ? error.details!.toDartString()
+          : error.details,
+    );
 
 void _reportFfiError(ffi_bridge.PigeonError errorOut, Object e) {
   if (e is PlatformException) {
@@ -717,6 +706,8 @@ PlatformException _wrapJniException(JThrowable e) {
     stacktrace: e.javaStackTrace,
   );
 }
+
+
 
 extension PigeonInternalNativeAspectRatioModeNativeInterop on NativeAspectRatioMode {
   jni_bridge.NativeAspectRatioMode toJni() {
@@ -772,9 +763,27 @@ extension PigeonInternalNativePlayerEventTypeNativeInterop on NativePlayerEventT
   }
 }
 
+extension PigeonInternalNativeCacheStateNativeInterop on NativeCacheState {
+  jni_bridge.NativeCacheState toJni() {
+    return jni_bridge.NativeCacheState.Companion.ofRaw(index)!;
+  }
+
+  static NativeCacheState? fromJni(jni_bridge.NativeCacheState? jniEnum) {
+    return jniEnum == null ? null : NativeCacheState.values[jniEnum.raw];
+  }
+
+  NSNumber toNSNumber() {
+    return NSNumber.alloc().initWithLong(index);
+  }
+
+  static NativeCacheState? fromNSNumber(NSNumber? ffiEnum) {
+    return ffiEnum == null ? null : NativeCacheState.values[ffiEnum.intValue];
+  }
+}
+
 extension PigeonInternalOpenMediaRequestNativeInterop on OpenMediaRequest {
   jni_bridge.OpenMediaRequest toJni() {
-    return jni_bridge.OpenMediaRequest(
+    return jni_bridge.OpenMediaRequest (
       _PigeonJniCodec.writeValue<JString>(url),
       _PigeonJniCodec.writeValue<JString?>(castUrl),
       _PigeonJniCodec.writeValue<JString?>(cacheKey),
@@ -784,16 +793,13 @@ extension PigeonInternalOpenMediaRequestNativeInterop on OpenMediaRequest {
   }
 
   static OpenMediaRequest? fromJni(jni_bridge.OpenMediaRequest? jniClass) {
-    return jniClass == null
-        ? null
-        : OpenMediaRequest(
-            url: jniClass.url.toDartString(releaseOriginal: true),
-            castUrl: jniClass.castUrl?.toDartString(releaseOriginal: true),
-            cacheKey: jniClass.cacheKey?.toDartString(releaseOriginal: true),
-            headers: (_PigeonJniCodec.readValue(jniClass.headers) as Map<Object?, Object?>?)
-                ?.cast<String, String>(),
-            enableCache: jniClass.enableCache?.toDartBool(releaseOriginal: true),
-          );
+    return jniClass == null ? null : OpenMediaRequest(
+      url: jniClass.url.toDartString(releaseOriginal: true),
+      castUrl: jniClass.castUrl?.toDartString(releaseOriginal: true),
+      cacheKey: jniClass.cacheKey?.toDartString(releaseOriginal: true),
+      headers: (_PigeonJniCodec.readValue(jniClass.headers) as Map<Object?, Object?>?)?.cast<String, String>(),
+      enableCache: jniClass.enableCache?.toDartBool(releaseOriginal: true),
+    );
   }
 
   ffi_bridge.OpenMediaRequestBridge toFfi() {
@@ -807,22 +813,19 @@ extension PigeonInternalOpenMediaRequestNativeInterop on OpenMediaRequest {
   }
 
   static OpenMediaRequest? fromFfi(ffi_bridge.OpenMediaRequestBridge? ffiClass) {
-    return ffiClass == null
-        ? null
-        : OpenMediaRequest(
-            url: ffiClass.url.toDartString(),
-            castUrl: ffiClass.castUrl?.toDartString(),
-            cacheKey: ffiClass.cacheKey?.toDartString(),
-            headers: (_PigeonFfiCodec.readValue(ffiClass.headers) as Map<Object?, Object?>?)
-                ?.cast<String, String>(),
-            enableCache: ffiClass.enableCache?.boolValue,
-          );
+    return ffiClass == null ? null : OpenMediaRequest(
+      url: ffiClass.url.toDartString(),
+      castUrl: ffiClass.castUrl?.toDartString(),
+      cacheKey: ffiClass.cacheKey?.toDartString(),
+      headers: (_PigeonFfiCodec.readValue(ffiClass.headers) as Map<Object?, Object?>?)?.cast<String, String>(),
+      enableCache: ffiClass.enableCache?.boolValue,
+    );
   }
 }
 
 extension PigeonInternalDurationProbeRequestNativeInterop on DurationProbeRequest {
   jni_bridge.DurationProbeRequest toJni() {
-    return jni_bridge.DurationProbeRequest(
+    return jni_bridge.DurationProbeRequest (
       _PigeonJniCodec.writeValue<JString>(url),
       timeoutMs,
       _PigeonJniCodec.writeValue<JString?>(cacheKey),
@@ -831,15 +834,12 @@ extension PigeonInternalDurationProbeRequestNativeInterop on DurationProbeReques
   }
 
   static DurationProbeRequest? fromJni(jni_bridge.DurationProbeRequest? jniClass) {
-    return jniClass == null
-        ? null
-        : DurationProbeRequest(
-            url: jniClass.url.toDartString(releaseOriginal: true),
-            timeoutMs: jniClass.timeoutMs,
-            cacheKey: jniClass.cacheKey?.toDartString(releaseOriginal: true),
-            headers: (_PigeonJniCodec.readValue(jniClass.headers) as Map<Object?, Object?>?)
-                ?.cast<String, String>(),
-          );
+    return jniClass == null ? null : DurationProbeRequest(
+      url: jniClass.url.toDartString(releaseOriginal: true),
+      timeoutMs: jniClass.timeoutMs,
+      cacheKey: jniClass.cacheKey?.toDartString(releaseOriginal: true),
+      headers: (_PigeonJniCodec.readValue(jniClass.headers) as Map<Object?, Object?>?)?.cast<String, String>(),
+    );
   }
 
   ffi_bridge.DurationProbeRequestBridge toFfi() {
@@ -852,21 +852,18 @@ extension PigeonInternalDurationProbeRequestNativeInterop on DurationProbeReques
   }
 
   static DurationProbeRequest? fromFfi(ffi_bridge.DurationProbeRequestBridge? ffiClass) {
-    return ffiClass == null
-        ? null
-        : DurationProbeRequest(
-            url: ffiClass.url.toDartString(),
-            timeoutMs: ffiClass.timeoutMs,
-            cacheKey: ffiClass.cacheKey?.toDartString(),
-            headers: (_PigeonFfiCodec.readValue(ffiClass.headers) as Map<Object?, Object?>?)
-                ?.cast<String, String>(),
-          );
+    return ffiClass == null ? null : DurationProbeRequest(
+      url: ffiClass.url.toDartString(),
+      timeoutMs: ffiClass.timeoutMs,
+      cacheKey: ffiClass.cacheKey?.toDartString(),
+      headers: (_PigeonFfiCodec.readValue(ffiClass.headers) as Map<Object?, Object?>?)?.cast<String, String>(),
+    );
   }
 }
 
 extension PigeonInternalCoverExtractRequestNativeInterop on CoverExtractRequest {
   jni_bridge.CoverExtractRequest toJni() {
-    return jni_bridge.CoverExtractRequest(
+    return jni_bridge.CoverExtractRequest (
       _PigeonJniCodec.writeValue<JString>(url),
       count,
       candidates,
@@ -878,18 +875,15 @@ extension PigeonInternalCoverExtractRequestNativeInterop on CoverExtractRequest 
   }
 
   static CoverExtractRequest? fromJni(jni_bridge.CoverExtractRequest? jniClass) {
-    return jniClass == null
-        ? null
-        : CoverExtractRequest(
-            url: jniClass.url.toDartString(releaseOriginal: true),
-            count: jniClass.count,
-            candidates: jniClass.candidates,
-            minBrightness: jniClass.minBrightness,
-            outputDir: jniClass.outputDir.toDartString(releaseOriginal: true),
-            cacheKey: jniClass.cacheKey?.toDartString(releaseOriginal: true),
-            headers: (_PigeonJniCodec.readValue(jniClass.headers) as Map<Object?, Object?>?)
-                ?.cast<String, String>(),
-          );
+    return jniClass == null ? null : CoverExtractRequest(
+      url: jniClass.url.toDartString(releaseOriginal: true),
+      count: jniClass.count,
+      candidates: jniClass.candidates,
+      minBrightness: jniClass.minBrightness,
+      outputDir: jniClass.outputDir.toDartString(releaseOriginal: true),
+      cacheKey: jniClass.cacheKey?.toDartString(releaseOriginal: true),
+      headers: (_PigeonJniCodec.readValue(jniClass.headers) as Map<Object?, Object?>?)?.cast<String, String>(),
+    );
   }
 
   ffi_bridge.CoverExtractRequestBridge toFfi() {
@@ -905,24 +899,21 @@ extension PigeonInternalCoverExtractRequestNativeInterop on CoverExtractRequest 
   }
 
   static CoverExtractRequest? fromFfi(ffi_bridge.CoverExtractRequestBridge? ffiClass) {
-    return ffiClass == null
-        ? null
-        : CoverExtractRequest(
-            url: ffiClass.url.toDartString(),
-            count: ffiClass.count,
-            candidates: ffiClass.candidates,
-            minBrightness: ffiClass.minBrightness,
-            outputDir: ffiClass.outputDir.toDartString(),
-            cacheKey: ffiClass.cacheKey?.toDartString(),
-            headers: (_PigeonFfiCodec.readValue(ffiClass.headers) as Map<Object?, Object?>?)
-                ?.cast<String, String>(),
-          );
+    return ffiClass == null ? null : CoverExtractRequest(
+      url: ffiClass.url.toDartString(),
+      count: ffiClass.count,
+      candidates: ffiClass.candidates,
+      minBrightness: ffiClass.minBrightness,
+      outputDir: ffiClass.outputDir.toDartString(),
+      cacheKey: ffiClass.cacheKey?.toDartString(),
+      headers: (_PigeonFfiCodec.readValue(ffiClass.headers) as Map<Object?, Object?>?)?.cast<String, String>(),
+    );
   }
 }
 
 extension PigeonInternalCoverFrameDataNativeInterop on CoverFrameData {
   jni_bridge.CoverFrameData toJni() {
-    return jni_bridge.CoverFrameData(
+    return jni_bridge.CoverFrameData (
       _PigeonJniCodec.writeValue<JString>(path),
       positionMs,
       brightness,
@@ -930,13 +921,11 @@ extension PigeonInternalCoverFrameDataNativeInterop on CoverFrameData {
   }
 
   static CoverFrameData? fromJni(jni_bridge.CoverFrameData? jniClass) {
-    return jniClass == null
-        ? null
-        : CoverFrameData(
-            path: jniClass.path.toDartString(releaseOriginal: true),
-            positionMs: jniClass.positionMs,
-            brightness: jniClass.brightness,
-          );
+    return jniClass == null ? null : CoverFrameData(
+      path: jniClass.path.toDartString(releaseOriginal: true),
+      positionMs: jniClass.positionMs,
+      brightness: jniClass.brightness,
+    );
   }
 
   ffi_bridge.CoverFrameDataBridge toFfi() {
@@ -948,31 +937,27 @@ extension PigeonInternalCoverFrameDataNativeInterop on CoverFrameData {
   }
 
   static CoverFrameData? fromFfi(ffi_bridge.CoverFrameDataBridge? ffiClass) {
-    return ffiClass == null
-        ? null
-        : CoverFrameData(
-            path: ffiClass.path.toDartString(),
-            positionMs: ffiClass.positionMs,
-            brightness: ffiClass.brightness,
-          );
+    return ffiClass == null ? null : CoverFrameData(
+      path: ffiClass.path.toDartString(),
+      positionMs: ffiClass.positionMs,
+      brightness: ffiClass.brightness,
+    );
   }
 }
 
 extension PigeonInternalSnapshotDataNativeInterop on SnapshotData {
   jni_bridge.SnapshotData toJni() {
-    return jni_bridge.SnapshotData(
+    return jni_bridge.SnapshotData (
       _PigeonJniCodec.writeValue<JByteArray?>(bytes),
       _PigeonJniCodec.writeValue<JString?>(dataUri),
     );
   }
 
   static SnapshotData? fromJni(jni_bridge.SnapshotData? jniClass) {
-    return jniClass == null
-        ? null
-        : SnapshotData(
-            bytes: _jByteArrayToDart(jniClass.bytes, release: true),
-            dataUri: jniClass.dataUri?.toDartString(releaseOriginal: true),
-          );
+    return jniClass == null ? null : SnapshotData(
+      bytes: _jByteArrayToDart(jniClass.bytes, release: true),
+      dataUri: jniClass.dataUri?.toDartString(releaseOriginal: true),
+    );
   }
 
   ffi_bridge.SnapshotDataBridge toFfi() {
@@ -983,34 +968,56 @@ extension PigeonInternalSnapshotDataNativeInterop on SnapshotData {
   }
 
   static SnapshotData? fromFfi(ffi_bridge.SnapshotDataBridge? ffiClass) {
-    return ffiClass == null
-        ? null
-        : SnapshotData(
-            bytes: _PigeonFfiCodec.readTypedData(ffiClass.bytes) as Uint8List?,
-            dataUri: ffiClass.dataUri?.toDartString(),
-          );
+    return ffiClass == null ? null : SnapshotData(
+      bytes: _PigeonFfiCodec.readTypedData(ffiClass.bytes) as Uint8List?,
+      dataUri: ffiClass.dataUri?.toDartString(),
+    );
   }
 }
 
 extension PigeonInternalCacheConfigRequestNativeInterop on CacheConfigRequest {
   jni_bridge.CacheConfigRequest toJni() {
-    return jni_bridge.CacheConfigRequest(
+    return jni_bridge.CacheConfigRequest (
       enabled,
       maxCacheBytes,
       maxSingleFileBytes,
       _PigeonJniCodec.writeValue<JString?>(cacheDir),
+      enableSegmentedDownload,
+      concurrentDownloadThreads,
+      segmentSizeBytes,
+      minSegmentedFileSizeBytes,
+      prefetchAheadSegments,
+      connectTimeoutMs,
+      readTimeoutMs,
+      maxRetryCount,
+      retryBaseDelayMs,
+      maxConcurrentPrecacheTasks,
+      _PigeonJniCodec.writeValue<JMap<JString, JString>?>(defaultHeaders),
+      _PigeonJniCodec.writeValue<JLong?>(maxCacheAgeMs),
+      validateContentIntegrity,
     );
   }
 
   static CacheConfigRequest? fromJni(jni_bridge.CacheConfigRequest? jniClass) {
-    return jniClass == null
-        ? null
-        : CacheConfigRequest(
-            enabled: jniClass.enabled,
-            maxCacheBytes: jniClass.maxCacheBytes,
-            maxSingleFileBytes: jniClass.maxSingleFileBytes,
-            cacheDir: jniClass.cacheDir?.toDartString(releaseOriginal: true),
-          );
+    return jniClass == null ? null : CacheConfigRequest(
+      enabled: jniClass.enabled,
+      maxCacheBytes: jniClass.maxCacheBytes,
+      maxSingleFileBytes: jniClass.maxSingleFileBytes,
+      cacheDir: jniClass.cacheDir?.toDartString(releaseOriginal: true),
+      enableSegmentedDownload: jniClass.enableSegmentedDownload,
+      concurrentDownloadThreads: jniClass.concurrentDownloadThreads,
+      segmentSizeBytes: jniClass.segmentSizeBytes,
+      minSegmentedFileSizeBytes: jniClass.minSegmentedFileSizeBytes,
+      prefetchAheadSegments: jniClass.prefetchAheadSegments,
+      connectTimeoutMs: jniClass.connectTimeoutMs,
+      readTimeoutMs: jniClass.readTimeoutMs,
+      maxRetryCount: jniClass.maxRetryCount,
+      retryBaseDelayMs: jniClass.retryBaseDelayMs,
+      maxConcurrentPrecacheTasks: jniClass.maxConcurrentPrecacheTasks,
+      defaultHeaders: (_PigeonJniCodec.readValue(jniClass.defaultHeaders) as Map<Object?, Object?>?)?.cast<String, String>(),
+      maxCacheAgeMs: jniClass.maxCacheAgeMs?.toDartInt(releaseOriginal: true),
+      validateContentIntegrity: jniClass.validateContentIntegrity,
+    );
   }
 
   ffi_bridge.CacheConfigRequestBridge toFfi() {
@@ -1019,24 +1026,48 @@ extension PigeonInternalCacheConfigRequestNativeInterop on CacheConfigRequest {
       maxCacheBytes: maxCacheBytes,
       maxSingleFileBytes: maxSingleFileBytes,
       cacheDir: _PigeonFfiCodec.writeValue<NSString?>(cacheDir),
+      enableSegmentedDownload: enableSegmentedDownload,
+      concurrentDownloadThreads: concurrentDownloadThreads,
+      segmentSizeBytes: segmentSizeBytes,
+      minSegmentedFileSizeBytes: minSegmentedFileSizeBytes,
+      prefetchAheadSegments: prefetchAheadSegments,
+      connectTimeoutMs: connectTimeoutMs,
+      readTimeoutMs: readTimeoutMs,
+      maxRetryCount: maxRetryCount,
+      retryBaseDelayMs: retryBaseDelayMs,
+      maxConcurrentPrecacheTasks: maxConcurrentPrecacheTasks,
+      defaultHeaders: _PigeonFfiCodec.writeValue<NSDictionary?>(defaultHeaders),
+      maxCacheAgeMs: _PigeonFfiCodec.writeValue<NSNumber?>(maxCacheAgeMs),
+      validateContentIntegrity: validateContentIntegrity,
     );
   }
 
   static CacheConfigRequest? fromFfi(ffi_bridge.CacheConfigRequestBridge? ffiClass) {
-    return ffiClass == null
-        ? null
-        : CacheConfigRequest(
-            enabled: ffiClass.enabled,
-            maxCacheBytes: ffiClass.maxCacheBytes,
-            maxSingleFileBytes: ffiClass.maxSingleFileBytes,
-            cacheDir: ffiClass.cacheDir?.toDartString(),
-          );
+    return ffiClass == null ? null : CacheConfigRequest(
+      enabled: ffiClass.enabled,
+      maxCacheBytes: ffiClass.maxCacheBytes,
+      maxSingleFileBytes: ffiClass.maxSingleFileBytes,
+      cacheDir: ffiClass.cacheDir?.toDartString(),
+      enableSegmentedDownload: ffiClass.enableSegmentedDownload,
+      concurrentDownloadThreads: ffiClass.concurrentDownloadThreads,
+      segmentSizeBytes: ffiClass.segmentSizeBytes,
+      minSegmentedFileSizeBytes: ffiClass.minSegmentedFileSizeBytes,
+      prefetchAheadSegments: ffiClass.prefetchAheadSegments,
+      connectTimeoutMs: ffiClass.connectTimeoutMs,
+      readTimeoutMs: ffiClass.readTimeoutMs,
+      maxRetryCount: ffiClass.maxRetryCount,
+      retryBaseDelayMs: ffiClass.retryBaseDelayMs,
+      maxConcurrentPrecacheTasks: ffiClass.maxConcurrentPrecacheTasks,
+      defaultHeaders: (_PigeonFfiCodec.readValue(ffiClass.defaultHeaders) as Map<Object?, Object?>?)?.cast<String, String>(),
+      maxCacheAgeMs: ffiClass.maxCacheAgeMs?.longValue,
+      validateContentIntegrity: ffiClass.validateContentIntegrity,
+    );
   }
 }
 
 extension PigeonInternalPrecacheRequestNativeInterop on PrecacheRequest {
   jni_bridge.PrecacheRequest toJni() {
-    return jni_bridge.PrecacheRequest(
+    return jni_bridge.PrecacheRequest (
       _PigeonJniCodec.writeValue<JString>(url),
       _PigeonJniCodec.writeValue<JString?>(cacheKey),
       _PigeonJniCodec.writeValue<JString?>(cacheDir),
@@ -1044,22 +1075,21 @@ extension PigeonInternalPrecacheRequestNativeInterop on PrecacheRequest {
       _PigeonJniCodec.writeValue<JLong?>(preloadBytes),
       maxSingleFileBytes,
       maxCacheBytes,
+      forceEnable,
     );
   }
 
   static PrecacheRequest? fromJni(jni_bridge.PrecacheRequest? jniClass) {
-    return jniClass == null
-        ? null
-        : PrecacheRequest(
-            url: jniClass.url.toDartString(releaseOriginal: true),
-            cacheKey: jniClass.cacheKey?.toDartString(releaseOriginal: true),
-            cacheDir: jniClass.cacheDir?.toDartString(releaseOriginal: true),
-            headers: (_PigeonJniCodec.readValue(jniClass.headers) as Map<Object?, Object?>?)
-                ?.cast<String, String>(),
-            preloadBytes: jniClass.preloadBytes?.toDartInt(releaseOriginal: true),
-            maxSingleFileBytes: jniClass.maxSingleFileBytes,
-            maxCacheBytes: jniClass.maxCacheBytes,
-          );
+    return jniClass == null ? null : PrecacheRequest(
+      url: jniClass.url.toDartString(releaseOriginal: true),
+      cacheKey: jniClass.cacheKey?.toDartString(releaseOriginal: true),
+      cacheDir: jniClass.cacheDir?.toDartString(releaseOriginal: true),
+      headers: (_PigeonJniCodec.readValue(jniClass.headers) as Map<Object?, Object?>?)?.cast<String, String>(),
+      preloadBytes: jniClass.preloadBytes?.toDartInt(releaseOriginal: true),
+      maxSingleFileBytes: jniClass.maxSingleFileBytes,
+      maxCacheBytes: jniClass.maxCacheBytes,
+      forceEnable: jniClass.forceEnable,
+    );
   }
 
   ffi_bridge.PrecacheRequestBridge toFfi() {
@@ -1071,28 +1101,27 @@ extension PigeonInternalPrecacheRequestNativeInterop on PrecacheRequest {
       preloadBytes: _PigeonFfiCodec.writeValue<NSNumber?>(preloadBytes),
       maxSingleFileBytes: maxSingleFileBytes,
       maxCacheBytes: maxCacheBytes,
+      forceEnable: forceEnable,
     );
   }
 
   static PrecacheRequest? fromFfi(ffi_bridge.PrecacheRequestBridge? ffiClass) {
-    return ffiClass == null
-        ? null
-        : PrecacheRequest(
-            url: ffiClass.url.toDartString(),
-            cacheKey: ffiClass.cacheKey?.toDartString(),
-            cacheDir: ffiClass.cacheDir?.toDartString(),
-            headers: (_PigeonFfiCodec.readValue(ffiClass.headers) as Map<Object?, Object?>?)
-                ?.cast<String, String>(),
-            preloadBytes: ffiClass.preloadBytes?.longValue,
-            maxSingleFileBytes: ffiClass.maxSingleFileBytes,
-            maxCacheBytes: ffiClass.maxCacheBytes,
-          );
+    return ffiClass == null ? null : PrecacheRequest(
+      url: ffiClass.url.toDartString(),
+      cacheKey: ffiClass.cacheKey?.toDartString(),
+      cacheDir: ffiClass.cacheDir?.toDartString(),
+      headers: (_PigeonFfiCodec.readValue(ffiClass.headers) as Map<Object?, Object?>?)?.cast<String, String>(),
+      preloadBytes: ffiClass.preloadBytes?.longValue,
+      maxSingleFileBytes: ffiClass.maxSingleFileBytes,
+      maxCacheBytes: ffiClass.maxCacheBytes,
+      forceEnable: ffiClass.forceEnable,
+    );
   }
 }
 
 extension PigeonInternalCacheEntryRequestNativeInterop on CacheEntryRequest {
   jni_bridge.CacheEntryRequest toJni() {
-    return jni_bridge.CacheEntryRequest(
+    return jni_bridge.CacheEntryRequest (
       _PigeonJniCodec.writeValue<JString>(url),
       _PigeonJniCodec.writeValue<JString?>(cacheKey),
       _PigeonJniCodec.writeValue<JString?>(cacheDir),
@@ -1100,13 +1129,11 @@ extension PigeonInternalCacheEntryRequestNativeInterop on CacheEntryRequest {
   }
 
   static CacheEntryRequest? fromJni(jni_bridge.CacheEntryRequest? jniClass) {
-    return jniClass == null
-        ? null
-        : CacheEntryRequest(
-            url: jniClass.url.toDartString(releaseOriginal: true),
-            cacheKey: jniClass.cacheKey?.toDartString(releaseOriginal: true),
-            cacheDir: jniClass.cacheDir?.toDartString(releaseOriginal: true),
-          );
+    return jniClass == null ? null : CacheEntryRequest(
+      url: jniClass.url.toDartString(releaseOriginal: true),
+      cacheKey: jniClass.cacheKey?.toDartString(releaseOriginal: true),
+      cacheDir: jniClass.cacheDir?.toDartString(releaseOriginal: true),
+    );
   }
 
   ffi_bridge.CacheEntryRequestBridge toFfi() {
@@ -1118,19 +1145,129 @@ extension PigeonInternalCacheEntryRequestNativeInterop on CacheEntryRequest {
   }
 
   static CacheEntryRequest? fromFfi(ffi_bridge.CacheEntryRequestBridge? ffiClass) {
-    return ffiClass == null
-        ? null
-        : CacheEntryRequest(
-            url: ffiClass.url.toDartString(),
-            cacheKey: ffiClass.cacheKey?.toDartString(),
-            cacheDir: ffiClass.cacheDir?.toDartString(),
-          );
+    return ffiClass == null ? null : CacheEntryRequest(
+      url: ffiClass.url.toDartString(),
+      cacheKey: ffiClass.cacheKey?.toDartString(),
+      cacheDir: ffiClass.cacheDir?.toDartString(),
+    );
+  }
+}
+
+extension PigeonInternalCacheStatusDataNativeInterop on CacheStatusData {
+  jni_bridge.CacheStatusData toJni() {
+    return jni_bridge.CacheStatusData (
+      _PigeonJniCodec.writeValue<JString>(cacheKey),
+      state.toJni(),
+      cachedBytes,
+      _PigeonJniCodec.writeValue<JLong?>(totalBytes),
+      completedSegments,
+      _PigeonJniCodec.writeValue<JLong?>(totalSegments),
+      _PigeonJniCodec.writeValue<JLong?>(lastModifiedMs),
+    );
+  }
+
+  static CacheStatusData? fromJni(jni_bridge.CacheStatusData? jniClass) {
+    return jniClass == null ? null : CacheStatusData(
+      cacheKey: jniClass.cacheKey.toDartString(releaseOriginal: true),
+      state: PigeonInternalNativeCacheStateNativeInterop.fromJni(jniClass.state)!,
+      cachedBytes: jniClass.cachedBytes,
+      totalBytes: jniClass.totalBytes?.toDartInt(releaseOriginal: true),
+      completedSegments: jniClass.completedSegments,
+      totalSegments: jniClass.totalSegments?.toDartInt(releaseOriginal: true),
+      lastModifiedMs: jniClass.lastModifiedMs?.toDartInt(releaseOriginal: true),
+    );
+  }
+
+  ffi_bridge.CacheStatusDataBridge toFfi() {
+    return ffi_bridge.CacheStatusDataBridge.alloc().initWithCacheKey(
+      _PigeonFfiCodec.writeValue<NSString>(cacheKey),
+      state: ffi_bridge.NativeCacheState.values[state.index],
+      cachedBytes: cachedBytes,
+      totalBytes: _PigeonFfiCodec.writeValue<NSNumber?>(totalBytes),
+      completedSegments: completedSegments,
+      totalSegments: _PigeonFfiCodec.writeValue<NSNumber?>(totalSegments),
+      lastModifiedMs: _PigeonFfiCodec.writeValue<NSNumber?>(lastModifiedMs),
+    );
+  }
+
+  static CacheStatusData? fromFfi(ffi_bridge.CacheStatusDataBridge? ffiClass) {
+    return ffiClass == null ? null : CacheStatusData(
+      cacheKey: ffiClass.cacheKey.toDartString(),
+      state: NativeCacheState.values[ffiClass.state.index],
+      cachedBytes: ffiClass.cachedBytes,
+      totalBytes: ffiClass.totalBytes?.longValue,
+      completedSegments: ffiClass.completedSegments,
+      totalSegments: ffiClass.totalSegments?.longValue,
+      lastModifiedMs: ffiClass.lastModifiedMs?.longValue,
+    );
+  }
+}
+
+extension PigeonInternalCacheProgressDataNativeInterop on CacheProgressData {
+  jni_bridge.CacheProgressData toJni() {
+    return jni_bridge.CacheProgressData (
+      _PigeonJniCodec.writeValue<JString>(url),
+      _PigeonJniCodec.writeValue<JString>(cacheKey),
+      state.toJni(),
+      cachedBytes,
+      _PigeonJniCodec.writeValue<JLong?>(totalBytes),
+      completedSegments,
+      _PigeonJniCodec.writeValue<JLong?>(totalSegments),
+      activeThreads,
+      bytesPerSecond,
+      _PigeonJniCodec.writeValue<JString?>(errorMessage),
+    );
+  }
+
+  static CacheProgressData? fromJni(jni_bridge.CacheProgressData? jniClass) {
+    return jniClass == null ? null : CacheProgressData(
+      url: jniClass.url.toDartString(releaseOriginal: true),
+      cacheKey: jniClass.cacheKey.toDartString(releaseOriginal: true),
+      state: PigeonInternalNativeCacheStateNativeInterop.fromJni(jniClass.state)!,
+      cachedBytes: jniClass.cachedBytes,
+      totalBytes: jniClass.totalBytes?.toDartInt(releaseOriginal: true),
+      completedSegments: jniClass.completedSegments,
+      totalSegments: jniClass.totalSegments?.toDartInt(releaseOriginal: true),
+      activeThreads: jniClass.activeThreads,
+      bytesPerSecond: jniClass.bytesPerSecond,
+      errorMessage: jniClass.errorMessage?.toDartString(releaseOriginal: true),
+    );
+  }
+
+  ffi_bridge.CacheProgressDataBridge toFfi() {
+    return ffi_bridge.CacheProgressDataBridge.alloc().initWithUrl(
+      _PigeonFfiCodec.writeValue<NSString>(url),
+      cacheKey: _PigeonFfiCodec.writeValue<NSString>(cacheKey),
+      state: ffi_bridge.NativeCacheState.values[state.index],
+      cachedBytes: cachedBytes,
+      totalBytes: _PigeonFfiCodec.writeValue<NSNumber?>(totalBytes),
+      completedSegments: completedSegments,
+      totalSegments: _PigeonFfiCodec.writeValue<NSNumber?>(totalSegments),
+      activeThreads: activeThreads,
+      bytesPerSecond: bytesPerSecond,
+      errorMessage: _PigeonFfiCodec.writeValue<NSString?>(errorMessage),
+    );
+  }
+
+  static CacheProgressData? fromFfi(ffi_bridge.CacheProgressDataBridge? ffiClass) {
+    return ffiClass == null ? null : CacheProgressData(
+      url: ffiClass.url.toDartString(),
+      cacheKey: ffiClass.cacheKey.toDartString(),
+      state: NativeCacheState.values[ffiClass.state.index],
+      cachedBytes: ffiClass.cachedBytes,
+      totalBytes: ffiClass.totalBytes?.longValue,
+      completedSegments: ffiClass.completedSegments,
+      totalSegments: ffiClass.totalSegments?.longValue,
+      activeThreads: ffiClass.activeThreads,
+      bytesPerSecond: ffiClass.bytesPerSecond,
+      errorMessage: ffiClass.errorMessage?.toDartString(),
+    );
   }
 }
 
 extension PigeonInternalPlayerEventDataNativeInterop on PlayerEventData {
   jni_bridge.PlayerEventData toJni() {
-    return jni_bridge.PlayerEventData(
+    return jni_bridge.PlayerEventData (
       kind.toJni(),
       _PigeonJniCodec.writeValue<JLong?>(intValue),
       _PigeonJniCodec.writeValue<JBoolean?>(boolValue),
@@ -1144,19 +1281,17 @@ extension PigeonInternalPlayerEventDataNativeInterop on PlayerEventData {
   }
 
   static PlayerEventData? fromJni(jni_bridge.PlayerEventData? jniClass) {
-    return jniClass == null
-        ? null
-        : PlayerEventData(
-            kind: PigeonInternalNativePlayerEventTypeNativeInterop.fromJni(jniClass.kind)!,
-            intValue: jniClass.intValue?.toDartInt(releaseOriginal: true),
-            boolValue: jniClass.boolValue?.toDartBool(releaseOriginal: true),
-            message: jniClass.message?.toDartString(releaseOriginal: true),
-            width: jniClass.width?.toDartDouble(releaseOriginal: true),
-            height: jniClass.height?.toDartDouble(releaseOriginal: true),
-            rotationDegrees: jniClass.rotationDegrees?.toDartInt(releaseOriginal: true),
-            castState: PigeonInternalNativeCastStateNativeInterop.fromJni(jniClass.castState),
-            castDeviceName: jniClass.castDeviceName?.toDartString(releaseOriginal: true),
-          );
+    return jniClass == null ? null : PlayerEventData(
+      kind: PigeonInternalNativePlayerEventTypeNativeInterop.fromJni(jniClass.kind)!,
+      intValue: jniClass.intValue?.toDartInt(releaseOriginal: true),
+      boolValue: jniClass.boolValue?.toDartBool(releaseOriginal: true),
+      message: jniClass.message?.toDartString(releaseOriginal: true),
+      width: jniClass.width?.toDartDouble(releaseOriginal: true),
+      height: jniClass.height?.toDartDouble(releaseOriginal: true),
+      rotationDegrees: jniClass.rotationDegrees?.toDartInt(releaseOriginal: true),
+      castState: PigeonInternalNativeCastStateNativeInterop.fromJni(jniClass.castState),
+      castDeviceName: jniClass.castDeviceName?.toDartString(releaseOriginal: true),
+    );
   }
 
   ffi_bridge.PlayerEventDataBridge toFfi() {
@@ -1174,21 +1309,17 @@ extension PigeonInternalPlayerEventDataNativeInterop on PlayerEventData {
   }
 
   static PlayerEventData? fromFfi(ffi_bridge.PlayerEventDataBridge? ffiClass) {
-    return ffiClass == null
-        ? null
-        : PlayerEventData(
-            kind: NativePlayerEventType.values[ffiClass.kind.index],
-            intValue: ffiClass.intValue?.longValue,
-            boolValue: ffiClass.boolValue?.boolValue,
-            message: ffiClass.message?.toDartString(),
-            width: ffiClass.width?.doubleValue,
-            height: ffiClass.height?.doubleValue,
-            rotationDegrees: ffiClass.rotationDegrees?.longValue,
-            castState: ffiClass.castState == null
-                ? null
-                : NativeCastState.values[ffiClass.castState!.longValue],
-            castDeviceName: ffiClass.castDeviceName?.toDartString(),
-          );
+    return ffiClass == null ? null : PlayerEventData(
+      kind: NativePlayerEventType.values[ffiClass.kind.index],
+      intValue: ffiClass.intValue?.longValue,
+      boolValue: ffiClass.boolValue?.boolValue,
+      message: ffiClass.message?.toDartString(),
+      width: ffiClass.width?.doubleValue,
+      height: ffiClass.height?.doubleValue,
+      rotationDegrees: ffiClass.rotationDegrees?.longValue,
+      castState: ffiClass.castState == null ? null : NativeCastState.values[ffiClass.castState!.longValue],
+      castDeviceName: ffiClass.castDeviceName?.toDartString(),
+    );
   }
 }
 
@@ -1196,12 +1327,9 @@ PlayerHostApiForNativeInterop? pigeon_getInstance_PlayerHostApi({
   String channelName = defaultInstanceName,
 }) => _PlayerHostApiForNativeInterop.getInstance(channelName: channelName);
 
+
 class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
-  _PlayerHostApiForNativeInterop._withRegistrar({
-    jni_bridge.PlayerHostApiRegistrar? jniApi,
-    ffi_bridge.PlayerHostApiSetup? ffiApi,
-  }) : _jniApi = jniApi,
-       _ffiApi = ffiApi;
+  _PlayerHostApiForNativeInterop._withRegistrar({jni_bridge.PlayerHostApiRegistrar? jniApi, ffi_bridge.PlayerHostApiSetup? ffiApi}) : _jniApi = jniApi, _ffiApi = ffiApi;
 
   /// Returns instance of PlayerHostApiForNativeInterop with specified [channelName] if one has been registered.
   ///
@@ -1234,12 +1362,11 @@ class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
       return _PlayerHostApiForNativeInterop._withRegistrar(jniApi: link);
     } else if (Platform.isIOS || Platform.isMacOS) {
       final int? engineId = PlatformDispatcher.instance.engineId;
-      final ffi_bridge.PlayerHostApiSetup? link =
-          ffi_bridge.PlayerHostApiSetup.pigeonResolveInstanceWithEngineId(
-            engineId ?? _pigeonNoEngineKey,
-            affinityKey: _pigeonEngineAffinity ?? _pigeonNoEngineKey,
-            name: NSString(channelName),
-          );
+      final ffi_bridge.PlayerHostApiSetup? link = ffi_bridge.PlayerHostApiSetup.pigeonResolveInstanceWithEngineId(
+        engineId ?? _pigeonNoEngineKey,
+        affinityKey: _pigeonEngineAffinity ?? _pigeonNoEngineKey,
+        name: NSString(channelName),
+      );
       if (link == null) {
         _throwNoInstanceError(channelName);
       }
@@ -1252,9 +1379,7 @@ class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
       }
       return _PlayerHostApiForNativeInterop._withRegistrar(ffiApi: link);
     } else {
-      throw UnsupportedError(
-        'Native Interop is not supported on this platform. Use PlayerHostApi instead.',
-      );
+      throw UnsupportedError('Native Interop is not supported on this platform. Use PlayerHostApi instead.');
     }
   }
 
@@ -1270,18 +1395,13 @@ class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
       } else if (_ffiApi != null) {
         final pigeonVar_error = ffi_bridge.PigeonError();
         final Completer<int> pigeonVar_completer = Completer<int>();
-        _ffiApi.createWithWrappedError(
-          pigeonVar_error,
-          completionHandler: ffi_bridge.ObjCBlock_ffiVoid_NSNumber.listener((
-            NSNumber? pigeonVar_res,
-          ) {
-            if (pigeonVar_error.code != null) {
-              pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
-            } else {
-              pigeonVar_completer.complete(pigeonVar_res!.longValue);
-            }
-          }),
-        );
+        _ffiApi.createWithWrappedError(pigeonVar_error, completionHandler: ffi_bridge.ObjCBlock_ffiVoid_NSNumber.listener((NSNumber? pigeonVar_res) {
+          if (pigeonVar_error.code != null) {
+            pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
+          } else {
+            pigeonVar_completer.complete(pigeonVar_res!.longValue);
+          }
+        }));
         return await pigeonVar_completer.future;
       } else {
         throw Exception('No JNI or FFI api available');
@@ -1306,17 +1426,13 @@ class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
         final pigeonVar_error = ffi_bridge.PigeonError();
         final NSData pigeonVar_args = _PigeonFfiBuffers.encode(<Object?>[request]);
         final Completer<void> pigeonVar_completer = Completer<void>();
-        _ffiApi.openWithPigeonVar_args(
-          pigeonVar_args,
-          wrappedError: pigeonVar_error,
-          completionHandler: ffi_bridge.ObjCBlock_ffiVoid.listener(() {
-            if (pigeonVar_error.code != null) {
-              pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
-            } else {
-              pigeonVar_completer.complete();
-            }
-          }),
-        );
+        _ffiApi.openWithPigeonVar_args(pigeonVar_args, wrappedError: pigeonVar_error, completionHandler: ffi_bridge.ObjCBlock_ffiVoid.listener(() {
+          if (pigeonVar_error.code != null) {
+            pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
+          } else {
+            pigeonVar_completer.complete();
+          }
+        }));
         return await pigeonVar_completer.future;
       } else {
         throw Exception('No JNI or FFI api available');
@@ -1448,12 +1564,7 @@ class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
         return;
       } else if (_ffiApi != null) {
         final pigeonVar_error = ffi_bridge.PigeonError();
-        _ffiApi.setVideoViewSizeWithWidth(
-          width,
-          height: height,
-          devicePixelRatio: devicePixelRatio,
-          wrappedError: pigeonVar_error,
-        );
+        _ffiApi.setVideoViewSizeWithWidth(width, height: height, devicePixelRatio: devicePixelRatio, wrappedError: pigeonVar_error);
         _throwIfFfiError(pigeonVar_error);
         return;
       } else {
@@ -1586,18 +1697,13 @@ class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
       } else if (_ffiApi != null) {
         final pigeonVar_error = ffi_bridge.PigeonError();
         final Completer<SnapshotData?> pigeonVar_completer = Completer<SnapshotData?>();
-        _ffiApi.takeSnapshotWithWrappedError(
-          pigeonVar_error,
-          completionHandler: ffi_bridge.ObjCBlock_ffiVoid_NSData.listener((NSData? pigeonVar_res) {
-            if (pigeonVar_error.code != null) {
-              pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
-            } else {
-              pigeonVar_completer.complete(
-                _PigeonFfiBuffers.decode(pigeonVar_res) as SnapshotData?,
-              );
-            }
-          }),
-        );
+        _ffiApi.takeSnapshotWithWrappedError(pigeonVar_error, completionHandler: ffi_bridge.ObjCBlock_ffiVoid_NSData.listener((NSData? pigeonVar_res) {
+          if (pigeonVar_error.code != null) {
+            pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
+          } else {
+            pigeonVar_completer.complete(_PigeonFfiBuffers.decode(pigeonVar_res) as SnapshotData?);
+          }
+        }));
         return await pigeonVar_completer.future;
       } else {
         throw Exception('No JNI or FFI api available');
@@ -1622,19 +1728,13 @@ class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
         final pigeonVar_error = ffi_bridge.PigeonError();
         final NSData pigeonVar_args = _PigeonFfiBuffers.encode(<Object?>[request]);
         final Completer<int?> pigeonVar_completer = Completer<int?>();
-        _ffiApi.getDurationWithPigeonVar_args(
-          pigeonVar_args,
-          wrappedError: pigeonVar_error,
-          completionHandler: ffi_bridge.ObjCBlock_ffiVoid_NSNumber.listener((
-            NSNumber? pigeonVar_res,
-          ) {
-            if (pigeonVar_error.code != null) {
-              pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
-            } else {
-              pigeonVar_completer.complete(pigeonVar_res?.longValue);
-            }
-          }),
-        );
+        _ffiApi.getDurationWithPigeonVar_args(pigeonVar_args, wrappedError: pigeonVar_error, completionHandler: ffi_bridge.ObjCBlock_ffiVoid_NSNumber.listener((NSNumber? pigeonVar_res) {
+          if (pigeonVar_error.code != null) {
+            pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
+          } else {
+            pigeonVar_completer.complete(pigeonVar_res?.longValue);
+          }
+        }));
         return await pigeonVar_completer.future;
       } else {
         throw Exception('No JNI or FFI api available');
@@ -1658,21 +1758,14 @@ class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
       } else if (_ffiApi != null) {
         final pigeonVar_error = ffi_bridge.PigeonError();
         final NSData pigeonVar_args = _PigeonFfiBuffers.encode(<Object?>[request]);
-        final Completer<List<CoverFrameData>> pigeonVar_completer =
-            Completer<List<CoverFrameData>>();
-        _ffiApi.extractCoversWithPigeonVar_args(
-          pigeonVar_args,
-          wrappedError: pigeonVar_error,
-          completionHandler: ffi_bridge.ObjCBlock_ffiVoid_NSData.listener((NSData? pigeonVar_res) {
-            if (pigeonVar_error.code != null) {
-              pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
-            } else {
-              pigeonVar_completer.complete(
-                (_PigeonFfiBuffers.decode(pigeonVar_res)! as List<Object?>).cast<CoverFrameData>(),
-              );
-            }
-          }),
-        );
+        final Completer<List<CoverFrameData>> pigeonVar_completer = Completer<List<CoverFrameData>>();
+        _ffiApi.extractCoversWithPigeonVar_args(pigeonVar_args, wrappedError: pigeonVar_error, completionHandler: ffi_bridge.ObjCBlock_ffiVoid_NSData.listener((NSData? pigeonVar_res) {
+          if (pigeonVar_error.code != null) {
+            pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
+          } else {
+            pigeonVar_completer.complete((_PigeonFfiBuffers.decode(pigeonVar_res)! as List<Object?>).cast<CoverFrameData>());
+          }
+        }));
         return await pigeonVar_completer.future;
       } else {
         throw Exception('No JNI or FFI api available');
@@ -1697,17 +1790,13 @@ class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
         final pigeonVar_error = ffi_bridge.PigeonError();
         final NSData pigeonVar_args = _PigeonFfiBuffers.encode(<Object?>[request]);
         final Completer<void> pigeonVar_completer = Completer<void>();
-        _ffiApi.configureCacheWithPigeonVar_args(
-          pigeonVar_args,
-          wrappedError: pigeonVar_error,
-          completionHandler: ffi_bridge.ObjCBlock_ffiVoid.listener(() {
-            if (pigeonVar_error.code != null) {
-              pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
-            } else {
-              pigeonVar_completer.complete();
-            }
-          }),
-        );
+        _ffiApi.configureCacheWithPigeonVar_args(pigeonVar_args, wrappedError: pigeonVar_error, completionHandler: ffi_bridge.ObjCBlock_ffiVoid.listener(() {
+          if (pigeonVar_error.code != null) {
+            pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
+          } else {
+            pigeonVar_completer.complete();
+          }
+        }));
         return await pigeonVar_completer.future;
       } else {
         throw Exception('No JNI or FFI api available');
@@ -1732,17 +1821,13 @@ class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
         final pigeonVar_error = ffi_bridge.PigeonError();
         final NSData pigeonVar_args = _PigeonFfiBuffers.encode(<Object?>[request]);
         final Completer<void> pigeonVar_completer = Completer<void>();
-        _ffiApi.precacheWithPigeonVar_args(
-          pigeonVar_args,
-          wrappedError: pigeonVar_error,
-          completionHandler: ffi_bridge.ObjCBlock_ffiVoid.listener(() {
-            if (pigeonVar_error.code != null) {
-              pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
-            } else {
-              pigeonVar_completer.complete();
-            }
-          }),
-        );
+        _ffiApi.precacheWithPigeonVar_args(pigeonVar_args, wrappedError: pigeonVar_error, completionHandler: ffi_bridge.ObjCBlock_ffiVoid.listener(() {
+          if (pigeonVar_error.code != null) {
+            pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
+          } else {
+            pigeonVar_completer.complete();
+          }
+        }));
         return await pigeonVar_completer.future;
       } else {
         throw Exception('No JNI or FFI api available');
@@ -1777,6 +1862,25 @@ class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
   }
 
   @override
+  void cancelAllPrecaches() {
+    try {
+      if (_jniApi != null) {
+        _jniApi.cancelAllPrecaches();
+        return;
+      } else if (_ffiApi != null) {
+        final pigeonVar_error = ffi_bridge.PigeonError();
+        _ffiApi.cancelAllPrecachesWithWrappedError(pigeonVar_error);
+        _throwIfFfiError(pigeonVar_error);
+        return;
+      } else {
+        throw Exception('No JNI or FFI api available');
+      }
+    } on JThrowable catch (e) {
+      throw _wrapJniException(e);
+    }
+  }
+
+  @override
   Future<bool> isCached(CacheEntryRequest request) async {
     try {
       if (_jniApi != null) {
@@ -1791,19 +1895,44 @@ class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
         final pigeonVar_error = ffi_bridge.PigeonError();
         final NSData pigeonVar_args = _PigeonFfiBuffers.encode(<Object?>[request]);
         final Completer<bool> pigeonVar_completer = Completer<bool>();
-        _ffiApi.isCachedWithPigeonVar_args(
-          pigeonVar_args,
-          wrappedError: pigeonVar_error,
-          completionHandler: ffi_bridge.ObjCBlock_ffiVoid_NSNumber.listener((
-            NSNumber? pigeonVar_res,
-          ) {
-            if (pigeonVar_error.code != null) {
-              pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
-            } else {
-              pigeonVar_completer.complete(pigeonVar_res!.boolValue);
-            }
-          }),
-        );
+        _ffiApi.isCachedWithPigeonVar_args(pigeonVar_args, wrappedError: pigeonVar_error, completionHandler: ffi_bridge.ObjCBlock_ffiVoid_NSNumber.listener((NSNumber? pigeonVar_res) {
+          if (pigeonVar_error.code != null) {
+            pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
+          } else {
+            pigeonVar_completer.complete(pigeonVar_res!.boolValue);
+          }
+        }));
+        return await pigeonVar_completer.future;
+      } else {
+        throw Exception('No JNI or FFI api available');
+      }
+    } on JThrowable catch (e) {
+      throw _wrapJniException(e);
+    }
+  }
+
+  @override
+  Future<CacheStatusData> getCacheStatus(CacheEntryRequest request) async {
+    try {
+      if (_jniApi != null) {
+        final JByteArray pigeonVar_args = _PigeonJniBuffers.encode(<Object?>[request]);
+        try {
+          final JByteArray? pigeonVar_res = await _jniApi.getCacheStatus(pigeonVar_args);
+          return _PigeonJniBuffers.decode(pigeonVar_res)! as CacheStatusData;
+        } finally {
+          pigeonVar_args.release();
+        }
+      } else if (_ffiApi != null) {
+        final pigeonVar_error = ffi_bridge.PigeonError();
+        final NSData pigeonVar_args = _PigeonFfiBuffers.encode(<Object?>[request]);
+        final Completer<CacheStatusData> pigeonVar_completer = Completer<CacheStatusData>();
+        _ffiApi.getCacheStatusWithPigeonVar_args(pigeonVar_args, wrappedError: pigeonVar_error, completionHandler: ffi_bridge.ObjCBlock_ffiVoid_NSData.listener((NSData? pigeonVar_res) {
+          if (pigeonVar_error.code != null) {
+            pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
+          } else {
+            pigeonVar_completer.complete(_PigeonFfiBuffers.decode(pigeonVar_res)! as CacheStatusData);
+          }
+        }));
         return await pigeonVar_completer.future;
       } else {
         throw Exception('No JNI or FFI api available');
@@ -1827,19 +1956,13 @@ class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
       } else if (_ffiApi != null) {
         final pigeonVar_error = ffi_bridge.PigeonError();
         final Completer<int> pigeonVar_completer = Completer<int>();
-        _ffiApi.getCacheSizeWithCacheDir(
-          cacheDir == null ? null : NSString(cacheDir),
-          wrappedError: pigeonVar_error,
-          completionHandler: ffi_bridge.ObjCBlock_ffiVoid_NSNumber.listener((
-            NSNumber? pigeonVar_res,
-          ) {
-            if (pigeonVar_error.code != null) {
-              pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
-            } else {
-              pigeonVar_completer.complete(pigeonVar_res!.longValue);
-            }
-          }),
-        );
+        _ffiApi.getCacheSizeWithCacheDir(cacheDir == null ? null : NSString(cacheDir), wrappedError: pigeonVar_error, completionHandler: ffi_bridge.ObjCBlock_ffiVoid_NSNumber.listener((NSNumber? pigeonVar_res) {
+          if (pigeonVar_error.code != null) {
+            pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
+          } else {
+            pigeonVar_completer.complete(pigeonVar_res!.longValue);
+          }
+        }));
         return await pigeonVar_completer.future;
       } else {
         throw Exception('No JNI or FFI api available');
@@ -1864,17 +1987,13 @@ class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
         final pigeonVar_error = ffi_bridge.PigeonError();
         final NSData pigeonVar_args = _PigeonFfiBuffers.encode(<Object?>[request]);
         final Completer<void> pigeonVar_completer = Completer<void>();
-        _ffiApi.removeCacheWithPigeonVar_args(
-          pigeonVar_args,
-          wrappedError: pigeonVar_error,
-          completionHandler: ffi_bridge.ObjCBlock_ffiVoid.listener(() {
-            if (pigeonVar_error.code != null) {
-              pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
-            } else {
-              pigeonVar_completer.complete();
-            }
-          }),
-        );
+        _ffiApi.removeCacheWithPigeonVar_args(pigeonVar_args, wrappedError: pigeonVar_error, completionHandler: ffi_bridge.ObjCBlock_ffiVoid.listener(() {
+          if (pigeonVar_error.code != null) {
+            pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
+          } else {
+            pigeonVar_completer.complete();
+          }
+        }));
         return await pigeonVar_completer.future;
       } else {
         throw Exception('No JNI or FFI api available');
@@ -1898,17 +2017,43 @@ class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
       } else if (_ffiApi != null) {
         final pigeonVar_error = ffi_bridge.PigeonError();
         final Completer<void> pigeonVar_completer = Completer<void>();
-        _ffiApi.clearCacheWithCacheDir(
-          cacheDir == null ? null : NSString(cacheDir),
-          wrappedError: pigeonVar_error,
-          completionHandler: ffi_bridge.ObjCBlock_ffiVoid.listener(() {
-            if (pigeonVar_error.code != null) {
-              pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
-            } else {
-              pigeonVar_completer.complete();
-            }
-          }),
-        );
+        _ffiApi.clearCacheWithCacheDir(cacheDir == null ? null : NSString(cacheDir), wrappedError: pigeonVar_error, completionHandler: ffi_bridge.ObjCBlock_ffiVoid.listener(() {
+          if (pigeonVar_error.code != null) {
+            pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
+          } else {
+            pigeonVar_completer.complete();
+          }
+        }));
+        return await pigeonVar_completer.future;
+      } else {
+        throw Exception('No JNI or FFI api available');
+      }
+    } on JThrowable catch (e) {
+      throw _wrapJniException(e);
+    }
+  }
+
+  @override
+  Future<int> clearExpiredCache(String? cacheDir) async {
+    try {
+      if (_jniApi != null) {
+        final JString? pigeonVar_arg_cacheDir = cacheDir?.toJString();
+        try {
+          final JLong pigeonVar_res = await _jniApi.clearExpiredCache(pigeonVar_arg_cacheDir);
+          return pigeonVar_res.toDartInt(releaseOriginal: true);
+        } finally {
+          pigeonVar_arg_cacheDir?.release();
+        }
+      } else if (_ffiApi != null) {
+        final pigeonVar_error = ffi_bridge.PigeonError();
+        final Completer<int> pigeonVar_completer = Completer<int>();
+        _ffiApi.clearExpiredCacheWithCacheDir(cacheDir == null ? null : NSString(cacheDir), wrappedError: pigeonVar_error, completionHandler: ffi_bridge.ObjCBlock_ffiVoid_NSNumber.listener((NSNumber? pigeonVar_res) {
+          if (pigeonVar_error.code != null) {
+            pigeonVar_completer.completeError(_wrapFfiError(pigeonVar_error));
+          } else {
+            pigeonVar_completer.complete(pigeonVar_res!.longValue);
+          }
+        }));
         return await pigeonVar_completer.future;
       } else {
         throw Exception('No JNI or FFI api available');
@@ -1965,15 +2110,14 @@ class _PlayerHostApiForNativeInterop implements PlayerHostApiForNativeInterop {
       throw _wrapJniException(e);
     }
   }
+
 }
 
 final class _PlayerFlutterApiRegistrar with jni_bridge.$PlayerFlutterApiBridge {
   _PlayerFlutterApiRegistrar(this.pigeonVar_dartApi);
 
-  static final Map<String, List<(PlayerFlutterApi, Object)>> pigeonVar_registeredHandles =
-      <String, List<(PlayerFlutterApi, Object)>>{};
-  static final Map<String, PlayerFlutterApi> pigeonVar_setUpInstances =
-      <String, PlayerFlutterApi>{};
+  static final Map<String, List<(PlayerFlutterApi, Object)>> pigeonVar_registeredHandles = <String, List<(PlayerFlutterApi, Object)>>{};
+  static final Map<String, PlayerFlutterApi> pigeonVar_setUpInstances = <String, PlayerFlutterApi>{};
 
   final PlayerFlutterApi pigeonVar_dartApi;
 
@@ -2017,7 +2161,10 @@ final class _PlayerFlutterApiRegistrar with jni_bridge.$PlayerFlutterApiBridge {
       final JString jName = name.toJString();
       final jni_bridge.PlayerFlutterApiRegistrar registrar = jni_bridge.PlayerFlutterApiRegistrar();
       try {
-        registrar.unregisterInstance(removedHandle as jni_bridge.PlayerFlutterApiBridge, jName);
+        registrar.unregisterInstance(
+          removedHandle as jni_bridge.PlayerFlutterApiBridge,
+          jName,
+        );
       } finally {
         registrar.release();
         jName.release();
@@ -2041,9 +2188,7 @@ final class _PlayerFlutterApiRegistrar with jni_bridge.$PlayerFlutterApiBridge {
     final int engineId = PlatformDispatcher.instance.engineId ?? _pigeonNoEngineKey;
     final int affinityKey = _pigeonEngineAffinity ?? _pigeonNoEngineKey;
     if (Platform.isAndroid) {
-      final jni_bridge.PlayerFlutterApiBridge impl = jni_bridge.PlayerFlutterApiBridge.implement(
-        this,
-      );
+      final jni_bridge.PlayerFlutterApiBridge impl = jni_bridge.PlayerFlutterApiBridge.implement(this);
       final JString jName = name.toJString();
       final jni_bridge.PlayerFlutterApiRegistrar registrar = jni_bridge.PlayerFlutterApiRegistrar();
       try {
@@ -2055,83 +2200,70 @@ final class _PlayerFlutterApiRegistrar with jni_bridge.$PlayerFlutterApiBridge {
         registrar.release();
         jName.release();
       }
-      (pigeonVar_registeredHandles[name] ??= <(PlayerFlutterApi, Object)>[]).add((
-        pigeonVar_dartApi,
-        impl,
-      ));
+      (pigeonVar_registeredHandles[name] ??= <(PlayerFlutterApi, Object)>[]).add((pigeonVar_dartApi, impl));
     }
     if (Platform.isIOS || Platform.isMacOS) {
+
       final ObjCProtocolBuilder builder = ObjCProtocolBuilder(debugName: 'PlayerFlutterApiBridge');
-      ffi_bridge
-          .PlayerFlutterApiBridge$Builder
-          .onPlayerEventWithPigeonVar_args_error_completionHandler_
-          .implementAsListener(builder, (
-            NSData pigeonVar_args,
-            ffi_bridge.PigeonError errorOut,
-            ObjCBlock<Void Function()> completionHandler,
-          ) {
-            try {
-              final List<Object?> pigeonVar_decodedArgs =
-                  _PigeonFfiBuffers.decode(pigeonVar_args)! as List<Object?>;
-              pigeonVar_dartApi
-                  .onPlayerEvent(pigeonVar_decodedArgs[0]! as PlayerEventData)
-                  .then(
-                    (response) {
-                      ffi_bridge.ObjCBlock_ffiVoid$CallExtension(completionHandler).call();
-                    },
-                    onError: (Object e) {
-                      _reportFfiError(errorOut, e);
-                      ffi_bridge.ObjCBlock_ffiVoid$CallExtension(completionHandler).call();
-                    },
-                  );
-              return;
-            } catch (e) {
-              _reportFfiError(errorOut, e);
-              ffi_bridge.ObjCBlock_ffiVoid$CallExtension(completionHandler).call();
-              return;
-            }
+      ffi_bridge.PlayerFlutterApiBridge$Builder.onPlayerEventWithPigeonVar_args_error_completionHandler_.implementAsListener(builder, (NSData pigeonVar_args, ffi_bridge.PigeonError errorOut, ObjCBlock<Void Function()> completionHandler) {
+        try {
+          final List<Object?> pigeonVar_decodedArgs = _PigeonFfiBuffers.decode(pigeonVar_args)! as List<Object?>;
+          pigeonVar_dartApi.onPlayerEvent(pigeonVar_decodedArgs[0]! as PlayerEventData).then((response) {
+            ffi_bridge.ObjCBlock_ffiVoid$CallExtension(completionHandler).call();
+          },
+          onError: (Object e) {
+            _reportFfiError(errorOut, e);
+            ffi_bridge.ObjCBlock_ffiVoid$CallExtension(completionHandler).call();
           });
-      ffi_bridge
-          .PlayerFlutterApiBridge$Builder
-          .onWindowFullscreenWithIsFullscreen_error_completionHandler_
-          .implementAsListener(builder, (
-            bool arg_isFullscreen,
-            ffi_bridge.PigeonError errorOut,
-            ObjCBlock<Void Function()> completionHandler,
-          ) {
-            try {
-              pigeonVar_dartApi
-                  .onWindowFullscreen(arg_isFullscreen)
-                  .then(
-                    (response) {
-                      ffi_bridge.ObjCBlock_ffiVoid$CallExtension(completionHandler).call();
-                    },
-                    onError: (Object e) {
-                      _reportFfiError(errorOut, e);
-                      ffi_bridge.ObjCBlock_ffiVoid$CallExtension(completionHandler).call();
-                    },
-                  );
-              return;
-            } catch (e) {
-              _reportFfiError(errorOut, e);
-              ffi_bridge.ObjCBlock_ffiVoid$CallExtension(completionHandler).call();
-              return;
-            }
+          return;
+        } catch (e) {
+          _reportFfiError(errorOut, e);
+          ffi_bridge.ObjCBlock_ffiVoid$CallExtension(completionHandler).call();
+          return;
+        }
+      });
+      ffi_bridge.PlayerFlutterApiBridge$Builder.onWindowFullscreenWithIsFullscreen_error_completionHandler_.implementAsListener(builder, (bool arg_isFullscreen, ffi_bridge.PigeonError errorOut, ObjCBlock<Void Function()> completionHandler) {
+        try {
+          pigeonVar_dartApi.onWindowFullscreen(arg_isFullscreen).then((response) {
+            ffi_bridge.ObjCBlock_ffiVoid$CallExtension(completionHandler).call();
+          },
+          onError: (Object e) {
+            _reportFfiError(errorOut, e);
+            ffi_bridge.ObjCBlock_ffiVoid$CallExtension(completionHandler).call();
           });
+          return;
+        } catch (e) {
+          _reportFfiError(errorOut, e);
+          ffi_bridge.ObjCBlock_ffiVoid$CallExtension(completionHandler).call();
+          return;
+        }
+      });
+      ffi_bridge.PlayerFlutterApiBridge$Builder.onCacheProgressWithPigeonVar_args_error_completionHandler_.implementAsListener(builder, (NSData pigeonVar_args, ffi_bridge.PigeonError errorOut, ObjCBlock<Void Function()> completionHandler) {
+        try {
+          final List<Object?> pigeonVar_decodedArgs = _PigeonFfiBuffers.decode(pigeonVar_args)! as List<Object?>;
+          pigeonVar_dartApi.onCacheProgress(pigeonVar_decodedArgs[0]! as CacheProgressData).then((response) {
+            ffi_bridge.ObjCBlock_ffiVoid$CallExtension(completionHandler).call();
+          },
+          onError: (Object e) {
+            _reportFfiError(errorOut, e);
+            ffi_bridge.ObjCBlock_ffiVoid$CallExtension(completionHandler).call();
+          });
+          return;
+        } catch (e) {
+          _reportFfiError(errorOut, e);
+          ffi_bridge.ObjCBlock_ffiVoid$CallExtension(completionHandler).call();
+          return;
+        }
+      });
       builder.addProtocol(ffi_bridge.PlayerFlutterApiBridge$Builder.$protocol);
-      final ffi_bridge.PlayerFlutterApiBridge impl = ffi_bridge.PlayerFlutterApiBridge.as(
-        builder.build(),
-      );
+      final ffi_bridge.PlayerFlutterApiBridge impl = ffi_bridge.PlayerFlutterApiBridge.as(builder.build());
       ffi_bridge.PlayerFlutterApiRegistrar.registerInstanceWithApi(
         impl,
         engineId: engineId,
         affinityKey: affinityKey,
         name: NSString(name),
       );
-      (pigeonVar_registeredHandles[name] ??= <(PlayerFlutterApi, Object)>[]).add((
-        pigeonVar_dartApi,
-        impl,
-      ));
+      (pigeonVar_registeredHandles[name] ??= <(PlayerFlutterApi, Object)>[]).add((pigeonVar_dartApi, impl));
     }
     return pigeonVar_dartApi;
   }
@@ -2143,20 +2275,13 @@ final class _PlayerFlutterApiRegistrar with jni_bridge.$PlayerFlutterApiBridge {
   static void pigeonVar_updateEngineAffinity() {
     final int engineId = PlatformDispatcher.instance.engineId ?? _pigeonNoEngineKey;
     final int affinityKey = _pigeonEngineAffinity ?? _pigeonNoEngineKey;
-    for (final MapEntry<String, List<(PlayerFlutterApi, Object)>> entry
-        in pigeonVar_registeredHandles.entries) {
+    for (final MapEntry<String, List<(PlayerFlutterApi, Object)>> entry in pigeonVar_registeredHandles.entries) {
       for (final (PlayerFlutterApi _, Object handle) in entry.value) {
         if (Platform.isAndroid) {
           final JString jName = entry.key.toJString();
-          final jni_bridge.PlayerFlutterApiRegistrar registrar =
-              jni_bridge.PlayerFlutterApiRegistrar();
+          final jni_bridge.PlayerFlutterApiRegistrar registrar = jni_bridge.PlayerFlutterApiRegistrar();
           try {
-            registrar.registerInstance(
-              handle as jni_bridge.PlayerFlutterApiBridge,
-              engineId,
-              affinityKey,
-              jName,
-            );
+            registrar.registerInstance(handle as jni_bridge.PlayerFlutterApiBridge, engineId, affinityKey, jName);
           } finally {
             registrar.release();
             jName.release();
@@ -2176,11 +2301,8 @@ final class _PlayerFlutterApiRegistrar with jni_bridge.$PlayerFlutterApiBridge {
 
   @override
   Future<JObject> onPlayerEvent(JByteArray pigeonVar_args) {
-    final List<Object?> pigeonVar_decodedArgs =
-        _PigeonJniBuffers.decode(pigeonVar_args)! as List<Object?>;
-    return pigeonVar_dartApi.onPlayerEvent(pigeonVar_decodedArgs[0]! as PlayerEventData).then((
-      response,
-    ) {
+    final List<Object?> pigeonVar_decodedArgs = _PigeonJniBuffers.decode(pigeonVar_args)! as List<Object?>;
+    return pigeonVar_dartApi.onPlayerEvent(pigeonVar_decodedArgs[0]! as PlayerEventData).then((response) {
       return _PigeonJniCodec._kotlinUnit;
     });
   }
@@ -2188,6 +2310,14 @@ final class _PlayerFlutterApiRegistrar with jni_bridge.$PlayerFlutterApiBridge {
   @override
   Future<JObject> onWindowFullscreen(bool arg_isFullscreen) {
     return pigeonVar_dartApi.onWindowFullscreen(arg_isFullscreen).then((response) {
+      return _PigeonJniCodec._kotlinUnit;
+    });
+  }
+
+  @override
+  Future<JObject> onCacheProgress(JByteArray pigeonVar_args) {
+    final List<Object?> pigeonVar_decodedArgs = _PigeonJniBuffers.decode(pigeonVar_args)! as List<Object?>;
+    return pigeonVar_dartApi.onCacheProgress(pigeonVar_decodedArgs[0]! as CacheProgressData).then((response) {
       return _PigeonJniCodec._kotlinUnit;
     });
   }
@@ -2203,5 +2333,8 @@ void pigeon_unregister_PlayerFlutterApi(
   String name = defaultInstanceName,
 }) => _PlayerFlutterApiRegistrar.pigeonVar_unregister(api, name: name);
 
-void pigeon_set_up_PlayerFlutterApi(PlayerFlutterApi? api, {String name = defaultInstanceName}) =>
-    _PlayerFlutterApiRegistrar.pigeonVar_setUp(api, name: name);
+void pigeon_set_up_PlayerFlutterApi(
+  PlayerFlutterApi? api, {
+  String name = defaultInstanceName,
+}) => _PlayerFlutterApiRegistrar.pigeonVar_setUp(api, name: name);
+

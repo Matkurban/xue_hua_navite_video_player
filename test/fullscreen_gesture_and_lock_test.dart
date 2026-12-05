@@ -107,7 +107,8 @@ void main() {
       final TestGesture leftGesture = await tester.startGesture(
         Offset(rect.left + rect.width * 0.15, rect.top + rect.height * 0.5),
       );
-      await leftGesture.moveBy(const Offset(0.0, -70.0));
+      await leftGesture.moveBy(const Offset(0.0, -20.0));
+      await leftGesture.moveBy(const Offset(0.0, -50.0));
       await tester.pump();
 
       expect(controller.brightness.value, greaterThan(0.5));
@@ -121,7 +122,8 @@ void main() {
       final TestGesture rightGesture = await tester.startGesture(
         Offset(rect.left + rect.width * 0.85, rect.top + rect.height * 0.5),
       );
-      await rightGesture.moveBy(const Offset(0.0, 70.0));
+      await rightGesture.moveBy(const Offset(0.0, 20.0));
+      await rightGesture.moveBy(const Offset(0.0, 50.0));
       await tester.pump();
 
       expect(controller.volume.value, lessThan(0.5));
@@ -193,7 +195,8 @@ void main() {
       final TestGesture leftGesture = await tester.startGesture(
         Offset(rect.left + rect.width * 0.15, rect.top + rect.height * 0.5),
       );
-      await leftGesture.moveBy(const Offset(0.0, -70.0));
+      await leftGesture.moveBy(const Offset(0.0, -20.0));
+      await leftGesture.moveBy(const Offset(0.0, -50.0));
       await tester.pump();
 
       expect(controller.volume.value, greaterThan(0.5));
@@ -207,7 +210,8 @@ void main() {
       final TestGesture rightGesture = await tester.startGesture(
         Offset(rect.left + rect.width * 0.85, rect.top + rect.height * 0.5),
       );
-      await rightGesture.moveBy(const Offset(0.0, 70.0));
+      await rightGesture.moveBy(const Offset(0.0, 20.0));
+      await rightGesture.moveBy(const Offset(0.0, 50.0));
       await tester.pump();
 
       expect(controller.brightness.value, lessThan(0.5));
@@ -396,7 +400,8 @@ void main() {
       final TestGesture leftGesture = await tester.startGesture(
         Offset(rect.left + rect.width * 0.55, rect.top + rect.height * 0.5),
       );
-      await leftGesture.moveBy(const Offset(0.0, -50.0));
+      await leftGesture.moveBy(const Offset(0.0, -20.0));
+      await leftGesture.moveBy(const Offset(0.0, -30.0));
       await tester.pump();
       expect(controller.brightness.value, greaterThan(0.5));
       await leftGesture.up();

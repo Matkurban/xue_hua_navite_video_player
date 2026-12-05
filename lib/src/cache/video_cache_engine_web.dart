@@ -1,53 +1,104 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:js_interop';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:web/web.dart' as html;
 
 import '../bridge/video_player_host_bridge.dart';
 import '../core/video_source.dart';
+import '../data/enums/video_cache_state.dart';
 import '../data/models/video_cache_config.dart';
+import '../data/models/video_cache_progress.dart';
+import '../data/models/video_cache_status.dart';
 import 'video_cache_types.dart';
 
 class _WebCachedBlobEntry {
   final String blobUrl;
   final int byteLength;
+  final int totalBytes;
+  final bool isComplete;
   int lastTouchedMs;
 
   _WebCachedBlobEntry({
     required this.blobUrl,
     required this.byteLength,
+    required this.totalBytes,
+    required this.isComplete,
     required this.lastTouchedMs,
   });
 }
 
-/// Web / WASM 平台缓存引擎：
-/// - 常规渐进式大视频默认复用浏览器原生 HTTP 缓存；
-/// - 显式调用 [precache] 的同源或允许 CORS 短视频会缓存为内存 LRU `Blob` Object URL，
-///   实现列表预热与二次零网络秒开，超限时自动调用 `URL.revokeObjectURL` 释放内存。
+class _WebPrecacheJob {
+  final NetworkVideoSource source;
+  final String cacheKey;
+  final int? preloadBytes;
+  final Completer<void> completer = Completer<void>();
+  final List<html.AbortController> controllers = <html.AbortController>[];
+  bool cancelled = false;
+
+  _WebPrecacheJob({required this.source, required this.cacheKey, this.preloadBytes});
+
+  html.AbortController createController() {
+    final c = html.AbortController();
+    controllers.add(c);
+    return c;
+  }
+
+  void cancel() {
+    cancelled = true;
+    for (final c in List<html.AbortController>.of(controllers)) {
+      try {
+        c.abort();
+      } catch (_) {}
+    }
+    controllers.clear();
+  }
+}
+
+/// Web / WASM 平台多线程分片预加载与内存 LRU `Blob` 缓存引擎。
 ///
-/// Web / WASM cache engine. Progressive videos rely on the browser's HTTP cache
-/// by default, while explicitly precached CORS-accessible videos are stored as
-/// in-memory LRU `Blob` Object URLs and revoked automatically on eviction.
+/// 核心能力：
+/// - 支持并发 `window.fetch` Range 分片下载（由 `enableSegmentedDownload` 与 `concurrentDownloadThreads` 控制），
+///   当跨域未暴露 `Accept-Ranges`/`Content-Range` 或文件小于 `minSegmentedFileSizeBytes` 时自动回退单连接 `fetch`；
+/// - 严格校验 `Content-Length` 与 `maxSingleFileBytes`，遵循 `preloadBytes` 上限与 `maxConcurrentPrecacheTasks` 队列；
+/// - 采用引用计数 `pin/unpin` 保护活跃 `<video>` 播放中的 `Blob`（`clearCache` 与 `clearExpiredCache` 均跳过已固定条目）。
+///
+/// Web / WASM cache engine supporting concurrent `window.fetch` Range segmented
+/// precaching, in-memory LRU `Blob` storage, TTL expiration, reference-counted
+/// pinning, and throttled [VideoCacheProgress] streaming.
 class PlatformVideoCacheEngine {
   /// 创建 Web 平台缓存引擎实例。
   ///
   /// Creates a Web [PlatformVideoCacheEngine] instance.
+  ///
+  /// - [bridge]：可选宿主桥接实例（Web 端未使用）。Optional host bridge (unused on Web).
   PlatformVideoCacheEngine({VideoPlayerHostBridge? bridge});
 
   VideoCacheConfig _config = const VideoCacheConfig();
   final Map<String, _WebCachedBlobEntry> _entries = <String, _WebCachedBlobEntry>{};
-  final Map<String, html.AbortController> _inflightAbort = <String, html.AbortController>{};
-  final Set<String> _pinnedKeys = <String>{};
+  final Map<String, int> _pinCounts = <String, int>{};
+  final Map<String, _WebPrecacheJob> _activeJobs = <String, _WebPrecacheJob>{};
+  final Queue<_WebPrecacheJob> _pendingJobs = Queue<_WebPrecacheJob>();
+  final StreamController<VideoCacheProgress> _progressController =
+      StreamController<VideoCacheProgress>.broadcast();
 
-  /// 当前生效的缓存配置。
+  /// 当前生效的全局缓存配置。
   ///
   /// Currently active [VideoCacheConfig].
   VideoCacheConfig get config => _config;
 
-  /// 更新缓存配置 [config]，并在关闭缓存或容量缩小时触发清理或 LRU 淘汰。
+  /// 后台预加载实时进度广播流。
   ///
-  /// Applies [config], clearing entries if disabled or evicting excess blobs.
+  /// Broadcast stream of real-time [VideoCacheProgress] events.
+  Stream<VideoCacheProgress> get precacheProgressStream => _progressController.stream;
+
+  /// 更新缓存配置 [config]，并在关闭缓存或容量缩小时触发清理或 LRU/TTL 淘汰。
+  ///
+  /// Applies [config], clearing unpinned entries if disabled or evicting excess blobs.
+  ///
+  /// - [config]：新的全局缓存配置。Updated [VideoCacheConfig].
   Future<void> configure(VideoCacheConfig config) async {
     _config = config;
     if (!config.enabled || config.maxCacheBytes == 0) {
@@ -57,18 +108,25 @@ class PlatformVideoCacheEngine {
     }
   }
 
-  /// 为播放会话解析缓存目标：若命中内存 `Blob` 缓存则返回 `blob:` 地址并刷新 LRU 时间戳。
+  /// 为播放会话解析缓存目标：若命中有效且未过期的完整 `Blob` 缓存则返回 `blob:` 地址。
   ///
-  /// Resolves [source] to a cached `blob:` URL when available, otherwise falls
-  /// back to the original network URL while preserving `castUrl`.
+  /// Resolves [source] to a cached `blob:` URL when complete and non-expired,
+  /// otherwise falls back to the original network URL while preserving `castUrl`.
+  ///
+  /// - [source]：目标网络视频源。Target network video source.
+  ///
+  /// 返回值 / Returns：解析后的 [ResolvedVideoCacheTarget]。Resolved playback target.
   Future<ResolvedVideoCacheTarget> resolveForPlayback(NetworkVideoSource source) async {
-    final enabled = (source.enableCache ?? _config.enabled) && _config.maxCacheBytes > 0;
+    final enabled =
+        (source.enableCache ?? _config.enabled) &&
+        _config.maxCacheBytes > 0 &&
+        _config.maxSingleFileBytes > 0;
     final key = VideoCacheKeyUtils.computeSha1Key(
       VideoCacheKeyUtils.resolveRawIdentity(source, _config),
     );
     if (enabled) {
-      final hit = _entries[key];
-      if (hit != null) {
+      final hit = _getValidEntry(key);
+      if (hit != null && hit.isComplete) {
         hit.lastTouchedMs = DateTime.now().millisecondsSinceEpoch;
         return ResolvedVideoCacheTarget(
           playUrl: hit.blobUrl,
@@ -92,98 +150,435 @@ class PlatformVideoCacheEngine {
   /// 为媒体探测解析目标（委托至 [resolveForPlayback]）。
   ///
   /// Resolves a probe target via [resolveForPlayback].
+  ///
+  /// - [source]：目标网络视频源。Target network video source.
+  ///
+  /// 返回值 / Returns：解析后的 [ResolvedVideoCacheTarget]。Resolved probe target.
   Future<ResolvedVideoCacheTarget> resolveForProbe(NetworkVideoSource source) {
     return resolveForPlayback(source);
   }
 
-  /// 固定 [cacheKey]，防止正在播放的 `Blob` 被 LRU 淘汰释放。
+  /// 引用计数加一，固定 [cacheKey] 防止活跃播放中的 `Blob` 被淘汰或清空。
   ///
-  /// Pins [cacheKey] to protect its `Blob` Object URL from LRU eviction.
+  /// Increments the pin reference count for [cacheKey] to protect its `Blob` URL.
+  ///
+  /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
   void pin(String cacheKey) {
-    _pinnedKeys.add(cacheKey);
+    _pinCounts[cacheKey] = (_pinCounts[cacheKey] ?? 0) + 1;
   }
 
-  /// 解除 [cacheKey] 的淘汰保护。
+  /// 引用计数减一，归零后解除 [cacheKey] 的淘汰保护。
   ///
-  /// Unpins [cacheKey], making it eligible for LRU eviction again.
+  /// Decrements the pin reference count for [cacheKey], removing protection at zero.
+  ///
+  /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
   void unpin(String cacheKey) {
-    _pinnedKeys.remove(cacheKey);
+    final current = _pinCounts[cacheKey] ?? 0;
+    if (current <= 1) {
+      _pinCounts.remove(cacheKey);
+    } else {
+      _pinCounts[cacheKey] = current - 1;
+    }
   }
 
-  /// 使用浏览器 `fetch` API 预下载 [source] 并生成 `Blob` Object URL 存入内存 LRU 缓存。
+  bool _isPinned(String cacheKey) => (_pinCounts[cacheKey] ?? 0) > 0;
+
+  /// 使用浏览器 `fetch` API 并发分片（或回退单连接）预下载 [source] 并存入内存 LRU `Blob` 缓存。
   ///
-  /// 自动跳过自适应流媒体索引（`.m3u8`/`.mpd`）以及超过 `maxSingleFileBytes` 的大文件。
+  /// Precaches [source] into an in-memory `Blob` Object URL using concurrent
+  /// Range `fetch` requests when supported, or single-connection fallback otherwise.
   ///
-  /// Fetches [source] via `window.fetch` and stores it as a `Blob` Object URL
-  /// in the in-memory LRU cache (skipping streaming manifests and oversized files).
+  /// - [source]：目标网络视频源。Target network video source.
+  /// - [preloadBytes]：可选预加载字节数上限。Optional byte limit.
   Future<void> precache(NetworkVideoSource source, {int? preloadBytes}) async {
-    final enabled = (source.enableCache ?? _config.enabled) && _config.maxCacheBytes > 0;
+    final enabled =
+        (source.enableCache ?? _config.enabled) &&
+        _config.maxCacheBytes > 0 &&
+        _config.maxSingleFileBytes > 0;
     if (!enabled || VideoCacheKeyUtils.isStreamingManifestUrl(source.url)) return;
 
     final key = VideoCacheKeyUtils.computeSha1Key(
       VideoCacheKeyUtils.resolveRawIdentity(source, _config),
     );
-    if (_entries.containsKey(key) || _inflightAbort.containsKey(key)) return;
+    final existing = _getValidEntry(key);
+    if (existing != null && existing.isComplete) {
+      _emitProgress(
+        VideoCacheProgress(
+          url: source.url,
+          cacheKey: key,
+          state: VideoCacheState.complete,
+          cachedBytes: existing.byteLength,
+          totalBytes: existing.totalBytes,
+          completedSegments: 1,
+          totalSegments: 1,
+          progress: 1.0,
+          activeThreads: 0,
+          bytesPerSecond: 0,
+        ),
+      );
+      return;
+    }
 
-    final abortController = html.AbortController();
-    _inflightAbort[key] = abortController;
+    final active = _activeJobs[key];
+    if (active != null) return active.completer.future;
+    for (final pending in _pendingJobs) {
+      if (pending.cacheKey == key) return pending.completer.future;
+    }
+
+    final job = _WebPrecacheJob(source: source, cacheKey: key, preloadBytes: preloadBytes);
+    _pendingJobs.addLast(job);
+    _pumpQueue();
+    return job.completer.future;
+  }
+
+  void _pumpQueue() {
+    while (_activeJobs.length < _config.maxConcurrentPrecacheTasks && _pendingJobs.isNotEmpty) {
+      final job = _pendingJobs.removeFirst();
+      if (job.cancelled) {
+        if (!job.completer.isCompleted) job.completer.complete();
+        continue;
+      }
+      _activeJobs[job.cacheKey] = job;
+      unawaited(
+        _runPrecacheJob(job).whenComplete(() {
+          if (identical(_activeJobs[job.cacheKey], job)) {
+            _activeJobs.remove(job.cacheKey);
+          }
+          if (!job.completer.isCompleted) job.completer.complete();
+          _pumpQueue();
+        }),
+      );
+    }
+  }
+
+  Future<void> _runPrecacheJob(_WebPrecacheJob job) async {
+    final source = job.source;
+    final key = job.cacheKey;
+    final mergedHeaders = _mergeHeaders(_config.defaultHeaders, source.headers);
+    final startedAtMs = DateTime.now().millisecondsSinceEpoch;
+
     try {
-      final headersInit = html.Headers();
-      source.headers?.forEach((k, v) {
-        try {
-          headersInit.append(k, v);
-        } catch (_) {}
-      });
-      final init = html.RequestInit(signal: abortController.signal, headers: headersInit);
-      final response = await html.window.fetch(source.url.toJS, init).toDart;
-      if (!response.ok) return;
+      // Probe metadata using Range: bytes=0-0 when segmented download is enabled.
+      int? totalLength;
+      String contentType = 'video/mp4';
+      bool supportsRange = false;
 
-      final contentType = response.headers.get('content-type') ?? 'video/mp4';
+      if (_config.enableSegmentedDownload && _config.concurrentDownloadThreads > 1) {
+        final probeCtrl = job.createController();
+        final probeHeaders = _buildFetchHeaders(mergedHeaders, range: 'bytes=0-0');
+        final probeRes = await html.window
+            .fetch(
+              source.url.toJS,
+              html.RequestInit(signal: probeCtrl.signal, headers: probeHeaders),
+            )
+            .toDart;
+        if (job.cancelled) return;
+        if (probeRes.ok) {
+          contentType = probeRes.headers.get('content-type') ?? contentType;
+          final cr = probeRes.headers.get('content-range');
+          if (probeRes.status == 206 && cr != null) {
+            supportsRange = true;
+            final slash = cr.lastIndexOf('/');
+            if (slash > 0 && slash < cr.length - 1) {
+              totalLength = int.tryParse(cr.substring(slash + 1).trim());
+            }
+          } else {
+            final cl = probeRes.headers.get('content-length');
+            totalLength = cl != null ? int.tryParse(cl.trim()) : null;
+            final ar = (probeRes.headers.get('accept-ranges') ?? '').toLowerCase();
+            supportsRange = ar.contains('bytes');
+          }
+        }
+      }
+
+      // Check maxSingleFileBytes before downloading full payload.
+      if (totalLength != null && totalLength > _config.maxSingleFileBytes) {
+        return;
+      }
+
+      final int effectiveEnd;
+      if (totalLength != null && totalLength > 0) {
+        effectiveEnd = (job.preloadBytes != null && job.preloadBytes! > 0)
+            ? min(job.preloadBytes!, totalLength)
+            : totalLength;
+      } else {
+        effectiveEnd = (job.preloadBytes != null && job.preloadBytes! > 0)
+            ? min(job.preloadBytes!, _config.maxSingleFileBytes)
+            : _config.maxSingleFileBytes;
+      }
+
+      final chunkSize = _config.segmentSizeBytes;
+      final useSegmented =
+          _config.enableSegmentedDownload &&
+          _config.concurrentDownloadThreads > 1 &&
+          supportsRange &&
+          totalLength != null &&
+          totalLength >= _config.minSegmentedFileSizeBytes &&
+          effectiveEnd > chunkSize;
+
+      if (useSegmented) {
+        final chunkCount = (effectiveEnd + chunkSize - 1) ~/ chunkSize;
+        final buffers = List<Uint8List?>.filled(chunkCount, null);
+        var nextIdx = 0;
+        var cachedBytes = 0;
+        var completedSegments = 0;
+        var activeThreads = 0;
+        var failed = false;
+
+        Future<void> worker() async {
+          while (!job.cancelled && !failed) {
+            if (nextIdx >= chunkCount) break;
+            final idx = nextIdx++;
+            final start = idx * chunkSize;
+            final endInclusive = min(effectiveEnd - 1, (idx + 1) * chunkSize - 1);
+            activeThreads++;
+            try {
+              final ctrl = job.createController();
+              final headers = _buildFetchHeaders(
+                mergedHeaders,
+                range: 'bytes=$start-$endInclusive',
+              );
+              final res = await html.window
+                  .fetch(source.url.toJS, html.RequestInit(signal: ctrl.signal, headers: headers))
+                  .toDart;
+              if (!res.ok || job.cancelled) {
+                failed = true;
+                return;
+              }
+              final ab = await res.arrayBuffer().toDart;
+              final chunkBytes = ab.toDart.asUint8List();
+              buffers[idx] = chunkBytes;
+              cachedBytes += chunkBytes.length;
+              completedSegments++;
+
+              final elapsedSec = max(
+                0.05,
+                (DateTime.now().millisecondsSinceEpoch - startedAtMs) / 1000.0,
+              );
+              _emitProgress(
+                VideoCacheProgress(
+                  url: source.url,
+                  cacheKey: key,
+                  state: VideoCacheState.downloading,
+                  cachedBytes: cachedBytes,
+                  totalBytes: totalLength,
+                  completedSegments: completedSegments,
+                  totalSegments: chunkCount,
+                  progress: (cachedBytes / totalLength!).clamp(0.0, 1.0),
+                  activeThreads: activeThreads,
+                  bytesPerSecond: cachedBytes / elapsedSec,
+                ),
+              );
+            } catch (_) {
+              failed = true;
+            } finally {
+              activeThreads = max(0, activeThreads - 1);
+            }
+          }
+        }
+
+        final workers = min(_config.concurrentDownloadThreads, chunkCount);
+        await Future.wait<void>(List<Future<void>>.generate(workers, (_) => worker()));
+        if (job.cancelled || failed) return;
+
+        final parts = <JSAny>[];
+        var totalAssembled = 0;
+        for (final buf in buffers) {
+          if (buf == null) return;
+          totalAssembled += buf.length;
+          parts.add(buf.toJS);
+        }
+        if (totalAssembled <= 0 || totalAssembled > _config.maxSingleFileBytes) return;
+
+        final blob = html.Blob(parts.toJS, html.BlobPropertyBag(type: contentType));
+        final blobUrl = html.URL.createObjectURL(blob);
+        final isComplete = totalAssembled >= totalLength;
+        _replaceEntry(
+          key,
+          _WebCachedBlobEntry(
+            blobUrl: blobUrl,
+            byteLength: totalAssembled,
+            totalBytes: totalLength,
+            isComplete: isComplete,
+            lastTouchedMs: DateTime.now().millisecondsSinceEpoch,
+          ),
+        );
+        _evictIfNeeded();
+        _emitProgress(
+          VideoCacheProgress(
+            url: source.url,
+            cacheKey: key,
+            state: isComplete ? VideoCacheState.complete : VideoCacheState.partial,
+            cachedBytes: totalAssembled,
+            totalBytes: totalLength,
+            completedSegments: chunkCount,
+            totalSegments: chunkCount,
+            progress: isComplete ? 1.0 : (totalAssembled / totalLength).clamp(0.0, 1.0),
+            activeThreads: 0,
+            bytesPerSecond: 0,
+          ),
+        );
+        return;
+      }
+
+      // Single-connection fetch fallback.
+      final ctrl = job.createController();
+      final range = (job.preloadBytes != null && job.preloadBytes! > 0)
+          ? 'bytes=0-${job.preloadBytes! - 1}'
+          : null;
+      final headersInit = _buildFetchHeaders(mergedHeaders, range: range);
+      final response = await html.window
+          .fetch(source.url.toJS, html.RequestInit(signal: ctrl.signal, headers: headersInit))
+          .toDart;
+      if (!response.ok || job.cancelled) return;
+
+      final clHeader = response.headers.get('content-length');
+      final declaredLen = clHeader != null ? int.tryParse(clHeader.trim()) : null;
+      if (declaredLen != null && declaredLen > _config.maxSingleFileBytes) return;
+
+      contentType = response.headers.get('content-type') ?? contentType;
       final buffer = await response.arrayBuffer().toDart;
-      final Uint8List bytes = buffer.toDart.asUint8List();
+      Uint8List bytes = buffer.toDart.asUint8List();
+      if (job.preloadBytes != null && job.preloadBytes! > 0 && bytes.length > job.preloadBytes!) {
+        bytes = Uint8List.sublistView(bytes, 0, job.preloadBytes!);
+      }
       if (bytes.isEmpty || bytes.length > _config.maxSingleFileBytes) return;
 
+      final isComplete =
+          job.preloadBytes == null || (totalLength != null && bytes.length >= totalLength);
       final blob = html.Blob(<JSAny>[bytes.toJS].toJS, html.BlobPropertyBag(type: contentType));
       final blobUrl = html.URL.createObjectURL(blob);
-      _entries[key] = _WebCachedBlobEntry(
-        blobUrl: blobUrl,
-        byteLength: bytes.length,
-        lastTouchedMs: DateTime.now().millisecondsSinceEpoch,
+      _replaceEntry(
+        key,
+        _WebCachedBlobEntry(
+          blobUrl: blobUrl,
+          byteLength: bytes.length,
+          totalBytes: totalLength ?? bytes.length,
+          isComplete: isComplete,
+          lastTouchedMs: DateTime.now().millisecondsSinceEpoch,
+        ),
       );
       _evictIfNeeded();
+      _emitProgress(
+        VideoCacheProgress(
+          url: source.url,
+          cacheKey: key,
+          state: isComplete ? VideoCacheState.complete : VideoCacheState.partial,
+          cachedBytes: bytes.length,
+          totalBytes: totalLength ?? bytes.length,
+          completedSegments: isComplete ? 1 : 0,
+          totalSegments: 1,
+          progress: isComplete ? 1.0 : (bytes.length / (totalLength ?? bytes.length)).clamp(0.0, 1.0),
+          activeThreads: 0,
+          bytesPerSecond: 0,
+        ),
+      );
     } catch (_) {
       // Quiet fallback when CORS or AbortController cancels fetch.
-    } finally {
-      _inflightAbort.remove(key);
     }
   }
 
   /// 通过 `AbortController` 中止正在进行的 [source] 预下载请求。
   ///
-  /// Aborts an in-flight `fetch` precache request for [source], if any.
+  /// Aborts an in-flight or queued `fetch` precache request for [source].
+  ///
+  /// - [source]：目标网络视频源。Target network video source.
   Future<void> cancelPrecache(NetworkVideoSource source) async {
     final key = VideoCacheKeyUtils.computeSha1Key(
       VideoCacheKeyUtils.resolveRawIdentity(source, _config),
     );
-    final controller = _inflightAbort.remove(key);
-    try {
-      controller?.abort();
-    } catch (_) {}
+    _activeJobs[key]?.cancel();
+    _pendingJobs.removeWhere((job) {
+      if (job.cacheKey == key) {
+        job.cancel();
+        if (!job.completer.isCompleted) job.completer.complete();
+        return true;
+      }
+      return false;
+    });
   }
 
-  /// 查询 [source] 是否已存在于内存 `Blob` 缓存中。
+  /// 取消全部活跃与排队中的 Web 后台预加载任务。
   ///
-  /// Returns `true` if [source] has an active cached `Blob` entry.
+  /// Cancels all active and queued Web precache tasks.
+  Future<void> cancelAllPrecaches() async {
+    for (final job in List<_WebPrecacheJob>.of(_pendingJobs)) {
+      job.cancel();
+      if (!job.completer.isCompleted) job.completer.complete();
+    }
+    _pendingJobs.clear();
+    for (final job in List<_WebPrecacheJob>.of(_activeJobs.values)) {
+      job.cancel();
+    }
+  }
+
+  /// 查询 [source] 是否已完整存在于未过期的内存 `Blob` 缓存中。
+  ///
+  /// Returns `true` if [source] has a complete, non-expired cached `Blob` entry.
+  ///
+  /// - [source]：待查询的网络视频源。Target network video source.
+  ///
+  /// 返回值 / Returns：完整缓存命中返回 `true`，否则返回 `false`。`true` if completely cached.
   Future<bool> isCached(NetworkVideoSource source) async {
     final key = VideoCacheKeyUtils.computeSha1Key(
       VideoCacheKeyUtils.resolveRawIdentity(source, _config),
     );
-    return _entries.containsKey(key);
+    final entry = _getValidEntry(key);
+    return entry != null && entry.isComplete;
+  }
+
+  /// 查询 [source] 的当前内存 `Blob` 缓存详细状态快照。
+  ///
+  /// Returns a [VideoCacheStatus] snapshot for [source] in the Web Blob cache.
+  ///
+  /// - [source]：待查询的网络视频源。Target network video source.
+  ///
+  /// 返回值 / Returns：当前内存缓存状态快照 [VideoCacheStatus]。[VideoCacheStatus] snapshot.
+  Future<VideoCacheStatus> getCacheStatus(NetworkVideoSource source) async {
+    final key = VideoCacheKeyUtils.computeSha1Key(
+      VideoCacheKeyUtils.resolveRawIdentity(source, _config),
+    );
+    if (_activeJobs.containsKey(key)) {
+      return VideoCacheStatus(
+        cacheKey: key,
+        state: VideoCacheState.downloading,
+        cachedBytes: 0,
+        completedSegments: 0,
+        progress: 0.0,
+      );
+    }
+    final entry = _getValidEntry(key);
+    if (entry == null) {
+      return VideoCacheStatus(
+        cacheKey: key,
+        state: VideoCacheState.notCached,
+        cachedBytes: 0,
+        completedSegments: 0,
+        progress: 0.0,
+      );
+    }
+    final state = entry.isComplete ? VideoCacheState.complete : VideoCacheState.partial;
+    return VideoCacheStatus(
+      cacheKey: key,
+      state: state,
+      cachedBytes: entry.byteLength,
+      totalBytes: entry.totalBytes,
+      completedSegments: entry.isComplete ? 1 : 0,
+      totalSegments: 1,
+      progress: VideoCacheStatus.computeProgress(
+        state: state,
+        cachedBytes: entry.byteLength,
+        totalBytes: entry.totalBytes,
+      ),
+      lastModifiedAt: DateTime.fromMillisecondsSinceEpoch(entry.lastTouchedMs),
+    );
   }
 
   /// 统计当前所有已缓存 `Blob` 占用的总字节数。
   ///
   /// Returns the sum of byte lengths of all cached `Blob` entries.
+  ///
+  /// 返回值 / Returns：已缓存内存字节总数。Total cached bytes in memory.
   Future<int> getCacheSize() async {
     var total = 0;
     for (final entry in _entries.values) {
@@ -195,6 +590,8 @@ class PlatformVideoCacheEngine {
   /// 取消 [source] 的预下载（如有）并撤销释放对应的 `Blob` Object URL。
   ///
   /// Cancels any active precache and revokes the cached `Blob` URL for [source].
+  ///
+  /// - [source]：待删除缓存的网络视频源。Target network video source.
   Future<void> removeCache(NetworkVideoSource source) async {
     await cancelPrecache(source);
     final key = VideoCacheKeyUtils.computeSha1Key(
@@ -202,35 +599,89 @@ class PlatformVideoCacheEngine {
     );
     final removed = _entries.remove(key);
     if (removed != null) {
-      try {
-        html.URL.revokeObjectURL(removed.blobUrl);
-      } catch (_) {}
+      _revokeBestEffort(removed.blobUrl);
     }
   }
 
-  /// 中止所有进行中的预下载任务并撤销全部 `Blob` Object URL。
+  /// 中止所有进行中的预下载任务并撤销全部未被固定（unpinned）的 `Blob` Object URL。
   ///
-  /// Aborts all in-flight precaches and revokes all cached `Blob` Object URLs.
+  /// Aborts all in-flight precaches and revokes all non-pinned cached `Blob` Object URLs
+  /// (Bug #13 fix: preserves pinned entries so active `<video>` playback is never broken).
   Future<void> clearCache() async {
-    for (final controller in _inflightAbort.values) {
-      try {
-        controller.abort();
-      } catch (_) {}
+    await cancelAllPrecaches();
+    final keysToRemove = <String>[];
+    _entries.forEach((key, entry) {
+      if (!_isPinned(key)) {
+        keysToRemove.add(key);
+        _revokeBestEffort(entry.blobUrl);
+      }
+    });
+    for (final key in keysToRemove) {
+      _entries.remove(key);
     }
-    _inflightAbort.clear();
+  }
+
+  /// 清理所有超过 `config.maxCacheAge` 且未被固定的过期 `Blob` 缓存条目，返回释放总字节数。
+  ///
+  /// Purges non-pinned expired `Blob` entries older than `config.maxCacheAge`.
+  ///
+  /// 返回值 / Returns：释放的内存字节总数。Total freed bytes.
+  Future<int> clearExpiredCache() async {
+    final maxAge = _config.maxCacheAge;
+    if (maxAge == null) return 0;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final maxAgeMs = maxAge.inMilliseconds;
+    var freed = 0;
+    final expiredKeys = <String>[];
+    _entries.forEach((key, entry) {
+      if (!_isPinned(key) && nowMs - entry.lastTouchedMs > maxAgeMs) {
+        expiredKeys.add(key);
+        freed += entry.byteLength;
+        _revokeBestEffort(entry.blobUrl);
+      }
+    });
+    for (final key in expiredKeys) {
+      _entries.remove(key);
+    }
+    return freed;
+  }
+
+  /// 释放 Web 缓存引擎并清理全部已分配的 `Blob` 与事件流资源。
+  ///
+  /// Disposes the engine by cancelling all fetches, revoking all blobs, and closing the stream.
+  Future<void> dispose() async {
+    await cancelAllPrecaches();
+    _pinCounts.clear();
     for (final entry in _entries.values) {
-      try {
-        html.URL.revokeObjectURL(entry.blobUrl);
-      } catch (_) {}
+      _revokeBestEffort(entry.blobUrl);
     }
     _entries.clear();
+    if (!_progressController.isClosed) {
+      await _progressController.close();
+    }
   }
 
-  /// 释放 Web 缓存引擎并清理全部已分配的 `Blob` 资源。
-  ///
-  /// Disposes the engine by clearing all cached blobs and aborting fetches.
-  Future<void> dispose() async {
-    await clearCache();
+  _WebCachedBlobEntry? _getValidEntry(String key) {
+    final entry = _entries[key];
+    if (entry == null) return null;
+    final maxAge = _config.maxCacheAge;
+    if (maxAge != null && !_isPinned(key)) {
+      final ageMs = DateTime.now().millisecondsSinceEpoch - entry.lastTouchedMs;
+      if (ageMs > maxAge.inMilliseconds) {
+        _entries.remove(key);
+        _revokeBestEffort(entry.blobUrl);
+        return null;
+      }
+    }
+    return entry;
+  }
+
+  void _replaceEntry(String key, _WebCachedBlobEntry entry) {
+    final old = _entries[key];
+    if (old != null && old.blobUrl != entry.blobUrl) {
+      _revokeBestEffort(old.blobUrl);
+    }
+    _entries[key] = entry;
   }
 
   void _evictIfNeeded() {
@@ -240,16 +691,63 @@ class PlatformVideoCacheEngine {
     }
     if (total <= _config.maxCacheBytes) return;
 
-    final candidates = _entries.entries.where((e) => !_pinnedKeys.contains(e.key)).toList()
+    final candidates = _entries.entries.where((e) => !_isPinned(e.key)).toList()
       ..sort((a, b) => a.value.lastTouchedMs.compareTo(b.value.lastTouchedMs));
 
     for (final item in candidates) {
       if (total <= _config.maxCacheBytes) break;
       _entries.remove(item.key);
       total -= item.value.byteLength;
+      _revokeBestEffort(item.value.blobUrl);
+    }
+  }
+
+  static void _revokeBestEffort(String blobUrl) {
+    try {
+      html.URL.revokeObjectURL(blobUrl);
+    } catch (_) {}
+  }
+
+  static Map<String, String> _mergeHeaders(
+    Map<String, String>? defaultHeaders,
+    Map<String, String>? sourceHeaders,
+  ) {
+    final merged = <String, String>{};
+    final lowerToActual = <String, String>{};
+    void putAll(Map<String, String>? map) {
+      if (map == null) return;
+      map.forEach((k, v) {
+        final lower = k.toLowerCase();
+        final prev = lowerToActual[lower];
+        if (prev != null && prev != k) merged.remove(prev);
+        lowerToActual[lower] = k;
+        merged[k] = v;
+      });
+    }
+
+    putAll(defaultHeaders);
+    putAll(sourceHeaders);
+    return merged;
+  }
+
+  static html.Headers _buildFetchHeaders(Map<String, String> headers, {String? range}) {
+    final out = html.Headers();
+    headers.forEach((k, v) {
       try {
-        html.URL.revokeObjectURL(item.value.blobUrl);
+        out.append(k, v);
       } catch (_) {}
+    });
+    if (range != null) {
+      try {
+        out.set('Range', range);
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  void _emitProgress(VideoCacheProgress progress) {
+    if (!_progressController.isClosed) {
+      _progressController.add(progress);
     }
   }
 }

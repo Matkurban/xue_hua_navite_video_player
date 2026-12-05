@@ -4,7 +4,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'xue_hua_navite_video_player'
-  s.version          = '2.9.1'
+  s.version          = '3.0.0'
   s.summary          = 'A cross-platform Flutter audio/video player plugin powered by native players (ExoPlayer, AVPlayer, mpv)'
   s.description      = <<-DESC
 A cross-platform Flutter audio/video player plugin powered by native players (ExoPlayer, AVPlayer, mpv).

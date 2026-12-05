@@ -9,6 +9,7 @@ import 'package:xue_hua_navite_video_player/src/cache/video_cache_engine.dart';
 import 'package:xue_hua_navite_video_player/src/core/video_source.dart';
 import 'package:xue_hua_navite_video_player/src/data/enums/aspect_ratio_mode.dart';
 import 'package:xue_hua_navite_video_player/src/data/models/navite_file.dart';
+import 'package:xue_hua_navite_video_player/src/data/enums/video_cache_state.dart';
 import 'package:xue_hua_navite_video_player/src/data/models/video_cache_config.dart';
 import 'package:xue_hua_navite_video_player/src/pigeon/player_api.g.dart';
 import 'package:xue_hua_navite_video_player/src/player/channel_player_backend.dart';
@@ -186,6 +187,7 @@ void main() {
           maxCacheBytes: 8 * 1024 * 1024,
           maxSingleFileBytes: 2 * 1024 * 1024,
           cacheDirectory: tempDir.path,
+          maxCacheAge: const Duration(hours: 1),
         ),
       );
       expect(fakeBridge.lastCacheConfig?.cacheDir, tempDir.path);
@@ -197,6 +199,8 @@ void main() {
       await engine.precache(source, preloadBytes: 512);
       expect(fakeBridge.lastPrecache?.preloadBytes, 512);
       expect(await engine.isCached(source), isTrue);
+      final status = await engine.getCacheStatus(source);
+      expect(status.state, VideoCacheState.complete);
       expect(await engine.getCacheSize(), 4096);
 
       engine.pin('k');
@@ -206,6 +210,9 @@ void main() {
       expect(fakeBridge.unpinnedKeys, ['k']);
 
       await engine.cancelPrecache(source);
+      await engine.cancelAllPrecaches();
+      expect(fakeBridge.cancelAllCount, 1);
+      expect(await engine.clearExpiredCache(), 1024);
       await engine.removeCache(source);
       await engine.clearCache();
       expect(fakeBridge.clearedDirs, contains(tempDir.path));
@@ -254,6 +261,8 @@ void main() {
 class _FakeRecordingHostBridge implements VideoPlayerHostBridge {
   final StreamController<PlayerEventData> _events = StreamController<PlayerEventData>.broadcast();
   final StreamController<bool> _fullscreen = StreamController<bool>.broadcast();
+  final StreamController<CacheProgressData> _cacheProgress =
+      StreamController<CacheProgressData>.broadcast();
 
   Future<int?> Function(DurationProbeRequest)? onGetDuration;
   Future<List<CoverFrameData>> Function(CoverExtractRequest)? onExtractCovers;
@@ -266,12 +275,16 @@ class _FakeRecordingHostBridge implements VideoPlayerHostBridge {
   final List<String?> clearedDirs = <String?>[];
   bool cachedResult = false;
   int cacheSizeResult = 0;
+  int cancelAllCount = 0;
 
   @override
   Stream<PlayerEventData> get events => _events.stream;
 
   @override
   Stream<bool> get fullscreenEvents => _fullscreen.stream;
+
+  @override
+  Stream<CacheProgressData> get cacheProgressEvents => _cacheProgress.stream;
 
   @override
   Future<int> create() async => 0;
@@ -354,7 +367,24 @@ class _FakeRecordingHostBridge implements VideoPlayerHostBridge {
   Future<void> cancelPrecache(String cacheKey) async {}
 
   @override
+  Future<void> cancelAllPrecaches() async {
+    cancelAllCount += 1;
+  }
+
+  @override
   Future<bool> isCached(CacheEntryRequest request) async => cachedResult;
+
+  @override
+  Future<CacheStatusData> getCacheStatus(CacheEntryRequest request) async {
+    return CacheStatusData(
+      cacheKey: request.cacheKey ?? 'k',
+      state: cachedResult ? NativeCacheState.complete : NativeCacheState.notCached,
+      cachedBytes: cachedResult ? 4096 : 0,
+      totalBytes: cachedResult ? 4096 : null,
+      completedSegments: cachedResult ? 1 : 0,
+      totalSegments: cachedResult ? 1 : null,
+    );
+  }
 
   @override
   Future<int> getCacheSize(String? cacheDir) async => cacheSizeResult;
@@ -366,6 +396,9 @@ class _FakeRecordingHostBridge implements VideoPlayerHostBridge {
   Future<void> clearCache(String? cacheDir) async {
     clearedDirs.add(cacheDir);
   }
+
+  @override
+  Future<int> clearExpiredCache(String? cacheDir) async => 1024;
 
   @override
   Future<void> pinCacheKey(String cacheKey) async {
@@ -380,6 +413,7 @@ class _FakeRecordingHostBridge implements VideoPlayerHostBridge {
   Future<void> close() async {
     await _events.close();
     await _fullscreen.close();
+    await _cacheProgress.close();
   }
 }
 

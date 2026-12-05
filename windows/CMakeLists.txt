@@ -22,8 +22,20 @@ list(APPEND PLUGIN_SOURCES
   "player_api.g.h"
   "xue_hua_navite_video_player_plugin.cpp"
   "xue_hua_navite_video_player_plugin.h"
-  "mpv_player.cc"
-  "mpv_player.h"
+  "player/mpv_player.cc"
+  "player/mpv_player.h"
+  "player/pixel_buffer_texture.cc"
+  "player/pixel_buffer_texture.h"
+  "cast/winrt_cast_controller.cc"
+  "cast/winrt_cast_controller.h"
+  "platform/brightness_controller.cc"
+  "platform/brightness_controller.h"
+  "platform/window_fullscreen_controller.cc"
+  "platform/window_fullscreen_controller.h"
+  "platform/utf8_utils.cc"
+  "platform/utf8_utils.h"
+  "probe/media_probe_worker.cc"
+  "probe/media_probe_worker.h"
 )
 
 # Define the plugin library target. Its name must not be changed (see comment

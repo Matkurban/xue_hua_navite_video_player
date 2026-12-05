@@ -142,7 +142,7 @@ XueHuaNaviteVideoPlayer.instance
 
 ```yaml
 dependencies:
-  xue_hua_navite_video_player: ^2.9.1
+  xue_hua_navite_video_player: ^3.0.0
 ```
 
 然后执行：
@@ -157,7 +157,7 @@ flutter pub get
 import 'package:xue_hua_navite_video_player/xue_hua_navite_video_player.dart';
 ```
 
-公开导出主要包括：`VideoSource`、`VideoCacheConfig`、`VideoPlayerController`、`VideoPlayer`、`CorePlayer`、`LivePhotoPlayer`、`LivePhotoSource`、`VideoPlayerTheme`、`PlayState`、`CastState`、`AspectRatioMode`、`SkipSecondType`、`FullscreenGestureSideMapping`、`PlayerLockButtonPosition`、`PlayerHudKind`、`PlayerGestureHudContext`、`PlayerGestureHud`、`PlayerLockButton`、`VideoCoverFrame`、`NaviteFile`、`XueHuaNaviteVideoPlayer`、`PlayerScrubberSlider`、`VideoPlayerSlotContext`。
+公开导出主要包括：`VideoSource`、`VideoCacheConfig`、`VideoCacheState`、`VideoCacheStatus`、`VideoCacheProgress`、`VideoPlayerController`、`VideoPlayer`、`CorePlayer`、`LivePhotoPlayer`、`LivePhotoSource`、`VideoPlayerTheme`、`PlayState`、`CastState`、`AspectRatioMode`、`SkipSecondType`、`FullscreenGestureSideMapping`、`PlayerLockButtonPosition`、`PlayerHudKind`、`PlayerGestureHudContext`、`PlayerGestureHud`、`PlayerLockButton`、`VideoCoverFrame`、`NaviteFile`、`XueHuaNaviteVideoPlayer`、`PlayerScrubberSlider`、`VideoPlayerSlotContext`。
 
 ---
 
@@ -355,54 +355,59 @@ flutter:
 
 ---
 
-## 媒体缓存（边播边存 · 二次秒开）
+## 媒体缓存（六端多线程分片缓存 · 断点续传 · 二次秒开）
 
-插件**默认开启**跨平台网络媒体与动态照片缓存（默认总容量上限 `512 MiB`、单文件上限 `256 MiB`），业务侧无需修改任何 `playNetwork(url)` 调用即可自动获得**边播边存 + 二次零网络秒开**体验。
+插件**默认开启**六端统一的多线程分片缓存引擎（默认总容量 `512 MiB`、单文件上限 `256 MiB`、并发 `3` 线程、固定分片 `2 MiB`、分片阈值 `4 MiB`、前瞻预取 `3` 片），业务侧无需修改任何 `playNetwork(url)` 调用即可自动获得**边播边存 + Seek 抢占 + 分片内断点续传 + 二次零网络秒开**体验。
 
-| 平台 | 边播边存与命中机制 |
-| ---- | ------------------ |
-| Android | Media3 官方 `CacheDataSource` + `SimpleCache` + `LeastRecentlyUsedCacheEvictor`（零额外本地 Socket 开销） |
-| iOS / macOS | 完整缓存直走 `file://` 本地文件；未完成缓存走 `AVAssetResourceLoaderDelegate` 稀疏分片（仅拉取缺失 Range 区间并原子晋升为完整文件） |
-| Windows / Linux | 完整缓存直走 `file://` 本地文件；未完成缓存走 `127.0.0.1` HTTP `206` Range 回环代理与 `.seg` 稀疏分片 |
-| Web | CORS 允许时后台拉取 `Blob` 并托管内存 LRU `URL.createObjectURL`；受限时无感降级原生 `<video>` |
+| 平台 | 多线程分片缓存引擎（Schema v2） |
+| ---- | ------------------------------- |
+| Android | 自研多线程 `ChunkedMediaDataSource` + `SegmentedDownloadScheduler`（完整缓存直走 `file://`；HLS/DASH 保留 Media3 `SimpleCache` 路径） |
+| iOS / macOS | 完整缓存直走 `file://`；流式 `URLSessionDataDelegate` 多线程分片 `AVAssetResourceLoaderDelegate` 引擎 |
+| Windows / Linux | 完整缓存直走 `file://`；`127.0.0.1` HTTP `206` Range 回环代理 + 多线程 `SegmentedDownloadScheduler` |
+| Web | 有界内存分片/Range `Blob` LRU（`URL.createObjectURL`），CORS 受限时无感降级原生 `<video>` |
 
-- **直播 / 流媒体自动旁路**：`.m3u8`（HLS）、`.mpd`（DASH）或无 `Content-Length` 直播流自动旁路磁盘写入，不污染缓存空间。
-- **无线投屏隔离**：即使本地走 `file://` 或 `127.0.0.1` 缓存播放，向 Chromecast / AirPlay / Windows Cast 发起投屏时仍自动传递原始公网 `https://` 地址，确保电视端正常拉流。
+- **完整性校验与 TTL 过期**：断点续传默认校验 `ETag` / `Last-Modified` / `Content-Length`（`validateContentIntegrity: true`），支持 `maxCacheAge` 过期策略与 `clearExpiredCache()`。
+- **引用计数 Pin 保护**：播放会话与 `MediaProbe` 探测均采用引用计数 `pin` / `unpin`，活跃播放条目绝不会被误淘汰。
+- **无线投屏隔离**：即使本地走 `file://` 或 `127.0.0.1` 缓存播放，向 Chromecast / AirPlay / Windows Cast 发起投屏时仍自动传递原始公网 `https://` 地址。
 - **动态照片缓存复用**：单文件网络动态照片（`LivePhotoSource.network`）与配对实况照片的视频轨同样自动复用磁盘缓存，支持 `cacheKey` 与 `headers`。
 
 ```dart
-// 1. 初始化或运行时调整全局缓存策略（可选，不调也默认开启 512 MiB）
+// 1. 初始化或运行时调整全局缓存与多线程分片策略（可选，默认已开启）
 await XueHuaNaviteVideoPlayer.instance.initialize(
   cacheConfig: VideoCacheConfig(
     enabled: true,
     maxCacheBytes: 1024 * 1024 * 1024, // 1 GiB
     maxSingleFileBytes: 512 * 1024 * 1024, // 512 MiB
-    // 全局过滤签名 Query，使防盗链 URL 自动复用同一份缓存
+    enableSegmentedDownload: true,
+    concurrentDownloadThreads: 3,
+    segmentSizeBytes: 2 * 1024 * 1024, // 2 MiB
+    prefetchAheadSegments: 3,
+    maxCacheAge: const Duration(days: 7),
     cacheKeyBuilder: (uri) => uri.replace(query: '').toString(),
   ),
 );
 
-// 2. 列表滑动预加载（首屏秒开：可只预取前 2 MiB，或不传 preloadBytes 预下载全片）
+// 2. 列表滑动预加载与实时进度流 / 单次回调
 final nextSource = VideoSource.network('https://example.com/feed_2.mp4');
+final sub = XueHuaNaviteVideoPlayer.instance.precacheProgressStream.listen((p) {
+  debugPrint('${p.cacheKey}: ${p.state} ${p.progress} (${p.bytesPerSecond} B/s)');
+});
 await XueHuaNaviteVideoPlayer.instance.precache(
   nextSource,
-  preloadBytes: 2 * 1024 * 1024,
+  preloadBytes: 4 * 1024 * 1024,
+  onProgress: (p) => debugPrint('活跃线程数: ${p.activeThreads}'),
 );
 await XueHuaNaviteVideoPlayer.instance.cancelPrecache(nextSource);
+await XueHuaNaviteVideoPlayer.instance.cancelAllPrecaches();
+await sub.cancel();
 
-// 3. 查询与清理缓存（正在播放的活跃缓存会自动 Pin 保护，不被误删）
+// 3. 查询分片状态与清理缓存
+final VideoCacheStatus status = await XueHuaNaviteVideoPlayer.instance.getCacheStatus(nextSource);
 final bool hit = await XueHuaNaviteVideoPlayer.instance.isCached(nextSource);
 final int totalBytes = await XueHuaNaviteVideoPlayer.instance.getCacheSize();
+final int freedBytes = await XueHuaNaviteVideoPlayer.instance.clearExpiredCache();
 await XueHuaNaviteVideoPlayer.instance.removeCache(nextSource);
 await XueHuaNaviteVideoPlayer.instance.clearCache();
-
-// 4. 单次播放临时禁用缓存或指定独立 cacheKey / headers
-await controller.playNetwork(
-  'https://example.com/live_replay.mp4',
-  cacheKey: 'replay-2026',
-  headers: const {'Referer': 'https://example.com'},
-  enableCache: true,
-);
 ```
 
 ---

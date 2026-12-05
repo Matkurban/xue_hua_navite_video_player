@@ -1,0 +1,1132 @@
+package com.kurban.xue_hua_navite_video_player.cache
+
+import com.kurban.xue_hua_navite_video_player.CacheProgressData
+import com.kurban.xue_hua_navite_video_player.NativeCacheState
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Android 原生多线程分片下载调度器（驱动渐进式视频在线播放预取与后台预缓存队列）。
+ *
+ * 核心能力：
+ * - 基于线程池并发下载固定分片（默认 3 线程），支持分片内断点续传与实时尾部可读唤醒；
+ * - 在线播放游标优先调度 + 前瞻并发预取 + Seek 抢占取消过期预取；
+ * - 全局 `maxConcurrentPrecacheTasks` 预加载并发队列 + 节流 `CacheProgressData` 进度推送；
+ * - 瞬时错误指数退避重试与 `ETag` / `Last-Modified` / `Content-Length` 内容一致性自动重建。
+ *
+ * Android native multi-threaded segmented download scheduler driving progressive
+ * playback prefetch and background precache queues with cursor priority, seek
+ * preemption, live tail-read wakeups, integrity validation, and throttled progress reporting.
+ *
+ * @property store Schema v2 固定分片磁盘存储层。Schema v2 disk store.
+ * @property eviction LRU/TTL 缓存淘汰管理器。LRU/TTL eviction manager.
+ * @property configProvider 返回当前生效 [CacheConfig] 的回调。Config provider callback.
+ * @property onProgress 可选实时预加载进度回调。Optional real-time progress callback.
+ */
+internal class SegmentedDownloadScheduler(
+    private val store: ChunkedDiskStore,
+    private val eviction: CacheEvictionManager,
+    private val configProvider: () -> CacheConfig,
+    @Volatile var onProgress: ((CacheProgressData) -> Unit)? = null,
+) {
+    private class ContentIntegrityMismatchException(message: String) : IOException(message)
+
+    /**
+     * 单个分片的活跃下载任务句柄（支持多读取器等待实时写入唤醒与取消）。
+     *
+     * Active chunk download task supporting live-tail wakeup notifications and cancellation.
+     */
+    internal class ActiveChunkTask(
+        val cacheKey: String,
+        val chunkIndex: Int,
+        val expectedLength: Long,
+        val isPrefetch: Boolean,
+    ) {
+        val monitor = Object()
+        @Volatile var writtenBytes: Long = 0L
+        @Volatile var isDone: Boolean = false
+        @Volatile var isCancelled: Boolean = false
+        @Volatile var isFailed: Boolean = false
+        @Volatile var error: Throwable? = null
+        @Volatile var connection: HttpURLConnection? = null
+        @Volatile var future: Future<*>? = null
+
+        /** 唤醒所有等待当前分片新写入字节的读取线程。Wakes all readers waiting on newly flushed bytes. */
+        fun notifyWaiters() {
+            synchronized(monitor) {
+                monitor.notifyAll()
+            }
+        }
+
+        /** 挂起等待分片状态或写入字节更新。Blocks until bytes advance or the task completes. */
+        fun waitForUpdate(timeoutMs: Long = 2_000L) {
+            synchronized(monitor) {
+                if (!isDone) {
+                    try {
+                        monitor.wait(timeoutMs)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                }
+            }
+        }
+
+        /** 取消下载并强制断开底层 HTTP 连接。Cancels the chunk download and disconnects HTTP. */
+        fun cancel() {
+            isCancelled = true
+            try {
+                connection?.disconnect()
+            } catch (_: Throwable) {
+            }
+            connection = null
+            future?.cancel(true)
+            isDone = true
+            notifyWaiters()
+        }
+    }
+
+    private class PrecacheJob(
+        val url: String,
+        val cacheKey: String,
+        val cacheDir: File,
+        val headers: Map<String, String>?,
+        val preloadBytes: Long?,
+        val maxSingleFileBytesOverride: Long?,
+        val maxCacheBytesOverride: Long?,
+        val onDone: () -> Unit,
+    ) {
+        val cancelled = AtomicBoolean(false)
+        val activeWorkers = AtomicInteger(0)
+        val singleConnections = ConcurrentHashMap.newKeySet<HttpURLConnection>()
+
+        fun cancel() {
+            cancelled.set(true)
+            for (conn in singleConnections) {
+                try {
+                    conn.disconnect()
+                } catch (_: Throwable) {
+                }
+            }
+            singleConnections.clear()
+        }
+    }
+
+    private val workerPool: ExecutorService = Executors.newCachedThreadPool { r ->
+        Thread(r, "xh-video-cache-worker").apply { isDaemon = true }
+    }
+    private val activeChunks = ConcurrentHashMap<String, ConcurrentHashMap<Int, ActiveChunkTask>>()
+    private val playbackWindows = ConcurrentHashMap<String, Pair<Int, Int>>()
+    private val activePrecaches = ConcurrentHashMap<String, PrecacheJob>()
+    private val pendingPrecaches = ConcurrentLinkedQueue<PrecacheJob>()
+    private val queueLock = Any()
+
+    /**
+     * 检查指定 [cacheKey] 当前是否存在活跃的分片写入或预加载任务。
+     *
+     * Returns `true` if [cacheKey] currently has any active chunk or precache writer.
+     *
+     * @param cacheKey 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+     * @return 存在活跃写入返回 `true`，否则返回 `false`。`true` if active writer exists.
+     */
+    fun hasActiveWriter(cacheKey: String): Boolean {
+        val map = activeChunks[cacheKey]
+        if (map != null && map.isNotEmpty()) return true
+        return activePrecaches.containsKey(cacheKey)
+    }
+
+    /**
+     * 仅检查指定 [cacheKey] 是否存在活跃分片写入任务（不含外层预加载协调器）。
+     *
+     * Returns `true` if any chunk worker is currently writing for [cacheKey].
+     *
+     * @param cacheKey 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+     * @return 存在活跃分片写入返回 `true`。`true` if chunk writer is active.
+     */
+    fun hasActiveChunkWriter(cacheKey: String): Boolean {
+        val map = activeChunks[cacheKey]
+        return map != null && map.isNotEmpty()
+    }
+
+    /**
+     * 通过 `GET Range: bytes=0-0` 探测上游媒体元数据，并在内容一致性冲突时自动重置 `.part` 目录。
+     *
+     * Probes upstream metadata via `GET Range: bytes=0-0` and automatically resets `.part/`
+     * if `ETag`, `Last-Modified`, or `totalLength` changed.
+     *
+     * @param cacheDir 缓存根目录。Cache root directory.
+     * @param cacheKey 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+     * @param url 远程媒体 URL。Remote media URL.
+     * @param headers 可选单源自定义 HTTP 请求头。Optional per-source HTTP headers.
+     * @param maxSingleFileBytesOverride 可选单文件上限覆盖值。Optional single-file cap override.
+     * @return 解析成功的 [CacheEntryMeta]，探测失败返回已有缓存元数据或 `null`。Resolved metadata or `null`.
+     */
+    fun probeMetadata(
+        cacheDir: File,
+        cacheKey: String,
+        url: String,
+        headers: Map<String, String>? = null,
+        maxSingleFileBytesOverride: Long? = null,
+    ): CacheEntryMeta? {
+        val config = configProvider()
+        val effectiveSingleCap = maxSingleFileBytesOverride ?: config.maxSingleFileBytes
+        val partDir = store.ensureV2PartDir(cacheDir, cacheKey)
+        val existing = CacheEntryMeta.readFrom(partDir)
+        val mergedHeaders = HttpRangeUtils.mergeHeaders(config.defaultHeaders, headers)
+
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = HttpRangeUtils.openConnectionFollowingRedirects(
+                url = url,
+                headers = mergedHeaders,
+                rangeHeader = "bytes=0-0",
+                connectTimeoutMs = config.connectTimeoutMs,
+                readTimeoutMs = config.readTimeoutMs,
+            )
+            val code = conn.responseCode
+            if (code != HttpURLConnection.HTTP_PARTIAL && code != HttpURLConnection.HTTP_OK) {
+                return existing
+            }
+
+            val parsedCr = HttpRangeUtils.parseContentRange(conn.getHeaderField("Content-Range"))
+            var totalLength = parsedCr?.totalLength ?: -1L
+            if (totalLength <= 0L && code == HttpURLConnection.HTTP_OK) {
+                val cl = conn.contentLengthLong
+                if (cl > 0L) totalLength = cl
+            }
+            val acceptRanges = (conn.getHeaderField("Accept-Ranges") ?: "").lowercase()
+            val supportsRange = code == HttpURLConnection.HTTP_PARTIAL || acceptRanges.contains("bytes")
+            val rawCt = conn.contentType
+            val contentType = if (!rawCt.isNullOrBlank()) {
+                rawCt.substringBefore(';').trim()
+            } else {
+                existing?.contentType ?: "video/mp4"
+            }
+            val ext = HttpRangeUtils.inferExtension(url, contentType)
+            val etag = conn.getHeaderField("ETag")
+            val lastModified = conn.getHeaderField("Last-Modified")
+
+            if (code == HttpURLConnection.HTTP_PARTIAL) {
+                try {
+                    conn.inputStream.use { it.read() }
+                } catch (_: Throwable) {
+                }
+            }
+
+            val now = System.currentTimeMillis()
+            val chunkSize = existing?.chunkSize ?: config.segmentSizeBytes
+
+            if (existing != null &&
+                config.validateContentIntegrity &&
+                existing.conflictsWith(
+                    newEtag = etag,
+                    newLastModified = lastModified,
+                    newTotalLength = totalLength.takeIf { it > 0L },
+                )
+            ) {
+                cancelKeyTasks(cacheKey)
+                store.resetPartDir(cacheDir, cacheKey)
+                val fresh = CacheEntryMeta(
+                    url = url,
+                    totalLength = totalLength,
+                    chunkSize = config.segmentSizeBytes,
+                    chunkCount = CacheEntryMeta.computeChunkCount(totalLength, config.segmentSizeBytes),
+                    contentType = contentType,
+                    ext = ext,
+                    etag = etag,
+                    lastModified = lastModified,
+                    supportsRange = supportsRange,
+                    createdAtMs = now,
+                    updatedAtMs = now,
+                )
+                if (totalLength in 1L..effectiveSingleCap) {
+                    CacheEntryMeta.writeTo(partDir, fresh)
+                }
+                return fresh
+            }
+
+            val meta = CacheEntryMeta(
+                url = url,
+                totalLength = totalLength,
+                chunkSize = chunkSize,
+                chunkCount = CacheEntryMeta.computeChunkCount(totalLength, chunkSize),
+                contentType = contentType,
+                ext = ext,
+                etag = etag ?: existing?.etag,
+                lastModified = lastModified ?: existing?.lastModified,
+                supportsRange = supportsRange,
+                createdAtMs = existing?.createdAtMs ?: now,
+                updatedAtMs = now,
+            )
+            if (totalLength in 1L..effectiveSingleCap) {
+                CacheEntryMeta.writeTo(partDir, meta)
+            }
+            meta
+        } catch (_: Throwable) {
+            existing
+        } finally {
+            try {
+                conn?.disconnect()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /**
+     * 为在线播放游标 [cursorByte] 调度当前分片（最高优先级）及前瞻并发预取窗口，并支持 Seek 抢占。
+     *
+     * Schedules the active playback chunk at [cursorByte] with urgent priority plus
+     * lookahead chunks up to `concurrentDownloadThreads`, cancelling stale prefetches on seek.
+     *
+     * @param cacheDir 缓存根目录。Cache root directory.
+     * @param cacheKey 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+     * @param url 远程媒体 URL。Remote media URL.
+     * @param headers 可选单源 HTTP 请求头。Optional per-source HTTP headers.
+     * @param meta 条目元数据。Entry Schema v2 metadata.
+     * @param cursorByte 当前播放读取字节游标。Current playback read cursor in bytes.
+     */
+    fun schedulePlaybackWindow(
+        cacheDir: File,
+        cacheKey: String,
+        url: String,
+        headers: Map<String, String>?,
+        meta: CacheEntryMeta,
+        cursorByte: Long,
+    ) {
+        if (meta.totalLength <= 0L || meta.chunkCount <= 0) return
+        val config = configProvider()
+        val cursorChunk = (cursorByte / meta.chunkSize).toInt().coerceIn(0, meta.chunkCount - 1)
+        val useSegmented = HttpRangeUtils.shouldUseSegmentedDownload(
+            config = config,
+            totalLength = meta.totalLength,
+            supportsRange = meta.supportsRange,
+        )
+        val maxThreads = if (useSegmented) config.concurrentDownloadThreads else 1
+        val lookahead = if (useSegmented) config.prefetchAheadSegments else 0
+        val windowEnd = min(meta.chunkCount - 1, cursorChunk + lookahead)
+
+        val prevWindow = playbackWindows[cacheKey]
+        val isTailMoovProbe = cursorChunk == meta.chunkCount - 1 && meta.chunkCount > 2
+        if (prevWindow != null && !isTailMoovProbe) {
+            if (cursorChunk < prevWindow.first || cursorChunk > prevWindow.second) {
+                val map = activeChunks[cacheKey]
+                if (map != null) {
+                    for ((idx, task) in map.entries.toList()) {
+                        if (task.isPrefetch && (idx < cursorChunk || idx > windowEnd)) {
+                            task.cancel()
+                            map.remove(idx, task)
+                        }
+                    }
+                }
+            }
+        }
+        if (!isTailMoovProbe) {
+            playbackWindows[cacheKey] = Pair(cursorChunk, windowEnd)
+        }
+
+        ensureChunkScheduled(cacheDir, cacheKey, url, headers, meta, cursorChunk, isPrefetch = false)
+
+        for (idx in (cursorChunk + 1)..windowEnd) {
+            val activeCount = activeChunks[cacheKey]?.size ?: 0
+            if (activeCount >= maxThreads) break
+            ensureChunkScheduled(cacheDir, cacheKey, url, headers, meta, idx, isPrefetch = true)
+        }
+    }
+
+    /**
+     * 阻塞等待分片 [chunkIndex] 中出现超过 [localOffset] 的可读字节（支持下载中实时尾部读取）。
+     *
+     * Blocks until chunk [chunkIndex] has readable bytes past [localOffset] (from
+     * completed `<i>.chk` or live tail of `<i>.chk.part`).
+     *
+     * @param cacheDir 缓存根目录。Cache root directory.
+     * @param cacheKey 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+     * @param url 远程媒体 URL。Remote media URL.
+     * @param headers 可选单源 HTTP 请求头。Optional per-source HTTP headers.
+     * @param meta 条目元数据。Entry Schema v2 metadata.
+     * @param chunkIndex 目标分片索引。Target chunk index.
+     * @param localOffset 分片内待读取起始偏移。Local byte offset inside the chunk.
+     * @return `(file, availableBytes)` 对；失败或被取消返回 `null`。`(file, availableBytes)` or `null`.
+     */
+    fun waitForChunkData(
+        cacheDir: File,
+        cacheKey: String,
+        url: String,
+        headers: Map<String, String>?,
+        meta: CacheEntryMeta,
+        chunkIndex: Int,
+        localOffset: Long,
+    ): Pair<File, Long>? {
+        val partDir = store.partDir(cacheDir, cacheKey)
+        val expectedLen = meta.expectedChunkLength(chunkIndex)
+        if (expectedLen <= 0L || localOffset >= expectedLen) return null
+
+        while (!Thread.currentThread().isInterrupted) {
+            val complete = store.chunkFile(partDir, chunkIndex)
+            if (complete.isFile && complete.length() == expectedLen) {
+                return Pair(complete, expectedLen)
+            }
+            val part = store.chunkPartFile(partDir, chunkIndex)
+            if (part.isFile) {
+                val len = min(part.length(), expectedLen)
+                if (len > localOffset) {
+                    return Pair(part, len)
+                }
+            }
+
+            val task = activeChunks[cacheKey]?.get(chunkIndex)
+                ?: ensureChunkScheduled(cacheDir, cacheKey, url, headers, meta, chunkIndex, isPrefetch = false)
+                ?: run {
+                    if (complete.isFile && complete.length() > localOffset) {
+                        return Pair(complete, complete.length())
+                    }
+                    return null
+                }
+
+            if (task.isDone) {
+                if (complete.isFile && complete.length() > localOffset) {
+                    return Pair(complete, complete.length())
+                }
+                if (part.isFile && part.length() > localOffset) {
+                    return Pair(part, min(part.length(), expectedLen))
+                }
+                return null
+            }
+
+            task.waitForUpdate()
+        }
+        return null
+    }
+
+    private fun ensureChunkScheduled(
+        cacheDir: File,
+        cacheKey: String,
+        url: String,
+        headers: Map<String, String>?,
+        meta: CacheEntryMeta,
+        chunkIndex: Int,
+        isPrefetch: Boolean,
+    ): ActiveChunkTask? {
+        val expectedLen = meta.expectedChunkLength(chunkIndex)
+        if (expectedLen <= 0L) return null
+        val keyMap = activeChunks.computeIfAbsent(cacheKey) { ConcurrentHashMap() }
+        keyMap[chunkIndex]?.let { return it }
+
+        val task = ActiveChunkTask(cacheKey, chunkIndex, expectedLen, isPrefetch)
+        val existing = keyMap.putIfAbsent(chunkIndex, task)
+        if (existing != null) return existing
+
+        task.future = workerPool.submit {
+            try {
+                runChunkWorker(task, cacheDir, url, headers, meta, null, null)
+            } finally {
+                keyMap.remove(chunkIndex, task)
+                if (keyMap.isEmpty()) {
+                    activeChunks.remove(cacheKey, keyMap)
+                }
+                task.isDone = true
+                task.notifyWaiters()
+
+                if (!task.isCancelled && !task.isFailed && !hasActiveWriter(cacheKey)) {
+                    if (store.tryPromoteIfComplete(cacheDir, cacheKey, ::hasActiveWriter)) {
+                        eviction.evictIfNeeded(cacheDir, configProvider(), ::hasActiveWriter)
+                    }
+                }
+            }
+        }
+        return task
+    }
+
+    private fun runChunkWorker(
+        task: ActiveChunkTask,
+        cacheDir: File,
+        url: String,
+        headers: Map<String, String>?,
+        meta: CacheEntryMeta,
+        maxBytesToWrite: Long?,
+        onBytesWritten: ((Int) -> Unit)?,
+    ): Boolean {
+        val config = configProvider()
+        val partDir = store.partDir(cacheDir, task.cacheKey)
+        if (!partDir.exists()) partDir.mkdirs()
+
+        if (store.isChunkComplete(partDir, task.chunkIndex, meta)) {
+            task.writtenBytes = task.expectedLength
+            return true
+        }
+
+        val chunkStart = meta.chunkStartOffset(task.chunkIndex)
+        val effectiveTargetLen = if (maxBytesToWrite != null) {
+            min(task.expectedLength, maxBytesToWrite)
+        } else {
+            task.expectedLength
+        }
+        val mergedHeaders = HttpRangeUtils.mergeHeaders(config.defaultHeaders, headers)
+        var attempt = 0
+
+        while (!task.isCancelled && !Thread.currentThread().isInterrupted) {
+            val partFile = store.chunkPartFile(partDir, task.chunkIndex)
+            val resumeOffset = if (partFile.isFile) partFile.length().coerceAtLeast(0L) else 0L
+            if (resumeOffset >= effectiveTargetLen) {
+                task.writtenBytes = resumeOffset
+                return if (effectiveTargetLen == task.expectedLength) {
+                    store.finalizeChunk(partDir, task.chunkIndex, task.expectedLength)
+                } else {
+                    true
+                }
+            }
+
+            val rangeStart = chunkStart + resumeOffset
+            val rangeEndInclusive = chunkStart + effectiveTargetLen - 1L
+            var conn: HttpURLConnection? = null
+            var advancedThisAttempt = 0L
+
+            try {
+                conn = HttpRangeUtils.openConnectionFollowingRedirects(
+                    url = url,
+                    headers = mergedHeaders,
+                    rangeHeader = "bytes=$rangeStart-$rangeEndInclusive",
+                    connectTimeoutMs = config.connectTimeoutMs,
+                    readTimeoutMs = config.readTimeoutMs,
+                )
+                task.connection = conn
+                if (task.isCancelled) return false
+
+                val code = conn.responseCode
+                if (code != HttpURLConnection.HTTP_PARTIAL && code != HttpURLConnection.HTTP_OK) {
+                    if (HttpRangeUtils.isRetryableStatusCode(code) && attempt < config.maxRetryCount) {
+                        attempt++
+                        sleepBackoff(config.retryBaseDelayMs, attempt)
+                        continue
+                    }
+                    task.isFailed = true
+                    task.error = IOException("HTTP $code for chunk ${task.chunkIndex}")
+                    return false
+                }
+
+                if (config.validateContentIntegrity) {
+                    val respEtag = conn.getHeaderField("ETag")
+                    val respLm = conn.getHeaderField("Last-Modified")
+                    val parsedCr = HttpRangeUtils.parseContentRange(conn.getHeaderField("Content-Range"))
+                    val respTotal = parsedCr?.totalLength?.takeIf { it > 0L }
+                        ?: if (code == HttpURLConnection.HTTP_OK && conn.contentLengthLong > 0L) {
+                            conn.contentLengthLong
+                        } else {
+                            null
+                        }
+                    if (meta.conflictsWith(respEtag, respLm, respTotal)) {
+                        throw ContentIntegrityMismatchException("Upstream ETag/Last-Modified/length changed")
+                    }
+                }
+
+                var skipLeading = 0L
+                if (code == HttpURLConnection.HTTP_PARTIAL) {
+                    val parsedCr = HttpRangeUtils.parseContentRange(conn.getHeaderField("Content-Range"))
+                    if (parsedCr != null && parsedCr.start != rangeStart) {
+                        if (parsedCr.start < rangeStart) {
+                            skipLeading = rangeStart - parsedCr.start
+                        } else {
+                            task.isFailed = true
+                            task.error = IOException("Content-Range start mismatch: ${parsedCr.start} != $rangeStart")
+                            return false
+                        }
+                    }
+                } else {
+                    skipLeading = rangeStart
+                }
+
+                var written = resumeOffset
+                var sinceFlush = 0L
+                val buf = ByteArray(32 * 1024)
+                RandomAccessFile(partFile, "rw").use { raf ->
+                    raf.seek(resumeOffset)
+                    conn.inputStream.use { input ->
+                        while (!task.isCancelled && written < effectiveTargetLen) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            var off = 0
+                            var count = read
+                            if (skipLeading > 0L) {
+                                if (count.toLong() <= skipLeading) {
+                                    skipLeading -= count.toLong()
+                                    continue
+                                }
+                                off = skipLeading.toInt()
+                                count -= off
+                                skipLeading = 0L
+                            }
+                            val remaining = effectiveTargetLen - written
+                            if (remaining <= 0L) break
+                            val toWrite = min(count.toLong(), remaining).toInt()
+                            if (toWrite <= 0) continue
+
+                            raf.write(buf, off, toWrite)
+                            written += toWrite.toLong()
+                            advancedThisAttempt += toWrite.toLong()
+                            sinceFlush += toWrite.toLong()
+                            task.writtenBytes = written
+                            onBytesWritten?.invoke(toWrite)
+
+                            if (sinceFlush >= 64 * 1024 || written >= effectiveTargetLen) {
+                                raf.fd.sync()
+                                sinceFlush = 0L
+                                task.notifyWaiters()
+                            }
+                        }
+                    }
+                    raf.fd.sync()
+                }
+                task.notifyWaiters()
+
+                if (task.isCancelled) return false
+                if (written >= effectiveTargetLen) {
+                    return if (effectiveTargetLen == task.expectedLength) {
+                        store.finalizeChunk(partDir, task.chunkIndex, task.expectedLength)
+                    } else {
+                        true
+                    }
+                }
+                if (advancedThisAttempt > 0L) continue
+                if (attempt < config.maxRetryCount) {
+                    attempt++
+                    sleepBackoff(config.retryBaseDelayMs, attempt)
+                    continue
+                }
+                task.isFailed = true
+                task.error = IOException("Upstream closed early with 0 bytes")
+                return false
+            } catch (e: ContentIntegrityMismatchException) {
+                task.isFailed = true
+                task.error = e
+                return false
+            } catch (t: Throwable) {
+                if (task.isCancelled) return false
+                if (HttpRangeUtils.isRetryableError(t) && attempt < config.maxRetryCount) {
+                    attempt++
+                    sleepBackoff(config.retryBaseDelayMs, attempt)
+                    continue
+                }
+                task.isFailed = true
+                task.error = t
+                return false
+            } finally {
+                if (task.connection === conn) {
+                    task.connection = null
+                }
+                try {
+                    conn?.disconnect()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        return false
+    }
+
+    /**
+     * 将后台预加载任务加入并发队列（受 `maxConcurrentPrecacheTasks` 管控并推送进度）。
+     *
+     * Enqueues a background precache job honoring `maxConcurrentPrecacheTasks` and emitting progress.
+     *
+     * @param url 目标网络媒体 URL。Target network media URL.
+     * @param cacheKey 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+     * @param cacheDir 缓存根目录。Cache root directory.
+     * @param headers 可选自定义 HTTP 请求头。Optional custom HTTP headers.
+     * @param preloadBytes 可选预加载字节数上限。Optional byte limit.
+     * @param maxSingleFileBytesOverride 可选单文件上限覆盖值。Optional single-file limit override.
+     * @param maxCacheBytesOverride 可选总容量上限覆盖值。Optional total cache limit override.
+     * @param onDone 任务结束/取消回调。Completion callback.
+     */
+    fun enqueuePrecache(
+        url: String,
+        cacheKey: String,
+        cacheDir: File,
+        headers: Map<String, String>?,
+        preloadBytes: Long?,
+        maxSingleFileBytesOverride: Long? = null,
+        maxCacheBytesOverride: Long? = null,
+        onDone: () -> Unit,
+    ) {
+        val config = configProvider()
+        val complete = store.findCompleteFile(cacheDir, cacheKey, config.maxCacheAgeMs)
+        if (complete != null) {
+            val len = complete.length()
+            emitProgress(
+                CacheProgressData(
+                    url = url,
+                    cacheKey = cacheKey,
+                    state = NativeCacheState.COMPLETE,
+                    cachedBytes = len,
+                    totalBytes = len,
+                    completedSegments = 1L,
+                    totalSegments = 1L,
+                    activeThreads = 0L,
+                    bytesPerSecond = 0.0,
+                )
+            )
+            onDone()
+            return
+        }
+
+        if (activePrecaches.containsKey(cacheKey) || pendingPrecaches.any { it.cacheKey == cacheKey }) {
+            onDone()
+            return
+        }
+
+        val job = PrecacheJob(
+            url = url,
+            cacheKey = cacheKey,
+            cacheDir = cacheDir,
+            headers = headers,
+            preloadBytes = preloadBytes,
+            maxSingleFileBytesOverride = maxSingleFileBytesOverride,
+            maxCacheBytesOverride = maxCacheBytesOverride,
+            onDone = onDone,
+        )
+        pendingPrecaches.add(job)
+        pumpPrecacheQueue()
+    }
+
+    private fun pumpPrecacheQueue() {
+        val maxConcurrent = configProvider().maxConcurrentPrecacheTasks
+        synchronized(queueLock) {
+            while (activePrecaches.size < maxConcurrent) {
+                val job = pendingPrecaches.poll() ?: break
+                if (job.cancelled.get()) {
+                    job.onDone()
+                    continue
+                }
+                activePrecaches[job.cacheKey] = job
+                workerPool.execute {
+                    try {
+                        executePrecacheJob(job)
+                    } finally {
+                        activePrecaches.remove(job.cacheKey, job)
+                        job.onDone()
+                        pumpPrecacheQueue()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun executePrecacheJob(job: PrecacheJob) {
+        val baseConfig = configProvider()
+        val effectiveSingleCap = job.maxSingleFileBytesOverride?.takeIf { it > 0L }
+            ?: baseConfig.maxSingleFileBytes
+        val effectiveMaxCache = job.maxCacheBytesOverride?.takeIf { it > 0L }
+            ?: baseConfig.maxCacheBytes
+        val effectiveConfig = baseConfig.copy(
+            maxSingleFileBytes = effectiveSingleCap,
+            maxCacheBytes = effectiveMaxCache,
+        )
+
+        var integrityRetries = 0
+        while (!job.cancelled.get() && integrityRetries <= 1) {
+            val meta = probeMetadata(
+                cacheDir = job.cacheDir,
+                cacheKey = job.cacheKey,
+                url = job.url,
+                headers = job.headers,
+                maxSingleFileBytesOverride = effectiveSingleCap,
+            )
+            if (job.cancelled.get()) return
+            if (meta == null) {
+                emitProgress(
+                    CacheProgressData(
+                        url = job.url,
+                        cacheKey = job.cacheKey,
+                        state = NativeCacheState.NOT_CACHED,
+                        cachedBytes = 0L,
+                        totalBytes = null,
+                        completedSegments = 0L,
+                        totalSegments = null,
+                        activeThreads = 0L,
+                        bytesPerSecond = 0.0,
+                        errorMessage = "Failed to probe upstream metadata",
+                    )
+                )
+                return
+            }
+
+            if (meta.totalLength > effectiveSingleCap) return
+            if (meta.totalLength <= 0L) {
+                executeSingleConnectionPrecache(job, meta, effectiveConfig)
+                return
+            }
+
+            val effectiveEnd = if (job.preloadBytes != null && job.preloadBytes > 0L) {
+                min(job.preloadBytes, meta.totalLength)
+            } else {
+                meta.totalLength
+            }
+            val partDir = store.ensureV2PartDir(job.cacheDir, job.cacheKey)
+            val targetChunkCount = CacheEntryMeta.computeChunkCount(effectiveEnd, meta.chunkSize)
+            val useSegmented = HttpRangeUtils.shouldUseSegmentedDownload(
+                config = effectiveConfig,
+                totalLength = meta.totalLength,
+                supportsRange = meta.supportsRange,
+                effectiveSpanBytes = effectiveEnd,
+            ) && targetChunkCount > 1
+
+            if (!useSegmented && !meta.supportsRange) {
+                executeSingleConnectionPrecache(job, meta, effectiveConfig)
+                return
+            }
+
+            val maxThreads = if (useSegmented) effectiveConfig.concurrentDownloadThreads else 1
+            val missingChunks = ArrayList<Int>()
+            val cachedBytes = AtomicLong(0L)
+            val completedSegments = AtomicInteger(0)
+
+            for (i in 0 until targetChunkCount) {
+                val expected = meta.expectedChunkLength(i)
+                val limit = if (i == targetChunkCount - 1 && effectiveEnd < meta.chunkEndExclusive(i)) {
+                    effectiveEnd - meta.chunkStartOffset(i)
+                } else {
+                    expected
+                }
+                if (store.isChunkComplete(partDir, i, meta)) {
+                    completedSegments.incrementAndGet()
+                    cachedBytes.addAndGet(expected)
+                } else {
+                    val existing = store.existingChunkBytes(partDir, i, meta)
+                    cachedBytes.addAndGet(min(existing, limit))
+                    if (existing < limit) {
+                        missingChunks.add(i)
+                    }
+                }
+            }
+
+            val startedAtMs = System.currentTimeMillis()
+            val downloadedSinceStart = AtomicLong(0L)
+            val lastEmitMs = AtomicLong(0L)
+
+            fun maybeEmit(state: NativeCacheState, force: Boolean = false, errorMsg: String? = null) {
+                val now = System.currentTimeMillis()
+                if (!force && now - lastEmitMs.get() < 150L) return
+                lastEmitMs.set(now)
+                val elapsedSec = max(0.05, (now - startedAtMs) / 1000.0)
+                val speed = if (state == NativeCacheState.DOWNLOADING) {
+                    downloadedSinceStart.get() / elapsedSec
+                } else {
+                    0.0
+                }
+                emitProgress(
+                    CacheProgressData(
+                        url = job.url,
+                        cacheKey = job.cacheKey,
+                        state = state,
+                        cachedBytes = min(cachedBytes.get(), meta.totalLength),
+                        totalBytes = meta.totalLength,
+                        completedSegments = completedSegments.get().toLong(),
+                        totalSegments = meta.chunkCount.toLong(),
+                        activeThreads = job.activeWorkers.get().toLong(),
+                        bytesPerSecond = speed,
+                        errorMessage = errorMsg,
+                    )
+                )
+            }
+
+            maybeEmit(NativeCacheState.DOWNLOADING, force = true)
+
+            val cursor = AtomicInteger(0)
+            val integrityMismatch = AtomicBoolean(false)
+            val failureMsg = AtomicReference<String?>(null)
+            val workerCount = min(maxThreads, max(1, missingChunks.size))
+            val latch = CountDownLatch(workerCount)
+
+            for (w in 0 until workerCount) {
+                workerPool.execute {
+                    try {
+                        while (!job.cancelled.get() && !integrityMismatch.get()) {
+                            val pos = cursor.getAndIncrement()
+                            if (pos >= missingChunks.size) break
+                            val chunkIdx = missingChunks[pos]
+                            val expected = meta.expectedChunkLength(chunkIdx)
+                            val limit = if (chunkIdx == targetChunkCount - 1 &&
+                                effectiveEnd < meta.chunkEndExclusive(chunkIdx)
+                            ) {
+                                effectiveEnd - meta.chunkStartOffset(chunkIdx)
+                            } else {
+                                expected
+                            }
+
+                            val keyMap = activeChunks.computeIfAbsent(job.cacheKey) { ConcurrentHashMap() }
+                            val existingTask = keyMap[chunkIdx]
+                            if (existingTask != null) {
+                                while (!existingTask.isDone && !job.cancelled.get()) {
+                                    existingTask.waitForUpdate()
+                                }
+                                if (store.isChunkComplete(partDir, chunkIdx, meta)) {
+                                    completedSegments.incrementAndGet()
+                                }
+                                continue
+                            }
+
+                            val task = ActiveChunkTask(job.cacheKey, chunkIdx, expected, isPrefetch = true)
+                            if (keyMap.putIfAbsent(chunkIdx, task) != null) continue
+                            job.activeWorkers.incrementAndGet()
+                            try {
+                                val ok = runChunkWorker(
+                                    task = task,
+                                    cacheDir = job.cacheDir,
+                                    url = job.url,
+                                    headers = job.headers,
+                                    meta = meta,
+                                    maxBytesToWrite = if (limit < expected) limit else null,
+                                    onBytesWritten = { delta ->
+                                        cachedBytes.addAndGet(delta.toLong())
+                                        downloadedSinceStart.addAndGet(delta.toLong())
+                                        maybeEmit(NativeCacheState.DOWNLOADING)
+                                    },
+                                )
+                                if (ok) {
+                                    if (limit == expected) completedSegments.incrementAndGet()
+                                    maybeEmit(NativeCacheState.DOWNLOADING, force = true)
+                                } else if (task.error is ContentIntegrityMismatchException) {
+                                    integrityMismatch.set(true)
+                                } else if (!job.cancelled.get() && task.error != null) {
+                                    failureMsg.compareAndSet(null, task.error?.message)
+                                }
+                            } finally {
+                                job.activeWorkers.decrementAndGet()
+                                keyMap.remove(chunkIdx, task)
+                                if (keyMap.isEmpty()) activeChunks.remove(job.cacheKey, keyMap)
+                                task.isDone = true
+                                task.notifyWaiters()
+                            }
+                        }
+                    } finally {
+                        latch.countDown()
+                    }
+                }
+            }
+
+            try {
+                latch.await()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+
+            if (integrityMismatch.get() && !job.cancelled.get()) {
+                integrityRetries++
+                cancelKeyTasks(job.cacheKey)
+                store.resetPartDir(job.cacheDir, job.cacheKey)
+                continue
+            }
+
+            if (job.cancelled.get()) {
+                val st = if (cachedBytes.get() > 0L) NativeCacheState.PARTIAL else NativeCacheState.NOT_CACHED
+                maybeEmit(st, force = true)
+                return
+            }
+
+            var promoted = false
+            val finalError = failureMsg.get()
+            if (effectiveEnd >= meta.totalLength && finalError == null) {
+                promoted = store.tryPromoteIfComplete(job.cacheDir, job.cacheKey, ::hasActiveChunkWriter)
+            }
+            eviction.evictIfNeeded(job.cacheDir, effectiveConfig, ::hasActiveChunkWriter)
+            val finalState = when {
+                promoted -> NativeCacheState.COMPLETE
+                cachedBytes.get() > 0L -> NativeCacheState.PARTIAL
+                else -> NativeCacheState.NOT_CACHED
+            }
+            maybeEmit(finalState, force = true, errorMsg = finalError)
+            return
+        }
+    }
+
+    private fun executeSingleConnectionPrecache(
+        job: PrecacheJob,
+        meta: CacheEntryMeta,
+        config: CacheConfig,
+    ) {
+        val partDir = store.ensureV2PartDir(job.cacheDir, job.cacheKey)
+        val singleFile = store.chunkPartFile(partDir, 0)
+        val mergedHeaders = HttpRangeUtils.mergeHeaders(config.defaultHeaders, job.headers)
+        var conn: HttpURLConnection? = null
+        job.activeWorkers.incrementAndGet()
+        val startedAtMs = System.currentTimeMillis()
+        var written = 0L
+        var exceededLimit = false
+
+        try {
+            conn = HttpRangeUtils.openConnectionFollowingRedirects(
+                url = job.url,
+                headers = mergedHeaders,
+                rangeHeader = null,
+                connectTimeoutMs = config.connectTimeoutMs,
+                readTimeoutMs = config.readTimeoutMs,
+            )
+            job.singleConnections.add(conn)
+            val code = conn.responseCode
+            if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL) return
+
+            val effectiveCap = if (job.preloadBytes != null && job.preloadBytes > 0L) {
+                min(job.preloadBytes, config.maxSingleFileBytes)
+            } else {
+                config.maxSingleFileBytes
+            }
+            val buf = ByteArray(32 * 1024)
+            var lastEmit = 0L
+
+            RandomAccessFile(singleFile, "rw").use { raf ->
+                raf.setLength(0L)
+                conn.inputStream.use { input ->
+                    while (!job.cancelled.get()) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        if (written + read > config.maxSingleFileBytes) {
+                            exceededLimit = true
+                            break
+                        }
+                        val remaining = effectiveCap - written
+                        if (remaining <= 0L) break
+                        val toWrite = min(read.toLong(), remaining).toInt()
+                        raf.write(buf, 0, toWrite)
+                        written += toWrite.toLong()
+
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmit >= 150L) {
+                            lastEmit = now
+                            val elapsedSec = max(0.05, (now - startedAtMs) / 1000.0)
+                            emitProgress(
+                                CacheProgressData(
+                                    url = job.url,
+                                    cacheKey = job.cacheKey,
+                                    state = NativeCacheState.DOWNLOADING,
+                                    cachedBytes = written,
+                                    totalBytes = meta.totalLength.takeIf { it > 0L },
+                                    completedSegments = 0L,
+                                    totalSegments = if (meta.totalLength > 0L) 1L else null,
+                                    activeThreads = 1L,
+                                    bytesPerSecond = written / elapsedSec,
+                                )
+                            )
+                        }
+                        if (job.preloadBytes != null && job.preloadBytes > 0L && written >= job.preloadBytes) {
+                            break
+                        }
+                    }
+                }
+                raf.fd.sync()
+            }
+
+            if (exceededLimit) {
+                store.removeCacheByKey(job.cacheDir, job.cacheKey)
+                return
+            }
+
+            if (!job.cancelled.get() &&
+                (job.preloadBytes == null || job.preloadBytes <= 0L) &&
+                written > 0L &&
+                (meta.totalLength <= 0L || written >= meta.totalLength)
+            ) {
+                val finalMeta = meta.copy(
+                    totalLength = written,
+                    chunkSize = written,
+                    chunkCount = 1,
+                    updatedAtMs = System.currentTimeMillis(),
+                )
+                CacheEntryMeta.writeTo(partDir, finalMeta)
+                store.finalizeChunk(partDir, 0, written)
+                store.tryPromoteIfComplete(job.cacheDir, job.cacheKey, ::hasActiveChunkWriter)
+                eviction.evictIfNeeded(job.cacheDir, config, ::hasActiveChunkWriter)
+                emitProgress(
+                    CacheProgressData(
+                        url = job.url,
+                        cacheKey = job.cacheKey,
+                        state = NativeCacheState.COMPLETE,
+                        cachedBytes = written,
+                        totalBytes = written,
+                        completedSegments = 1L,
+                        totalSegments = 1L,
+                        activeThreads = 0L,
+                        bytesPerSecond = 0.0,
+                    )
+                )
+            }
+        } catch (_: Throwable) {
+        } finally {
+            job.activeWorkers.decrementAndGet()
+            if (conn != null) {
+                job.singleConnections.remove(conn)
+                try {
+                    conn.disconnect()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
+    /**
+     * 取消指定 [cacheKey] 对应的全部进行中分片任务及预加载任务。
+     *
+     * Cancels all active chunk workers and pending/active precache jobs for [cacheKey].
+     *
+     * @param cacheKey 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+     */
+    fun cancelKeyTasks(cacheKey: String) {
+        playbackWindows.remove(cacheKey)
+        activeChunks.remove(cacheKey)?.values?.forEach { it.cancel() }
+        activePrecaches[cacheKey]?.cancel()
+        val iter = pendingPrecaches.iterator()
+        while (iter.hasNext()) {
+            val job = iter.next()
+            if (job.cacheKey == cacheKey) {
+                job.cancel()
+                iter.remove()
+                job.onDone()
+            }
+        }
+    }
+
+    /**
+     * 取消全部活跃与排队中的预加载任务。
+     *
+     * Cancels all active and queued background precache tasks.
+     */
+    fun cancelAllPrecaches() {
+        while (true) {
+            val job = pendingPrecaches.poll() ?: break
+            job.cancel()
+            job.onDone()
+        }
+        for ((key, job) in activePrecaches.entries.toList()) {
+            job.cancel()
+            activeChunks.remove(key)?.values?.forEach { it.cancel() }
+        }
+    }
+
+    private fun sleepBackoff(baseDelayMs: Long, attempt: Int) {
+        val delay = HttpRangeUtils.computeBackoffDelayMs(baseDelayMs, attempt)
+        if (delay > 0L) {
+            try {
+                Thread.sleep(delay)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+    }
+
+    private fun emitProgress(data: CacheProgressData) {
+        try {
+            onProgress?.invoke(data)
+        } catch (_: Throwable) {
+        }
+    }
+}

@@ -1,8 +1,6 @@
 #ifndef FLUTTER_PLUGIN_XUE_HUA_NAVITE_VIDEO_PLAYER_PLUGIN_H_
 #define FLUTTER_PLUGIN_XUE_HUA_NAVITE_VIDEO_PLAYER_PLUGIN_H_
 
-// Windows video player plugin — libmpv backend (software rendering) + WinRT Casting + Pigeon IPC.
-
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -23,22 +21,42 @@
 #include <optional>
 #include <string>
 #include <thread>
-#include <utility>
-#include <vector>
 
-#include "mpv_player.h"
+#include "cast/winrt_cast_controller.h"
+#include "platform/brightness_controller.h"
+#include "platform/window_fullscreen_controller.h"
+#include "player/mpv_player.h"
+#include "player/pixel_buffer_texture.h"
 #include "player_api.g.h"
+#include "probe/media_probe_worker.h"
 
 namespace xue_hua_navite_video_player {
 
-struct WinRtCastContext;
-
-/// Windows implementation of [PlayerHostApi] backed by libmpv and WinRT Casting.
+/// Windows 插件主协调入口类：实现 `flutter::Plugin` 与 `PlayerHostApi`，
+/// 将 `libmpv` 播放、像素纹理、WinRT 投屏、亮度、全屏与后台探测委托给模块化子组件。
+///
+/// Thin Windows plugin coordinator implementing `flutter::Plugin` and `PlayerHostApi`,
+/// delegating `libmpv` playback, pixel-buffer textures, WinRT casting, monitor brightness,
+/// borderless fullscreen, and background media probing to modular subdirectories.
 class XueHuaNaviteVideoPlayerPlugin : public flutter::Plugin, public PlayerHostApi {
  public:
+  /// 向 Flutter Windows 引擎注册插件并绑定 Pigeon `PlayerHostApi`。
+  ///
+  /// Registers the plugin with `registrar` and sets up the Pigeon `PlayerHostApi`.
+  ///
+  /// - Parameter registrar: Flutter Windows 插件注册器。Flutter Windows plugin registrar.
   static void RegisterWithRegistrar(flutter::PluginRegistrarWindows* registrar);
 
+  /// 构造 Windows 视频播放器插件实例。
+  ///
+  /// Constructs a `XueHuaNaviteVideoPlayerPlugin` bound to `registrar`.
+  ///
+  /// - Parameter registrar: Flutter Windows 插件注册器。Flutter Windows plugin registrar.
   explicit XueHuaNaviteVideoPlayerPlugin(flutter::PluginRegistrarWindows* registrar);
+
+  /// 析构时恢复窗口全屏/亮度、等待后台工作线程并释放原生资源。
+  ///
+  /// Restores window/brightness state, joins workers, and disposes native resources.
   ~XueHuaNaviteVideoPlayerPlugin() override;
 
   XueHuaNaviteVideoPlayerPlugin(const XueHuaNaviteVideoPlayerPlugin&) = delete;
@@ -80,9 +98,13 @@ class XueHuaNaviteVideoPlayerPlugin : public flutter::Plugin, public PlayerHostA
       const PrecacheRequest& request,
       std::function<void(std::optional<FlutterError> reply)> result) override;
   std::optional<FlutterError> CancelPrecache(const std::string& cache_key) override;
+  std::optional<FlutterError> CancelAllPrecaches() override;
   void IsCached(
       const CacheEntryRequest& request,
       std::function<void(ErrorOr<bool> reply)> result) override;
+  void GetCacheStatus(
+      const CacheEntryRequest& request,
+      std::function<void(ErrorOr<CacheStatusData> reply)> result) override;
   void GetCacheSize(
       const std::string* cache_dir,
       std::function<void(ErrorOr<int64_t> reply)> result) override;
@@ -92,15 +114,13 @@ class XueHuaNaviteVideoPlayerPlugin : public flutter::Plugin, public PlayerHostA
   void ClearCache(
       const std::string* cache_dir,
       std::function<void(std::optional<FlutterError> reply)> result) override;
+  void ClearExpiredCache(
+      const std::string* cache_dir,
+      std::function<void(ErrorOr<int64_t> reply)> result) override;
   std::optional<FlutterError> PinCacheKey(const std::string& cache_key) override;
   std::optional<FlutterError> UnpinCacheKey(const std::string& cache_key) override;
 
  private:
-  struct WorkerEntry {
-    std::shared_ptr<std::atomic<bool>> done;
-    std::thread thread;
-  };
-
   void EnsurePlayer();
   int64_t CreateTextureIfNeeded();
   void DisposePlayer();
@@ -113,51 +133,28 @@ class XueHuaNaviteVideoPlayerPlugin : public flutter::Plugin, public PlayerHostA
   void EmitCastState(NativeCastState state, const std::string& device_name = "");
   void NotifyWindowFullscreen(bool fullscreen);
 
-  void ShowCastPickerImpl();
-  void StopCastingImpl();
-  void OpenCastMediaIfActive(const std::string& url);
-
-  template <typename Fn>
-  bool WithPhysicalMonitor(Fn&& fn);
-  double GetBrightnessImpl();
-  void SetBrightnessImpl(double value);
-  void RestoreBrightness();
-
+  HWND NativeWindow() const;
   HWND RootWindow() const;
-  void SetWindowFullscreenImpl(bool enable);
-  void RestoreWindowFullscreen();
-  void CheckWindowFullscreenLost();
-  std::optional<LRESULT> OnTopLevelWindowProc(
-      HWND hwnd,
-      UINT message,
-      WPARAM wparam,
-      LPARAM lparam);
-
-  void LaunchWorker(std::function<void()> fn);
-  void JoinWorkers();
-
   void RenderLoop();
   static LRESULT CALLBACK MessageProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam);
 
   flutter::PluginRegistrarWindows* registrar_;
-  flutter::TextureRegistrar* texture_registrar_;
   std::unique_ptr<PlayerFlutterApi> flutter_api_;
   std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
 
   std::shared_ptr<MpvPlayer> player_;
-  std::unique_ptr<WinRtCastContext> cast_ctx_;
+  PixelBufferTextureHolder texture_holder_;
+  std::unique_ptr<WinRtCastController> cast_controller_;
+  BrightnessController brightness_controller_;
+  WindowFullscreenController fullscreen_controller_;
+  MediaProbeWorker probe_worker_;
+
   std::string current_url_;
   std::string current_cast_url_;
   int64_t last_local_position_ms_ = 0;
   bool local_playing_ = false;
   double current_volume_ = 1.0;
   double current_speed_ = 1.0;
-
-  std::unique_ptr<flutter::TextureVariant> texture_variant_;
-  int64_t texture_id_ = -1;
-  FlutterDesktopPixelBuffer pixel_buffer_{};
-  std::vector<uint8_t> pixel_buffer_data_;
-  std::mutex pixel_mutex_;
 
   HWND message_window_ = nullptr;
   DWORD platform_thread_id_ = 0;
@@ -169,22 +166,8 @@ class XueHuaNaviteVideoPlayerPlugin : public flutter::Plugin, public PlayerHostA
   bool draining_ui_tasks_ = false;
   bool shutting_down_ = false;
 
-  std::mutex worker_mutex_;
-  std::vector<WorkerEntry> workers_;
-
-  bool brightness_saved_ = false;
-  DWORD saved_brightness_ = 0;
-
   int window_proc_id_ = -1;
-  bool window_fullscreen_ = false;
-  bool applying_window_fullscreen_ = false;
-  bool window_state_saved_ = false;
-  WINDOWPLACEMENT saved_placement_{};
-  LONG_PTR saved_style_ = 0;
-  LONG_PTR saved_ex_style_ = 0;
 
-  // Dedicated render worker: mpv SW rendering performs heavy decode + RGBA memcpy,
-  // so keeping it off the merged UI/platform thread prevents jank.
   std::thread render_thread_;
   std::mutex render_mutex_;
   std::condition_variable render_cv_;

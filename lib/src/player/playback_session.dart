@@ -649,6 +649,7 @@ class PlaybackSession {
       Map<String, String>? headers;
       bool? enableCache;
 
+      String? pinnedKeyForThisOpen;
       if (effectiveMediaSource is NetworkVideoSource) {
         await _stopLocalCastServerQuietly();
         final cacheMgr = _cacheManager;
@@ -664,6 +665,7 @@ class PlaybackSession {
               cacheTarget.isCompleteFileHit || mediaUrl.startsWith('file://');
           if (cacheKey != null && cacheKey.isNotEmpty) {
             _pinnedCacheKey = cacheKey;
+            pinnedKeyForThisOpen = cacheKey;
             cacheMgr.pin(cacheKey);
           }
         } else {
@@ -680,14 +682,26 @@ class PlaybackSession {
         if (_disposed || epoch != _openEpoch) return;
       }
 
-      await _backend.open(
-        mediaUrl,
-        castUrl: castUrl,
-        cacheKey: cacheKey,
-        headers: headers,
-        enableCache: enableCache,
-      );
-      if (_disposed || epoch != _openEpoch) return;
+      try {
+        await _backend.open(
+          mediaUrl,
+          castUrl: castUrl,
+          cacheKey: cacheKey,
+          headers: headers,
+          enableCache: enableCache,
+        );
+      } catch (_) {
+        if (pinnedKeyForThisOpen != null && _pinnedCacheKey == pinnedKeyForThisOpen) {
+          _releasePinnedCacheKey();
+        }
+        rethrow;
+      }
+      if (_disposed || epoch != _openEpoch) {
+        if (pinnedKeyForThisOpen != null && _pinnedCacheKey == pinnedKeyForThisOpen) {
+          _releasePinnedCacheKey();
+        }
+        return;
+      }
       _activeEventEpoch = epoch;
       _scheduleReadyFallback(epoch);
 
@@ -704,6 +718,7 @@ class PlaybackSession {
       }
     } catch (e) {
       if (_disposed || epoch != _openEpoch) return;
+      _releasePinnedCacheKey();
       errorMessage.value = e.toString();
       playState.value = PlayState.error;
     }
