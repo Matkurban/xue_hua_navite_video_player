@@ -8,7 +8,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:signals_flutter/signals_flutter.dart';
+import 'package:xue_hua_navite_video_player/src/cache/downloader/segmented_download_scheduler.dart';
 import 'package:xue_hua_navite_video_player/src/cache/local_video_cache_server_io.dart';
+import 'package:xue_hua_navite_video_player/src/cache/store/cache_entry_metadata.dart';
+import 'package:xue_hua_navite_video_player/src/cache/store/cache_eviction_manager.dart';
 import 'package:xue_hua_navite_video_player/src/cache/store/chunked_disk_store.dart';
 import 'package:xue_hua_navite_video_player/src/cache/video_cache_manager.dart';
 import 'package:xue_hua_navite_video_player/src/cache/video_cache_types.dart';
@@ -1468,6 +1471,316 @@ void main() {
         await store.ensureV2PartDir(cacheDirPath, legacyKey);
         expect(await legacySegFile.exists(), isFalse);
         expect(await File('${legacyPartDir.path}/meta.json').exists(), isFalse);
+      },
+    );
+
+    test(
+      'concurrent cold-start proxy requests serialize chunk 0 via ExternalChunkLease without corruption',
+      () async {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        final payload = _generateMp4Payload(768 * 1024);
+        final expectedMd5 = md5.convert(payload).toString();
+
+        server.listen((HttpRequest req) async {
+          final rangeHeader = req.headers.value(HttpHeaders.rangeHeader);
+          req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+          req.response.headers.set(HttpHeaders.etagHeader, '"etag-cold-race"');
+          req.response.headers.set(HttpHeaders.contentTypeHeader, 'video/mp4');
+          if (rangeHeader != null && rangeHeader.startsWith('bytes=')) {
+            final spec = rangeHeader.substring('bytes='.length).split('-');
+            final start = int.parse(spec[0]);
+            final end = (spec.length < 2 || spec[1].isEmpty)
+                ? payload.length - 1
+                : int.parse(spec[1]).clamp(0, payload.length - 1);
+            req.response.statusCode = HttpStatus.partialContent;
+            req.response.headers.set(
+              HttpHeaders.contentRangeHeader,
+              'bytes $start-$end/${payload.length}',
+            );
+            req.response.contentLength = end - start + 1;
+            if (req.method != 'HEAD') {
+              var pos = start;
+              while (pos <= end) {
+                final step = (pos + 32 * 1024).clamp(start, end + 1);
+                try {
+                  req.response.add(Uint8List.sublistView(payload, pos, step));
+                  await req.response.flush();
+                } catch (_) {
+                  break;
+                }
+                pos = step;
+                await Future<void>.delayed(const Duration(milliseconds: 5));
+              }
+            }
+          } else {
+            req.response.statusCode = HttpStatus.ok;
+            req.response.contentLength = payload.length;
+            if (req.method != 'HEAD') req.response.add(payload);
+          }
+          try {
+            await req.response.close();
+          } catch (_) {}
+        });
+
+        final engine = LocalVideoCacheEngine();
+        await engine.configure(
+          VideoCacheConfig(
+            cacheDirectory: '${tempRoot.path}/v3_cold_race',
+            enableSegmentedDownload: true,
+            concurrentDownloadThreads: 3,
+            segmentSizeBytes: 256 * 1024,
+            minSegmentedFileSizeBytes: 512 * 1024,
+          ),
+        );
+
+        try {
+          final source = NetworkVideoSource(
+            'http://127.0.0.1:${server.port}/cold_race.mp4',
+            cacheKey: 'v3-cold-race',
+          );
+          final target = await engine.resolveForPlayback(source);
+
+          final results = await Future.wait<Uint8List>(<Future<Uint8List>>[
+            _httpGetBytes(target.playUrl, rangeStart: 0),
+            _httpGetBytes(target.playUrl, rangeStart: 0, rangeEnd: 65535),
+          ]);
+
+          expect(md5.convert(results[0]).toString(), equals(expectedMd5));
+          expect(results[1], equals(payload.sublist(0, 65536)));
+
+          for (var i = 0; i < 40; i++) {
+            if (await engine.isCached(source)) break;
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
+          expect(await engine.isCached(source), isTrue);
+          final promoted = await engine.resolveForPlayback(source);
+          final diskBytes = await File.fromUri(Uri.parse(promoted.playUrl)).readAsBytes();
+          expect(md5.convert(diskBytes).toString(), equals(expectedMd5));
+        } finally {
+          await engine.dispose();
+          await server.close(force: true);
+        }
+      },
+    );
+
+    test(
+      'cancelPrecache/cancelAllPrecaches preserve playback chunks and cancelPlaybackChunks preserves precache chunks',
+      () async {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        final payload = _generateMp4Payload(512 * 1024);
+        final expectedSha1 = sha1.convert(payload).toString();
+
+        server.listen((HttpRequest req) async {
+          final rangeHeader = req.headers.value(HttpHeaders.rangeHeader);
+          req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+          req.response.headers.set(HttpHeaders.etagHeader, '"etag-iso"');
+          req.response.headers.set(HttpHeaders.contentTypeHeader, 'video/mp4');
+          if (rangeHeader != null && rangeHeader.startsWith('bytes=')) {
+            final spec = rangeHeader.substring('bytes='.length).split('-');
+            final start = int.parse(spec[0]);
+            final end = (spec.length < 2 || spec[1].isEmpty)
+                ? payload.length - 1
+                : int.parse(spec[1]).clamp(0, payload.length - 1);
+            req.response.statusCode = HttpStatus.partialContent;
+            req.response.headers.set(
+              HttpHeaders.contentRangeHeader,
+              'bytes $start-$end/${payload.length}',
+            );
+            req.response.contentLength = end - start + 1;
+            if (req.method != 'HEAD') {
+              var pos = start;
+              while (pos <= end) {
+                final step = (pos + 32 * 1024).clamp(start, end + 1);
+                try {
+                  req.response.add(Uint8List.sublistView(payload, pos, step));
+                  await req.response.flush();
+                } catch (_) {
+                  break;
+                }
+                pos = step;
+                await Future<void>.delayed(const Duration(milliseconds: 15));
+              }
+            }
+          } else {
+            req.response.statusCode = HttpStatus.ok;
+            req.response.contentLength = payload.length;
+            if (req.method != 'HEAD') req.response.add(payload);
+          }
+          try {
+            await req.response.close();
+          } catch (_) {}
+        });
+
+        final cacheDir = '${tempRoot.path}/v3_cancel_iso';
+        await Directory(cacheDir).create(recursive: true);
+        final store = ChunkedDiskStore();
+        final eviction = CacheEvictionManager(pinRegistry: CachePinRegistry());
+        final config = VideoCacheConfig(
+          cacheDirectory: cacheDir,
+          enableSegmentedDownload: true,
+          concurrentDownloadThreads: 2,
+          segmentSizeBytes: 256 * 1024,
+          minSegmentedFileSizeBytes: 512 * 1024,
+          prefetchAheadSegments: 1,
+        );
+        final scheduler = SegmentedDownloadScheduler(
+          store: store,
+          eviction: eviction,
+          configProvider: () => config,
+        );
+
+        try {
+          // 1. Playback chunk on keyA survives cancelPrecacheTasks & cancelAllPrecaches.
+          final urlA = 'http://127.0.0.1:${server.port}/play_iso.mp4';
+          final keyA = VideoCacheKeyUtils.computeSha1Key('iso-play-a');
+          final CacheEntryMetadata metaA = (await scheduler.probeMetadata(
+            cacheDir: cacheDir,
+            cacheKey: keyA,
+            url: urlA,
+          ))!;
+          scheduler.schedulePlaybackWindow(
+            cacheDir: cacheDir,
+            cacheKey: keyA,
+            url: urlA,
+            meta: metaA,
+            cursorByte: 0,
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+          scheduler.cancelPrecacheTasks(keyA);
+          scheduler.cancelAllPrecaches();
+
+          final ready = await scheduler.waitForChunkData(
+            cacheDir: cacheDir,
+            cacheKey: keyA,
+            url: urlA,
+            meta: metaA,
+            chunkIndex: 0,
+            localOffset: 0,
+          );
+          expect(ready, isNotNull);
+          expect(ready!.availableBytes, greaterThan(0));
+
+          // 2. Precache job on keyB survives cancelPlaybackChunks.
+          final urlB = 'http://127.0.0.1:${server.port}/precache_iso.mp4';
+          final keyB = VideoCacheKeyUtils.computeSha1Key('iso-precache-b');
+          final precacheFuture = scheduler.precache(
+            url: urlB,
+            cacheKey: keyB,
+            cacheDir: cacheDir,
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 35));
+          scheduler.cancelPlaybackChunks(keyB);
+          await precacheFuture;
+
+          final completeB = await ChunkedDiskStore.findCompleteFileInDir(cacheDir, keyB);
+          expect(completeB, isNotNull);
+          expect(sha1.convert(await completeB!.readAsBytes()).toString(), equals(expectedSha1));
+        } finally {
+          await scheduler.dispose();
+          await server.close(force: true);
+        }
+      },
+    );
+
+    test(
+      'single-connection precache retries after HTTP 503, emits terminal partial progress on preloadBytes, and triggers eviction',
+      () async {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        final payload = _generateMp4Payload(48 * 1024);
+        var fullGetAttempts = 0;
+
+        server.listen((HttpRequest req) async {
+          final rangeHeader = req.headers.value(HttpHeaders.rangeHeader);
+          req.response.headers.set(HttpHeaders.contentTypeHeader, 'video/mp4');
+          // Non-Range upstream: probe sends bytes=0-0, single-connection precache sends no Range header.
+          if (rangeHeader == null) {
+            fullGetAttempts++;
+            if (fullGetAttempts == 1) {
+              req.response.statusCode = HttpStatus.serviceUnavailable;
+              await req.response.close();
+              return;
+            }
+          }
+          req.response.statusCode = HttpStatus.ok;
+          req.response.contentLength = payload.length;
+          if (req.method != 'HEAD') req.response.add(payload);
+          await req.response.close();
+        });
+
+        final cacheDir = '${tempRoot.path}/v3_single_503';
+        await Directory(cacheDir).create(recursive: true);
+        final oldKey = VideoCacheKeyUtils.computeSha1Key('old-evictable-entry');
+        final oldFile = File('$cacheDir/$oldKey.mp4');
+        await oldFile.writeAsBytes(Uint8List(40 * 1024));
+        oldFile.setLastModifiedSync(DateTime.now().subtract(const Duration(minutes: 10)));
+
+        final engine = LocalVideoCacheEngine();
+        await engine.configure(
+          VideoCacheConfig(
+            cacheDirectory: cacheDir,
+            maxCacheBytes: 45 * 1024,
+            maxSingleFileBytes: 100 * 1024,
+            enableSegmentedDownload: true,
+            maxRetryCount: 2,
+            retryBaseDelay: const Duration(milliseconds: 20),
+          ),
+        );
+
+        try {
+          final source = NetworkVideoSource(
+            'http://127.0.0.1:${server.port}/norange_503.mp4',
+            cacheKey: 'v3-single-503',
+          );
+          final events = <VideoCacheProgress>[];
+          final sub = engine.precacheProgressStream.listen(events.add);
+
+          await engine.precache(source, preloadBytes: 16 * 1024);
+          await sub.cancel();
+
+          expect(fullGetAttempts, equals(2));
+          expect(events, isNotEmpty);
+          expect(events.last.state, equals(VideoCacheState.partial));
+          expect(events.last.cachedBytes, equals(16 * 1024));
+          expect(events.last.errorMessage, isNull);
+          expect(await oldFile.exists(), isFalse);
+        } finally {
+          await engine.dispose();
+          await server.close(force: true);
+        }
+      },
+    );
+
+    test(
+      'non-segmented small video with .slice file reports partial state and non-zero cachedBytes',
+      () async {
+        final upstream = await _CountingUpstreamServer.start();
+        final engine = LocalVideoCacheEngine();
+        await engine.configure(
+          VideoCacheConfig(
+            cacheDirectory: '${tempRoot.path}/v3_slice_status',
+            enableSegmentedDownload: true,
+            minSegmentedFileSizeBytes: 512 * 1024,
+          ),
+        );
+
+        try {
+          final payload = _generateMp4Payload(40 * 1024);
+          final url = upstream.registerFile('/small_slice.mp4', payload);
+          final source = NetworkVideoSource(url, cacheKey: 'v3-small-slice');
+          final target = await engine.resolveForPlayback(source);
+
+          // Non-zero range request creates a .slice file in the non-segmented part directory.
+          final tail = await _httpGetBytes(target.playUrl, rangeStart: 30000, rangeEnd: 39999);
+          expect(tail, equals(payload.sublist(30000, 40000)));
+
+          final status = await engine.getCacheStatus(source);
+          expect(status.state, equals(VideoCacheState.partial));
+          expect(status.cachedBytes, equals(10000));
+          expect(status.totalBytes, equals(payload.length));
+        } finally {
+          await engine.dispose();
+          await upstream.close();
+        }
       },
     );
   });

@@ -288,7 +288,7 @@ void WinRtCastController::ShowPicker() {
                         } catch (...) {
                         }
                       });
-                  conn.RequestStartCastingAsync(impl_->media_player.GetAsCastingSource());
+                  conn.RequestStartCastingAsync(impl->media_player.GetAsCastingSource());
                 } catch (...) {
                   EmitCastState(NativeCastState::kNotConnected);
                 }
@@ -354,6 +354,14 @@ void WinRtCastController::Dispose() {
     if (impl_->picker && impl_->selected_token) {
       impl_->picker.CastingDeviceSelected(impl_->selected_token);
       impl_->selected_token = {};
+    }
+    if (impl_->connection) {
+      if (impl_->state_changed_token) {
+        impl_->connection.StateChanged(impl_->state_changed_token);
+        impl_->state_changed_token = {};
+      }
+      impl_->connection.DisconnectAsync();
+      impl_->connection = nullptr;
     }
     if (impl_->media_player) {
       if (impl_->media_ended_token) {

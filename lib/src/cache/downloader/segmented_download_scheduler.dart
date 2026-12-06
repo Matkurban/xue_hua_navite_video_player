@@ -1510,6 +1510,10 @@ class SegmentedDownloadScheduler {
           );
           return;
         } catch (e) {
+          try {
+            await raf?.close();
+          } catch (_) {}
+          raf = null;
           lastErrorMsg = e.toString();
           if (!job.cancelled &&
               HttpRangeUtils.isRetryableError(e) &&

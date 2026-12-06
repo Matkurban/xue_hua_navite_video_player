@@ -616,6 +616,7 @@ class LocalVideoCacheProxyServer {
     final uri = Uri.parse(source.url);
     final client = HttpClient()..connectionTimeout = config.connectTimeout;
     RandomAccessFile? raf;
+    ExternalChunkLease? chunk0Lease;
     File? targetSliceFile;
     var wroteBytes = false;
     var promoted = false;
@@ -710,7 +711,6 @@ class LocalVideoCacheProxyServer {
         return;
       }
 
-      ExternalChunkLease? chunk0Lease;
       if (useSegmented) {
         chunk0Lease = scheduler.claimExternalChunk(
           source.cacheKey,
@@ -855,7 +855,13 @@ class LocalVideoCacheProxyServer {
           chunk0Error = e;
           rethrow;
         } finally {
+          try {
+            await raf?.flush();
+            await raf?.close();
+          } catch (_) {}
+          raf = null;
           scheduler.releaseExternalChunk(lease, failed: chunk0Failed, error: chunk0Error);
+          chunk0Lease = null;
         }
         await response.flush();
         leaveProxyKeyOnce();
@@ -992,11 +998,16 @@ class LocalVideoCacheProxyServer {
       }
       await response.close();
     } finally {
-      leaveProxyKeyOnce();
       try {
         await raf?.flush();
         await raf?.close();
       } catch (_) {}
+      raf = null;
+      if (chunk0Lease != null) {
+        scheduler.releaseExternalChunk(chunk0Lease, failed: true);
+        chunk0Lease = null;
+      }
+      leaveProxyKeyOnce();
       client.close(force: true);
       if (wroteBytes && !promoted && !exceededMaxSingleFile) {
         await eviction.evictIfNeeded(cacheDir, config, hasActiveWriter: _hasAnyWriter);
