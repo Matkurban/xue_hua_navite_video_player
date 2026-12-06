@@ -37,6 +37,10 @@ class _WebPrecacheJob {
   final Completer<void> completer = Completer<void>();
   final List<html.AbortController> controllers = <html.AbortController>[];
   bool cancelled = false;
+  int cachedBytes = 0;
+  int? totalBytes;
+  int completedSegments = 0;
+  int? totalSegments;
 
   _WebPrecacheJob({required this.source, required this.cacheKey, this.preloadBytes});
 
@@ -76,7 +80,7 @@ class PlatformVideoCacheEngine {
   /// - [bridge]：可选宿主桥接实例（Web 端未使用）。Optional host bridge (unused on Web).
   PlatformVideoCacheEngine({VideoPlayerHostBridge? bridge});
 
-  VideoCacheConfig _config = const VideoCacheConfig();
+  VideoCacheConfig _config = VideoCacheConfig();
   final Map<String, _WebCachedBlobEntry> _entries = <String, _WebCachedBlobEntry>{};
   final Map<String, int> _pinCounts = <String, int>{};
   final Map<String, _WebPrecacheJob> _activeJobs = <String, _WebPrecacheJob>{};
@@ -251,6 +255,63 @@ class PlatformVideoCacheEngine {
     }
   }
 
+  static final Random _jitterRng = Random();
+
+  static bool _isRetryableStatus(int status) => status == 408 || status == 429 || (status >= 500 && status < 600);
+
+  Duration _computeBackoff(int attempt) {
+    final baseMs = _config.retryBaseDelay.inMilliseconds;
+    if (baseMs <= 0) return Duration.zero;
+    final shift = (attempt - 1).clamp(0, 6);
+    final expMs = baseMs * (1 << shift);
+    final jitter = expMs > 0 ? _jitterRng.nextInt(max(1, expMs ~/ 4)) : 0;
+    return Duration(milliseconds: expMs + jitter);
+  }
+
+  Future<html.Response?> _fetchWithRetry(
+    _WebPrecacheJob job,
+    String url,
+    Map<String, String> mergedHeaders, {
+    String? range,
+  }) async {
+    var attempt = 0;
+    while (!job.cancelled) {
+      try {
+        final ctrl = job.createController();
+        final headersInit = _buildFetchHeaders(mergedHeaders, range: range);
+        final res = await html.window
+            .fetch(url.toJS, html.RequestInit(signal: ctrl.signal, headers: headersInit))
+            .toDart;
+        if (job.cancelled) return null;
+        if (_isRetryableStatus(res.status) && attempt < _config.maxRetryCount) {
+          try {
+            await res.body?.cancel().toDart;
+          } catch (_) {}
+          attempt++;
+          await Future<void>.delayed(_computeBackoff(attempt));
+          continue;
+        }
+        return res;
+      } catch (_) {
+        if (job.cancelled) return null;
+        if (attempt < _config.maxRetryCount) {
+          attempt++;
+          await Future<void>.delayed(_computeBackoff(attempt));
+          continue;
+        }
+        return null;
+      }
+    }
+    return null;
+  }
+
+  static int? _parseContentRangeTotal(String? cr) {
+    if (cr == null) return null;
+    final slash = cr.lastIndexOf('/');
+    if (slash <= 0 || slash >= cr.length - 1) return null;
+    return int.tryParse(cr.substring(slash + 1).trim());
+  }
+
   Future<void> _runPrecacheJob(_WebPrecacheJob job) async {
     final source = job.source;
     final key = job.cacheKey;
@@ -264,32 +325,28 @@ class PlatformVideoCacheEngine {
       bool supportsRange = false;
 
       if (_config.enableSegmentedDownload && _config.concurrentDownloadThreads > 1) {
-        final probeCtrl = job.createController();
-        final probeHeaders = _buildFetchHeaders(mergedHeaders, range: 'bytes=0-0');
-        final probeRes = await html.window
-            .fetch(
-              source.url.toJS,
-              html.RequestInit(signal: probeCtrl.signal, headers: probeHeaders),
-            )
-            .toDart;
+        final probeRes = await _fetchWithRetry(job, source.url, mergedHeaders, range: 'bytes=0-0');
         if (job.cancelled) return;
-        if (probeRes.ok) {
+        if (probeRes != null && probeRes.ok) {
           contentType = probeRes.headers.get('content-type') ?? contentType;
           final cr = probeRes.headers.get('content-range');
           if (probeRes.status == 206 && cr != null) {
             supportsRange = true;
-            final slash = cr.lastIndexOf('/');
-            if (slash > 0 && slash < cr.length - 1) {
-              totalLength = int.tryParse(cr.substring(slash + 1).trim());
-            }
+            totalLength = _parseContentRangeTotal(cr);
           } else {
             final cl = probeRes.headers.get('content-length');
             totalLength = cl != null ? int.tryParse(cl.trim()) : null;
             final ar = (probeRes.headers.get('accept-ranges') ?? '').toLowerCase();
             supportsRange = ar.contains('bytes');
           }
+          // Cancel body immediately on 200 OK (and drain/cancel 206) to prevent stream leaks.
+          try {
+            await probeRes.body?.cancel().toDart;
+          } catch (_) {}
         }
       }
+
+      job.totalBytes = totalLength;
 
       // Check maxSingleFileBytes before downloading full payload.
       if (totalLength != null && totalLength > _config.maxSingleFileBytes) {
@@ -318,38 +375,77 @@ class PlatformVideoCacheEngine {
 
       if (useSegmented) {
         final chunkCount = (effectiveEnd + chunkSize - 1) ~/ chunkSize;
+        job.totalSegments = chunkCount;
         final buffers = List<Uint8List?>.filled(chunkCount, null);
         var nextIdx = 0;
-        var cachedBytes = 0;
-        var completedSegments = 0;
         var activeThreads = 0;
         var failed = false;
+        Uint8List? full200FallbackBytes;
+        var fallbackToSingle200 = false;
 
         Future<void> worker() async {
-          while (!job.cancelled && !failed) {
+          while (!job.cancelled && !failed && !fallbackToSingle200) {
             if (nextIdx >= chunkCount) break;
             final idx = nextIdx++;
             final start = idx * chunkSize;
             final endInclusive = min(effectiveEnd - 1, (idx + 1) * chunkSize - 1);
             activeThreads++;
             try {
-              final ctrl = job.createController();
-              final headers = _buildFetchHeaders(
+              final res = await _fetchWithRetry(
+                job,
+                source.url,
                 mergedHeaders,
                 range: 'bytes=$start-$endInclusive',
               );
-              final res = await html.window
-                  .fetch(source.url.toJS, html.RequestInit(signal: ctrl.signal, headers: headers))
-                  .toDart;
-              if (!res.ok || job.cancelled) {
+              if (res == null || !res.ok || job.cancelled) {
                 failed = true;
                 return;
               }
+              // Strictly validate HTTP 206 Partial Content; never concatenate full 200 bodies.
+              if (res.status == 200) {
+                if (!fallbackToSingle200) {
+                  fallbackToSingle200 = true;
+                  final cl = res.headers.get('content-length');
+                  final declared = cl != null ? int.tryParse(cl.trim()) : null;
+                  if (declared != null && declared > _config.maxSingleFileBytes) {
+                    try {
+                      await res.body?.cancel().toDart;
+                    } catch (_) {}
+                    failed = true;
+                    return;
+                  }
+                  final ab = await res.arrayBuffer().toDart;
+                  var raw = ab.toDart.asUint8List();
+                  if (job.preloadBytes != null &&
+                      job.preloadBytes! > 0 &&
+                      raw.length > job.preloadBytes!) {
+                    raw = Uint8List.sublistView(raw, 0, job.preloadBytes!);
+                  }
+                  if (raw.length <= _config.maxSingleFileBytes) {
+                    full200FallbackBytes = raw;
+                  } else {
+                    failed = true;
+                  }
+                } else {
+                  try {
+                    await res.body?.cancel().toDart;
+                  } catch (_) {}
+                }
+                return;
+              }
+              if (res.status != 206) {
+                try {
+                  await res.body?.cancel().toDart;
+                } catch (_) {}
+                failed = true;
+                return;
+              }
+
               final ab = await res.arrayBuffer().toDart;
               final chunkBytes = ab.toDart.asUint8List();
               buffers[idx] = chunkBytes;
-              cachedBytes += chunkBytes.length;
-              completedSegments++;
+              job.cachedBytes += chunkBytes.length;
+              job.completedSegments++;
 
               final elapsedSec = max(
                 0.05,
@@ -360,13 +456,13 @@ class PlatformVideoCacheEngine {
                   url: source.url,
                   cacheKey: key,
                   state: VideoCacheState.downloading,
-                  cachedBytes: cachedBytes,
+                  cachedBytes: job.cachedBytes,
                   totalBytes: totalLength,
-                  completedSegments: completedSegments,
+                  completedSegments: job.completedSegments,
                   totalSegments: chunkCount,
-                  progress: (cachedBytes / totalLength!).clamp(0.0, 1.0),
+                  progress: (job.cachedBytes / totalLength!).clamp(0.0, 1.0),
                   activeThreads: activeThreads,
-                  bytesPerSecond: cachedBytes / elapsedSec,
+                  bytesPerSecond: job.cachedBytes / elapsedSec,
                 ),
               );
             } catch (_) {
@@ -380,6 +476,40 @@ class PlatformVideoCacheEngine {
         final workers = min(_config.concurrentDownloadThreads, chunkCount);
         await Future.wait<void>(List<Future<void>>.generate(workers, (_) => worker()));
         if (job.cancelled || failed) return;
+
+        if (fallbackToSingle200) {
+          final raw = full200FallbackBytes;
+          if (raw == null || raw.isEmpty || raw.length > _config.maxSingleFileBytes) return;
+          final isComplete = raw.length >= totalLength;
+          final blob = html.Blob(<JSAny>[raw.toJS].toJS, html.BlobPropertyBag(type: contentType));
+          final blobUrl = html.URL.createObjectURL(blob);
+          _replaceEntry(
+            key,
+            _WebCachedBlobEntry(
+              blobUrl: blobUrl,
+              byteLength: raw.length,
+              totalBytes: totalLength,
+              isComplete: isComplete,
+              lastTouchedMs: DateTime.now().millisecondsSinceEpoch,
+            ),
+          );
+          _evictIfNeeded();
+          _emitProgress(
+            VideoCacheProgress(
+              url: source.url,
+              cacheKey: key,
+              state: isComplete ? VideoCacheState.complete : VideoCacheState.partial,
+              cachedBytes: raw.length,
+              totalBytes: totalLength,
+              completedSegments: isComplete ? 1 : 0,
+              totalSegments: 1,
+              progress: isComplete ? 1.0 : (raw.length / totalLength).clamp(0.0, 1.0),
+              activeThreads: 0,
+              bytesPerSecond: 0,
+            ),
+          );
+          return;
+        }
 
         final parts = <JSAny>[];
         var totalAssembled = 0;
@@ -421,20 +551,33 @@ class PlatformVideoCacheEngine {
         return;
       }
 
-      // Single-connection fetch fallback.
-      final ctrl = job.createController();
+      // Single-connection fetch fallback with retry.
+      job.totalSegments = 1;
       final range = (job.preloadBytes != null && job.preloadBytes! > 0)
           ? 'bytes=0-${job.preloadBytes! - 1}'
           : null;
-      final headersInit = _buildFetchHeaders(mergedHeaders, range: range);
-      final response = await html.window
-          .fetch(source.url.toJS, html.RequestInit(signal: ctrl.signal, headers: headersInit))
-          .toDart;
-      if (!response.ok || job.cancelled) return;
+      final response = await _fetchWithRetry(job, source.url, mergedHeaders, range: range);
+      if (response == null || !response.ok || job.cancelled) return;
 
       final clHeader = response.headers.get('content-length');
       final declaredLen = clHeader != null ? int.tryParse(clHeader.trim()) : null;
-      if (declaredLen != null && declaredLen > _config.maxSingleFileBytes) return;
+      if (declaredLen != null && declaredLen > _config.maxSingleFileBytes) {
+        try {
+          await response.body?.cancel().toDart;
+        } catch (_) {}
+        return;
+      }
+
+      if (response.status == 206) {
+        final crTotal = _parseContentRangeTotal(response.headers.get('content-range'));
+        if (crTotal != null && crTotal > 0) {
+          totalLength = crTotal;
+          job.totalBytes = crTotal;
+        }
+      } else if (declaredLen != null && declaredLen > 0) {
+        totalLength ??= declaredLen;
+        job.totalBytes = totalLength;
+      }
 
       contentType = response.headers.get('content-type') ?? contentType;
       final buffer = await response.arrayBuffer().toDart;
@@ -444,8 +587,13 @@ class PlatformVideoCacheEngine {
       }
       if (bytes.isEmpty || bytes.length > _config.maxSingleFileBytes) return;
 
+      final effectiveTotal = totalLength ?? bytes.length;
+      job.cachedBytes = bytes.length;
       final isComplete =
-          job.preloadBytes == null || (totalLength != null && bytes.length >= totalLength);
+          (job.preloadBytes == null && response.status == 200) ||
+          (totalLength != null && bytes.length >= totalLength);
+      if (isComplete) job.completedSegments = 1;
+
       final blob = html.Blob(<JSAny>[bytes.toJS].toJS, html.BlobPropertyBag(type: contentType));
       final blobUrl = html.URL.createObjectURL(blob);
       _replaceEntry(
@@ -453,7 +601,7 @@ class PlatformVideoCacheEngine {
         _WebCachedBlobEntry(
           blobUrl: blobUrl,
           byteLength: bytes.length,
-          totalBytes: totalLength ?? bytes.length,
+          totalBytes: effectiveTotal,
           isComplete: isComplete,
           lastTouchedMs: DateTime.now().millisecondsSinceEpoch,
         ),
@@ -465,10 +613,10 @@ class PlatformVideoCacheEngine {
           cacheKey: key,
           state: isComplete ? VideoCacheState.complete : VideoCacheState.partial,
           cachedBytes: bytes.length,
-          totalBytes: totalLength ?? bytes.length,
+          totalBytes: effectiveTotal,
           completedSegments: isComplete ? 1 : 0,
           totalSegments: 1,
-          progress: isComplete ? 1.0 : (bytes.length / (totalLength ?? bytes.length)).clamp(0.0, 1.0),
+          progress: isComplete ? 1.0 : (bytes.length / effectiveTotal).clamp(0.0, 1.0),
           activeThreads: 0,
           bytesPerSecond: 0,
         ),
@@ -538,13 +686,20 @@ class PlatformVideoCacheEngine {
     final key = VideoCacheKeyUtils.computeSha1Key(
       VideoCacheKeyUtils.resolveRawIdentity(source, _config),
     );
-    if (_activeJobs.containsKey(key)) {
+    final activeJob = _activeJobs[key];
+    if (activeJob != null) {
       return VideoCacheStatus(
         cacheKey: key,
         state: VideoCacheState.downloading,
-        cachedBytes: 0,
-        completedSegments: 0,
-        progress: 0.0,
+        cachedBytes: activeJob.cachedBytes,
+        totalBytes: activeJob.totalBytes,
+        completedSegments: activeJob.completedSegments,
+        totalSegments: activeJob.totalSegments,
+        progress: VideoCacheStatus.computeProgress(
+          state: VideoCacheState.downloading,
+          cachedBytes: activeJob.cachedBytes,
+          totalBytes: activeJob.totalBytes,
+        ),
       );
     }
     final entry = _getValidEntry(key);

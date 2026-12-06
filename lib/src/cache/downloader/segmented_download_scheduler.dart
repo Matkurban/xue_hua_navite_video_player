@@ -13,24 +13,64 @@ import '../store/chunked_disk_store.dart';
 import '../video_cache_types.dart';
 import 'http_range_utils.dart';
 
-class _ContentIntegrityMismatchException implements Exception {
+/// 上游媒体版本校验（`ETag` / `Last-Modified` / `Content-Length`）冲突异常。
+///
+/// Exception thrown when upstream content validators change mid-download,
+/// signaling callers to reset stale `.part/` state and re-probe metadata.
+class CacheIntegrityMismatchException implements Exception {
+  /// 冲突描述信息。
+  ///
+  /// Human-readable mismatch description.
   final String message;
-  const _ContentIntegrityMismatchException(this.message);
+
+  /// 创建内容一致性冲突异常。
+  ///
+  /// Creates a [CacheIntegrityMismatchException] with [message].
+  ///
+  /// - [message]：错误描述。Mismatch description.
+  const CacheIntegrityMismatchException(this.message);
+
+  @override
+  String toString() => 'CacheIntegrityMismatchException: $message';
 }
 
+/// 单个活跃分片下载任务句柄（用于实时尾部可读唤醒与取消控制）。
+///
+/// Active chunk download task handle supporting live-tail wakeup notifications and cancellation.
 class _ActiveChunkTask {
+  /// 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
   final String cacheKey;
+
+  /// 目标分片索引。Zero-based chunk index.
   final int chunkIndex;
+
+  /// 分片期望精确字节长度。Exact expected chunk byte length.
   final int expectedLength;
+
+  /// 是否为前瞻/预加载低优先级分片。Whether this task is a prefetch worker.
   final bool isPrefetch;
+
+  /// 当前已写入字节数。Bytes written so far.
   int writtenBytes;
+
+  /// 任务是否已结束。Whether the task has finished.
   bool isDone = false;
+
+  /// 任务是否已被取消。Whether the task was cancelled.
   bool isCancelled = false;
+
+  /// 任务是否失败。Whether the task failed.
   bool isFailed = false;
+
+  /// 失败时的异常对象。Failure error object, if any.
   Object? error;
+
+  /// 当前关联的 HTTP 客户端。Active [HttpClient], if any.
   HttpClient? client;
+
   final List<Completer<void>> _waiters = <Completer<void>>[];
 
+  /// 创建活跃分片任务句柄。Creates an [_ActiveChunkTask].
   _ActiveChunkTask({
     required this.cacheKey,
     required this.chunkIndex,
@@ -39,6 +79,7 @@ class _ActiveChunkTask {
     required this.writtenBytes,
   });
 
+  /// 唤醒所有等待新落盘字节的读取协程。Wakes all readers waiting for flushed bytes.
   void notifyWaiters() {
     if (_waiters.isEmpty) return;
     final copy = List<Completer<void>>.of(_waiters);
@@ -50,6 +91,7 @@ class _ActiveChunkTask {
     }
   }
 
+  /// 挂起等待分片进度推进或完成通知。Waits until bytes advance or the task finishes.
   Future<void> waitForUpdate() {
     if (isDone) return Future<void>.value();
     final completer = Completer<void>();
@@ -57,6 +99,7 @@ class _ActiveChunkTask {
     return completer.future;
   }
 
+  /// 取消任务并强制关闭底层 HTTP 连接。Cancels the task and closes its HTTP client.
   void cancel() {
     isCancelled = true;
     try {
@@ -68,17 +111,38 @@ class _ActiveChunkTask {
   }
 }
 
+/// 后台预加载任务队列条目状态模型。
+///
+/// Queued or running background precache job state.
 class _PrecacheJob {
+  /// 目标媒体 URL。Target media URL.
   final String url;
+
+  /// 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
   final String cacheKey;
+
+  /// 缓存根目录路径。Cache root directory path.
   final String cacheDir;
+
+  /// 可选自定义 HTTP 请求头。Optional custom HTTP headers.
   final Map<String, String>? headers;
+
+  /// 可选预加载字节上限。Optional preload byte cap.
   final int? preloadBytes;
+
+  /// 任务完成通知器。Completion signal.
   final Completer<void> completer = Completer<void>();
+
+  /// 任务是否已取消。Whether this job has been cancelled.
   bool cancelled = false;
+
+  /// 当前活跃工作协程数。Active worker count.
   int activeWorkers = 0;
+
+  /// 单连接回退模式下的活跃 HTTP 客户端集合。Active single-connection clients.
   final Set<HttpClient> singleClients = <HttpClient>{};
 
+  /// 创建后台预加载任务。Creates a [_PrecacheJob].
   _PrecacheJob({
     required this.url,
     required this.cacheKey,
@@ -87,6 +151,7 @@ class _PrecacheJob {
     this.preloadBytes,
   });
 
+  /// 取消预加载任务并关闭单连接 HTTP 客户端。Cancels the job and closes active single clients.
   void cancel() {
     cancelled = true;
     for (final c in List<HttpClient>.of(singleClients)) {
@@ -248,7 +313,7 @@ class SegmentedDownloadScheduler {
             newLastModified: lastModified,
             newTotalLength: totalLength > 0 ? totalLength : null,
           )) {
-        cancelKeyTasks(cacheKey);
+        cancelPlaybackChunks(cacheKey);
         await store.resetPartDir(cacheDir, cacheKey);
         final fresh = CacheEntryMetadata(
           url: url,
@@ -347,19 +412,24 @@ class SegmentedDownloadScheduler {
       _playbackWindows[cacheKey] = (cursorChunk, windowEnd);
     }
 
-    // 1. Always ensure cursorChunk is scheduled immediately (URGENT).
-    _ensureChunkScheduled(
-      cacheDir: cacheDir,
-      cacheKey: cacheKey,
-      url: url,
-      headers: headers,
-      meta: meta,
-      chunkIndex: cursorChunk,
-      isPrefetch: false,
-    );
+    final partDir = ChunkedDiskStore.partDirectory(cacheDir, cacheKey);
 
-    // 2. Schedule lookahead prefetch chunks up to maxThreads concurrent workers.
+    // 1. Always ensure cursorChunk is scheduled immediately (URGENT) if not already complete.
+    if (!_isChunkCompleteSync(partDir, cursorChunk, meta)) {
+      _ensureChunkScheduled(
+        cacheDir: cacheDir,
+        cacheKey: cacheKey,
+        url: url,
+        headers: headers,
+        meta: meta,
+        chunkIndex: cursorChunk,
+        isPrefetch: false,
+      );
+    }
+
+    // 2. Schedule lookahead prefetch chunks, skipping completed `.chk` files before checking maxThreads.
     for (var idx = cursorChunk + 1; idx <= windowEnd; idx++) {
+      if (_isChunkCompleteSync(partDir, idx, meta)) continue;
       final activeCount = _activeChunks[cacheKey]?.length ?? 0;
       if (activeCount >= maxThreads) break;
       _ensureChunkScheduled(
@@ -371,6 +441,17 @@ class SegmentedDownloadScheduler {
         chunkIndex: idx,
         isPrefetch: true,
       );
+    }
+  }
+
+  bool _isChunkCompleteSync(Directory partDir, int chunkIndex, CacheEntryMetadata meta) {
+    final expected = meta.expectedChunkLength(chunkIndex);
+    if (expected <= 0) return false;
+    final file = ChunkedDiskStore.chunkFile(partDir, chunkIndex);
+    try {
+      return file.existsSync() && file.lengthSync() == expected;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -447,6 +528,9 @@ class SegmentedDownloadScheduler {
       }
 
       if (task.isDone) {
+        if (task.error is CacheIntegrityMismatchException) {
+          throw task.error!;
+        }
         // Re-check disk one last time after task finishes.
         if (await completeFile.exists()) {
           final len = await completeFile.length();
@@ -464,6 +548,20 @@ class SegmentedDownloadScheduler {
       }
 
       await task.waitForUpdate();
+      if (task.error is CacheIntegrityMismatchException) {
+        throw task.error!;
+      }
+      if (task.isDone && (task.isFailed || task.isCancelled)) {
+        if (await completeFile.exists()) {
+          final len = await completeFile.length();
+          if (len > localOffset) return (file: completeFile, availableBytes: len);
+        }
+        if (await partFile.exists()) {
+          final len = await partFile.length();
+          if (len > localOffset) return (file: partFile, availableBytes: min(len, expectedLen));
+        }
+        return null;
+      }
     }
   }
 
@@ -507,22 +605,60 @@ class SegmentedDownloadScheduler {
             _activeChunks.remove(cacheKey);
           }
         }
+        if (task.error is CacheIntegrityMismatchException) {
+          cancelPlaybackChunks(cacheKey);
+          await store.resetPartDir(cacheDir, cacheKey);
+          task.isDone = true;
+          task.notifyWaiters();
+          return;
+        }
         task.isDone = true;
         task.notifyWaiters();
 
-        // Try atomic promotion once no writers remain for this key.
-        if (!task.isCancelled && !task.isFailed && !hasActiveWriter(cacheKey)) {
-          final promoted = await store.tryPromoteIfComplete(
-            cacheDir: cacheDir,
-            cacheKey: cacheKey,
-            hasActiveWriter: hasActiveWriter,
-          );
-          if (promoted) {
-            await eviction.evictIfNeeded(
-              cacheDir,
-              configProvider(),
+        if (!task.isCancelled && !task.isFailed) {
+          // Pump next uncached lookahead chunk within the active playback window.
+          final window = _playbackWindows[cacheKey];
+          if (window != null) {
+            final (winStart, winEnd) = window;
+            final config = configProvider();
+            final useSeg = HttpRangeUtils.shouldUseSegmentedDownload(
+              config: config,
+              totalLength: meta.totalLength,
+              supportsRange: meta.supportsRange,
+            );
+            final maxThreads = useSeg ? config.concurrentDownloadThreads : 1;
+            final partDir = ChunkedDiskStore.partDirectory(cacheDir, cacheKey);
+            for (var idx = winStart; idx <= winEnd; idx++) {
+              if (_isChunkCompleteSync(partDir, idx, meta)) continue;
+              if (_activeChunks[cacheKey]?.containsKey(idx) == true) continue;
+              final activeCount = _activeChunks[cacheKey]?.length ?? 0;
+              if (activeCount >= maxThreads) break;
+              _ensureChunkScheduled(
+                cacheDir: cacheDir,
+                cacheKey: cacheKey,
+                url: url,
+                headers: headers,
+                meta: meta,
+                chunkIndex: idx,
+                isPrefetch: true,
+              );
+            }
+          }
+
+          // Try atomic promotion once no writers remain for this key.
+          if (!hasActiveWriter(cacheKey)) {
+            final promoted = await store.tryPromoteIfComplete(
+              cacheDir: cacheDir,
+              cacheKey: cacheKey,
               hasActiveWriter: hasActiveWriter,
             );
+            if (promoted) {
+              await eviction.evictIfNeeded(
+                cacheDir,
+                configProvider(),
+                hasActiveWriter: hasActiveWriter,
+              );
+            }
           }
         }
       }),
@@ -628,7 +764,7 @@ class SegmentedDownloadScheduler {
             newTotalLength: respTotal,
           )) {
             await res.drain<void>();
-            throw const _ContentIntegrityMismatchException(
+            throw const CacheIntegrityMismatchException(
               'Upstream ETag/Last-Modified/Content-Length changed during resume',
             );
           }
@@ -730,7 +866,7 @@ class SegmentedDownloadScheduler {
         task.isFailed = true;
         task.error = const HttpException('Upstream closed early with 0 bytes');
         return false;
-      } on _ContentIntegrityMismatchException catch (e) {
+      } on CacheIntegrityMismatchException catch (e) {
         try {
           await raf?.close();
         } catch (_) {}
@@ -1001,12 +1137,23 @@ class SegmentedDownloadScheduler {
           final keyMap = _activeChunks.putIfAbsent(job.cacheKey, () => <int, _ActiveChunkTask>{});
           final existingTask = keyMap[chunkIdx];
           if (existingTask != null) {
+            final bytesBefore = await ChunkedDiskStore.existingChunkBytes(partDir, chunkIdx, meta);
             while (!existingTask.isDone && !job.cancelled) {
               await existingTask.waitForUpdate();
+            }
+            final bytesAfter = await ChunkedDiskStore.existingChunkBytes(partDir, chunkIdx, meta);
+            final int delta = max<int>(
+              0,
+              min<int>(bytesAfter, chunkLimit) - min<int>(bytesBefore, chunkLimit),
+            );
+            if (delta > 0) {
+              cachedBytes += delta;
+              downloadedSinceStart += delta;
             }
             if (await ChunkedDiskStore.isChunkComplete(partDir, chunkIdx, meta)) {
               completedSegments++;
             }
+            maybeEmit(state: VideoCacheState.downloading, force: true);
             continue;
           }
 
@@ -1039,7 +1186,7 @@ class SegmentedDownloadScheduler {
                 completedSegments++;
               }
               maybeEmit(state: VideoCacheState.downloading, force: true);
-            } else if (task.error is _ContentIntegrityMismatchException) {
+            } else if (task.error is CacheIntegrityMismatchException) {
               integrityMismatch = true;
             } else if (!job.cancelled && task.error != null) {
               failureMessage ??= task.error.toString();
@@ -1062,7 +1209,7 @@ class SegmentedDownloadScheduler {
 
       if (integrityMismatch && !job.cancelled) {
         integrityRetries++;
-        cancelKeyTasks(job.cacheKey);
+        cancelPlaybackChunks(job.cacheKey);
         await store.resetPartDir(job.cacheDir, job.cacheKey);
         continue;
       }
@@ -1232,6 +1379,21 @@ class SegmentedDownloadScheduler {
   bool _hasActiveChunkWriters(String cacheKey) {
     final chunks = _activeChunks[cacheKey];
     return chunks != null && chunks.isNotEmpty;
+  }
+
+  /// 仅取消指定 [cacheKey] 正在进行的在线播放分片任务（不中断独立的后台预加载队列）。
+  ///
+  /// Cancels active playback chunk workers for [cacheKey] without cancelling standalone precaches.
+  ///
+  /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+  void cancelPlaybackChunks(String cacheKey) {
+    _playbackWindows.remove(cacheKey);
+    final activeMap = _activeChunks.remove(cacheKey);
+    if (activeMap != null) {
+      for (final task in activeMap.values) {
+        task.cancel();
+      }
+    }
   }
 
   /// 取消指定 [cacheKey] 的全部进行中分片下载与预加载任务。

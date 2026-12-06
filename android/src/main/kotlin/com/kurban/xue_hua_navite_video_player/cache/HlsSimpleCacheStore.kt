@@ -46,10 +46,28 @@ internal class DynamicLruCacheEvictor(
 
     private var currentSize: Long = 0L
 
+    /**
+     * 指示 Media3 `SimpleCache` 在读取分片时回调 [onSpanTouched] 以维护 LRU 顺序。
+     *
+     * Indicates that Media3 `SimpleCache` must notify [onSpanTouched] for LRU tracking.
+     *
+     * @return 固定返回 `true`。Always returns `true`.
+     */
     override fun requiresCacheSpanTouches(): Boolean = true
 
+    /** 缓存初始化完成回调。Callback invoked when the cache finishes initialization. */
     override fun onCacheInitialized() {}
 
+    /**
+     * 写入新缓存文件前预留足够空间。
+     *
+     * Evicts stale unpinned spans to reserve [length] bytes before writing a new file.
+     *
+     * @param cache 目标 [Cache] 实例。Target [Cache].
+     * @param key 缓存键。Cache key.
+     * @param position 写入起始偏移。Starting byte position.
+     * @param length 期望写入字节长度。Expected write length.
+     */
     @Synchronized
     override fun onStartFile(cache: Cache, key: String, position: Long, length: Long) {
         if (length != C.LENGTH_UNSET.toLong()) {
@@ -57,6 +75,14 @@ internal class DynamicLruCacheEvictor(
         }
     }
 
+    /**
+     * 记录新写入的 [CacheSpan] 并在超限时触发 LRU 淘汰。
+     *
+     * Tracks a newly added [CacheSpan] and evicts if capacity is exceeded.
+     *
+     * @param cache 目标 [Cache] 实例。Target [Cache].
+     * @param span 新加入的缓存片段。Added [CacheSpan].
+     */
     @Synchronized
     override fun onSpanAdded(cache: Cache, span: CacheSpan) {
         if (leastRecentlyUsed.add(span)) {
@@ -65,6 +91,14 @@ internal class DynamicLruCacheEvictor(
         evictCache(cache, 0L)
     }
 
+    /**
+     * 移除已删除的 [CacheSpan] 并精确扣减总占用字节数。
+     *
+     * Removes a deleted [CacheSpan] and decrements tracked size only when present.
+     *
+     * @param cache 目标 [Cache] 实例。Target [Cache].
+     * @param span 已移除的缓存片段。Removed [CacheSpan].
+     */
     @Synchronized
     override fun onSpanRemoved(cache: Cache, span: CacheSpan) {
         // Bug #10 fix: only decrement currentSize when the span was actually tracked in the TreeSet.
@@ -73,6 +107,15 @@ internal class DynamicLruCacheEvictor(
         }
     }
 
+    /**
+     * 更新被访问 [CacheSpan] 的 LRU 热度位置。
+     *
+     * Updates the LRU recency position of a touched [CacheSpan].
+     *
+     * @param cache 目标 [Cache] 实例。Target [Cache].
+     * @param oldSpan 旧缓存片段。Previous [CacheSpan].
+     * @param newSpan 更新后的缓存片段。Updated [CacheSpan].
+     */
     @Synchronized
     override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) {
         onSpanRemoved(cache, oldSpan)
@@ -199,6 +242,7 @@ internal class HlsSimpleCacheStore(
             object : DataSink {
                 private var writtenBytes = 0L
 
+                /** 打开底层写入通道并校验单文件容量上限。Opens the underlying sink with single-file size checks. */
                 override fun open(dataSpec: DataSpec) {
                     val limit = config.maxSingleFileBytes
                     if (limit <= 0L) throw IOException("Single file cache disabled")
@@ -214,6 +258,7 @@ internal class HlsSimpleCacheStore(
                     delegate.open(dataSpec)
                 }
 
+                /** 写入字节并实时累计校验不超过 `maxSingleFileBytes`。Writes bytes while enforcing cumulative size cap. */
                 override fun write(buffer: ByteArray, offset: Int, length: Int) {
                     writtenBytes += length.toLong()
                     if (writtenBytes > config.maxSingleFileBytes) {
@@ -222,6 +267,7 @@ internal class HlsSimpleCacheStore(
                     delegate.write(buffer, offset, length)
                 }
 
+                /** 关闭底层写入通道。Closes the underlying cache sink. */
                 override fun close() {
                     delegate.close()
                 }

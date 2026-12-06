@@ -77,7 +77,13 @@ class ChannelPlayerBackend implements PlayerBackend {
     );
   }
 
-  /// Visible for tests.
+  /// 仅供单元测试调用的 Pigeon 事件解码辅助入口。
+  ///
+  /// Test-only helper exposing Pigeon [PlayerEventData] decoding.
+  ///
+  /// - [event]：原生侧上报的 Pigeon 事件载荷。Raw Pigeon event payload.
+  ///
+  /// 返回值 / Returns：解码后的 [PlayerEvent]，无法识别时返回 `null`。Decoded [PlayerEvent] or `null`.
   @visibleForTesting
   static PlayerEvent? decodeEventForTest(PlayerEventData event) {
     return PlayerEventDecoder.fromPigeon(event);

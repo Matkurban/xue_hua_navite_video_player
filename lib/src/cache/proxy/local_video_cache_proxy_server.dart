@@ -88,7 +88,7 @@ class LocalVideoCacheProxyServer {
   HttpServer? _server;
   final String _sessionToken = _randomHex(16);
   final Map<String, RegisteredProxySource> _sources = <String, RegisteredProxySource>{};
-  final Set<String> _activeProxyKeys = <String>{};
+  final Map<String, int> _activeProxyKeyRefCounts = <String, int>{};
 
   /// 创建本机回环 HTTP 代理服务器实例。
   ///
@@ -107,6 +107,19 @@ class LocalVideoCacheProxyServer {
     required this.configProvider,
   });
 
+  void _enterActiveProxyKey(String cacheKey) {
+    _activeProxyKeyRefCounts[cacheKey] = (_activeProxyKeyRefCounts[cacheKey] ?? 0) + 1;
+  }
+
+  void _leaveActiveProxyKey(String cacheKey) {
+    final current = _activeProxyKeyRefCounts[cacheKey] ?? 0;
+    if (current <= 1) {
+      _activeProxyKeyRefCounts.remove(cacheKey);
+    } else {
+      _activeProxyKeyRefCounts[cacheKey] = current - 1;
+    }
+  }
+
   /// 检查指定 [cacheKey] 当前是否存在正在写入磁盘的代理会话。
   ///
   /// Returns `true` if a proxy handler is actively writing cache data for [cacheKey].
@@ -115,7 +128,7 @@ class LocalVideoCacheProxyServer {
   ///
   /// 返回值 / Returns：存在活跃代理写入返回 `true`，否则返回 `false`。
   /// `true` if a proxy write is active; `false` otherwise.
-  bool hasActiveProxyWriter(String cacheKey) => _activeProxyKeys.contains(cacheKey);
+  bool hasActiveProxyWriter(String cacheKey) => (_activeProxyKeyRefCounts[cacheKey] ?? 0) > 0;
 
   /// 注册媒体源并生成对应的本机回环代理 URL（按需懒启动 `HttpServer`）。
   ///
@@ -154,7 +167,7 @@ class LocalVideoCacheProxyServer {
   /// Closes the loopback [HttpServer] and clears all registered source entries.
   Future<void> dispose() async {
     _sources.clear();
-    _activeProxyKeys.clear();
+    _activeProxyKeyRefCounts.clear();
     final server = _server;
     _server = null;
     if (server != null) {
@@ -281,10 +294,14 @@ class LocalVideoCacheProxyServer {
     final rawRangeHeader = request.headers.value(HttpHeaders.rangeHeader);
     final isSuffixRange = rawRangeHeader != null && rawRangeHeader.startsWith('bytes=-');
 
-    // Cold-start fast path when no metadata exists yet and GET is non-suffix:
-    // Avoid an extra probe round-trip for small files or single-connection mode!
+    final rawRange = HttpRangeUtils.parseRawRangeOffsets(rawRangeHeader);
+    final isZeroStart = rawRange == null || rawRange.start == 0;
+
+    // Cold-start fast path when no metadata exists yet and GET starts at byte 0:
+    // Avoid an extra probe round-trip for small files or sequential cold starts,
+    // while non-zero cold-start Seeks probe 1 byte first to avoid duplicate chunk downloads.
     final slices = await _listLocalSlices(partDir, meta);
-    if (meta == null && slices.isEmpty && request.method == 'GET' && !isSuffixRange) {
+    if (meta == null && slices.isEmpty && request.method == 'GET' && !isSuffixRange && isZeroStart) {
       await _serveColdStartDirect(
         request: request,
         cacheDir: cacheDir,
@@ -384,12 +401,33 @@ class LocalVideoCacheProxyServer {
       return;
     }
 
-    var cursor = reqStart;
-    while (cursor < reqEndExclusive) {
-      // Check if full file got promoted while streaming.
+    await _streamSegmentedRange(
+      response: response,
+      cacheDir: cacheDir,
+      source: source,
+      meta: meta,
+      startOffset: reqStart,
+      endExclusive: reqEndExclusive,
+    );
+    await response.close();
+  }
+
+  Future<void> _streamSegmentedRange({
+    required HttpResponse response,
+    required String cacheDir,
+    required RegisteredProxySource source,
+    required CacheEntryMetadata meta,
+    required int startOffset,
+    required int endExclusive,
+  }) async {
+    var activeMeta = meta;
+    var cursor = startOffset;
+    var integrityRetries = 0;
+
+    while (cursor < endExclusive) {
       final complete = await ChunkedDiskStore.findCompleteFileInDir(cacheDir, source.cacheKey);
       if (complete != null) {
-        await for (final data in complete.openRead(cursor, reqEndExclusive)) {
+        await for (final data in complete.openRead(cursor, endExclusive)) {
           response.add(data);
         }
         await response.flush();
@@ -401,24 +439,40 @@ class LocalVideoCacheProxyServer {
         cacheKey: source.cacheKey,
         url: source.url,
         headers: source.headers,
-        meta: meta,
+        meta: activeMeta,
         cursorByte: cursor,
       );
 
-      final chunkIdx = cursor ~/ meta.chunkSize;
-      final localStart = cursor - meta.chunkStartOffset(chunkIdx);
-      final chunkEndGlobal = min(reqEndExclusive, meta.chunkEndExclusive(chunkIdx));
-      final localTargetEnd = chunkEndGlobal - meta.chunkStartOffset(chunkIdx);
+      final chunkIdx = cursor ~/ activeMeta.chunkSize;
+      final localStart = cursor - activeMeta.chunkStartOffset(chunkIdx);
+      final chunkEndGlobal = min(endExclusive, activeMeta.chunkEndExclusive(chunkIdx));
+      final localTargetEnd = chunkEndGlobal - activeMeta.chunkStartOffset(chunkIdx);
 
-      final ready = await scheduler.waitForChunkData(
-        cacheDir: cacheDir,
-        cacheKey: source.cacheKey,
-        url: source.url,
-        headers: source.headers,
-        meta: meta,
-        chunkIndex: chunkIdx,
-        localOffset: localStart,
-      );
+      ({File file, int availableBytes})? ready;
+      try {
+        ready = await scheduler.waitForChunkData(
+          cacheDir: cacheDir,
+          cacheKey: source.cacheKey,
+          url: source.url,
+          headers: source.headers,
+          meta: activeMeta,
+          chunkIndex: chunkIdx,
+          localOffset: localStart,
+        );
+      } on CacheIntegrityMismatchException {
+        if (integrityRetries >= 1) break;
+        integrityRetries++;
+        final refreshed = await scheduler.probeMetadata(
+          cacheDir: cacheDir,
+          cacheKey: source.cacheKey,
+          url: source.url,
+          headers: source.headers,
+        );
+        if (refreshed == null || refreshed.totalLength <= 0) break;
+        activeMeta = refreshed;
+        if (cursor >= activeMeta.totalLength) break;
+        continue;
+      }
       if (ready == null || ready.availableBytes <= localStart) {
         break;
       }
@@ -430,8 +484,6 @@ class LocalVideoCacheProxyServer {
       await response.flush();
       cursor += (readEnd - localStart);
     }
-
-    await response.close();
   }
 
   Future<void> _serveSmallOrSingleConnection({
@@ -569,7 +621,15 @@ class LocalVideoCacheProxyServer {
     var promoted = false;
     var exceededMaxSingleFile = false;
 
-    _activeProxyKeys.add(source.cacheKey);
+    var enteredProxyKey = true;
+    _enterActiveProxyKey(source.cacheKey);
+    void leaveProxyKeyOnce() {
+      if (enteredProxyKey) {
+        enteredProxyKey = false;
+        _leaveActiveProxyKey(source.cacheKey);
+      }
+    }
+
     try {
       final rawRange = HttpRangeUtils.parseRawRangeOffsets(rawRangeHeader);
       final requestedStart = rawRange?.start ?? 0;
@@ -626,6 +686,29 @@ class LocalVideoCacheProxyServer {
 
       if (canCache && totalLength > 0) {
         await meta.writeTo(partDir);
+      }
+
+      final useSegmented =
+          canCache &&
+          HttpRangeUtils.shouldUseSegmentedDownload(
+            config: config,
+            totalLength: totalLength,
+            supportsRange: supportsRange,
+          );
+      final writeStartOffset = upRes.statusCode == HttpStatus.partialContent
+          ? (parsedCr?.start ?? requestedStart)
+          : 0;
+
+      if (useSegmented && writeStartOffset != 0) {
+        client.close(force: true);
+        leaveProxyKeyOnce();
+        await _serveSegmentedPlayback(
+          request: request,
+          cacheDir: cacheDir,
+          source: source,
+          meta: meta,
+        );
+        return;
       }
 
       response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
@@ -689,32 +772,67 @@ class LocalVideoCacheProxyServer {
         }
       }
 
-      // If segmented mode applies and we know totalLength, launch background lookahead chunks!
-      final useSegmented =
-          canCache &&
-          HttpRangeUtils.shouldUseSegmentedDownload(
-            config: config,
-            totalLength: totalLength,
-            supportsRange: supportsRange,
-          );
       if (useSegmented) {
-        // Trigger lookahead chunks ahead of the first chunk concurrently.
-        final nextChunk = (requestedStart ~/ meta.chunkSize) + 1;
-        if (nextChunk < meta.chunkCount) {
+        final reqEndExclusive = requestedEndInclusive != null
+            ? min(totalLength, requestedEndInclusive + 1)
+            : totalLength;
+        final chunk0Len = meta.expectedChunkLength(0);
+        final coldStopAt = min(chunk0Len, reqEndExclusive);
+        if (meta.chunkCount > 1) {
           scheduler.schedulePlaybackWindow(
             cacheDir: cacheDir,
             cacheKey: source.cacheKey,
             url: source.url,
             headers: source.headers,
             meta: meta,
-            cursorByte: meta.chunkStartOffset(nextChunk),
+            cursorByte: meta.chunkStartOffset(1),
           );
         }
+        targetSliceFile = ChunkedDiskStore.chunkPartFile(partDir, 0);
+        raf = await targetSliceFile.open(mode: FileMode.writeOnly);
+        var written0 = 0;
+        await for (final chunk in upRes) {
+          final remaining = coldStopAt - written0;
+          if (remaining <= 0) break;
+          final slice = chunk.length <= remaining ? chunk : chunk.sublist(0, remaining);
+          await raf.writeFrom(slice);
+          written0 += slice.length;
+          wroteBytes = true;
+          response.add(slice);
+          if (written0 >= coldStopAt) break;
+        }
+        await raf.flush();
+        await raf.close();
+        raf = null;
+        client.close(force: true);
+        if (written0 >= chunk0Len) {
+          await ChunkedDiskStore.finalizeChunk(partDir, 0, chunk0Len);
+        }
+        await response.flush();
+        leaveProxyKeyOnce();
+
+        if (written0 < reqEndExclusive) {
+          await _streamSegmentedRange(
+            response: response,
+            cacheDir: cacheDir,
+            source: source,
+            meta: meta,
+            startOffset: written0,
+            endExclusive: reqEndExclusive,
+          );
+        }
+        promoted = await store.tryPromoteIfComplete(
+          cacheDir: cacheDir,
+          cacheKey: source.cacheKey,
+          hasActiveWriter: _hasAnyWriter,
+        );
+        if (promoted) {
+          await eviction.evictIfNeeded(cacheDir, config, hasActiveWriter: _hasAnyWriter);
+        }
+        await response.close();
+        return;
       }
 
-      final writeStartOffset = upRes.statusCode == HttpStatus.partialContent
-          ? (parsedCr?.start ?? requestedStart)
-          : 0;
       if (canCache) {
         targetSliceFile = writeStartOffset == 0
             ? ChunkedDiskStore.chunkPartFile(partDir, 0)
@@ -788,12 +906,11 @@ class LocalVideoCacheProxyServer {
         raf = null;
       }
 
-      _activeProxyKeys.remove(source.cacheKey);
+      leaveProxyKeyOnce();
 
       if (exceededMaxSingleFile) {
         await store.removeCacheByKey(cacheDir, source.cacheKey);
       } else if (wroteBytes && totalLength > 0) {
-        // Split contiguous write from offset 0 into chunk files if needed, or promote directly.
         if (writeStartOffset == 0 && totalWrittenToDisk >= totalLength) {
           final finalMeta = meta.copyWith(
             chunkSize: totalLength,
@@ -826,7 +943,7 @@ class LocalVideoCacheProxyServer {
       }
       await response.close();
     } finally {
-      _activeProxyKeys.remove(source.cacheKey);
+      leaveProxyKeyOnce();
       try {
         await raf?.flush();
         await raf?.close();
@@ -871,7 +988,7 @@ class LocalVideoCacheProxyServer {
       forwarded += slice.length;
     }
 
-    _activeProxyKeys.add(source.cacheKey);
+    _enterActiveProxyKey(source.cacheKey);
     try {
       final upReq = await client.getUrl(uri);
       HttpRangeUtils.applyHeaders(
@@ -933,7 +1050,7 @@ class LocalVideoCacheProxyServer {
       await upRes.drain<void>();
       return (forwarded: 0, heldFinalChunk: null);
     } finally {
-      _activeProxyKeys.remove(source.cacheKey);
+      _leaveActiveProxyKey(source.cacheKey);
       try {
         await raf?.flush();
         await raf?.close();
@@ -1082,7 +1199,7 @@ class LocalVideoCacheProxyServer {
   }
 
   bool _hasAnyWriter(String cacheKey) {
-    return _activeProxyKeys.contains(cacheKey) || scheduler.hasActiveWriter(cacheKey);
+    return hasActiveProxyWriter(cacheKey) || scheduler.hasActiveWriter(cacheKey);
   }
 
   static String _extensionOf(String path) {

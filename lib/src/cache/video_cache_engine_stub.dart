@@ -18,7 +18,7 @@ class PlatformVideoCacheEngine {
   /// - [bridge]：可选宿主桥接实例（桩实现未使用）。Optional host bridge (unused).
   PlatformVideoCacheEngine({VideoPlayerHostBridge? bridge});
 
-  VideoCacheConfig _config = const VideoCacheConfig();
+  VideoCacheConfig _config = VideoCacheConfig();
 
   /// 当前保存的缓存配置。
   ///

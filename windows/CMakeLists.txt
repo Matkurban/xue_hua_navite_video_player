@@ -282,7 +282,13 @@ add_executable(${TEST_RUNNER}
 )
 apply_standard_settings(${TEST_RUNNER})
 target_compile_options(${TEST_RUNNER} PRIVATE /utf-8)
-target_compile_definitions(${TEST_RUNNER} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_definitions(${TEST_RUNNER} PRIVATE
+  NOMINMAX
+  WIN32_LEAN_AND_MEAN
+  # MSVC 14.5x / VS 18 hard-errors on <experimental/coroutine> (STL1011).
+  # C++/WinRT (Windows.Media.Casting) still pulls that header unless silenced.
+  _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
+)
 target_include_directories(${TEST_RUNNER} PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}"
   "${MPV_DIR}/include")

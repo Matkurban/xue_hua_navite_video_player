@@ -32,7 +32,7 @@ A cross-platform Flutter audio/video player plugin. Dart exposes a unified contr
   - [Quick start](#quick-start)
   - [Important: single active session](#important-single-active-session)
   - [VideoSource](#videosource)
-  - [Media caching (play-while-caching \& instant offline replay)](#media-caching-play-while-caching--instant-offline-replay)
+  - [Media caching (multi-threaded segmented caching \& instant offline replay)](#media-caching-multi-threaded-segmented-caching--instant-offline-replay)
   - [VideoPlayerController](#videoplayercontroller)
     - [Lifecycle](#lifecycle)
     - [Open \& play](#open--play)
@@ -67,7 +67,7 @@ A cross-platform Flutter audio/video player plugin. Dart exposes a unified contr
 - **6 platforms** — Android, iOS, macOS, Linux, Windows, Web
 - **Native rendering** — PlatformView on Android / iOS / macOS; Texture (libmpv) on Linux / Windows; HTML5 `<video>` on Web
 - **Sources** — network URL, local file, Flutter asset (native platforms extract assets to a temp file; Web / WASM uses the Flutter-hosted `assets/` URL)
-- **Smart media caching** — enabled by default across all 6 platforms (Android Media3 `SimpleCache`, iOS/macOS `AVAssetResourceLoaderDelegate` sparse segments, Windows/Linux loopback `206` Range proxy, Web `Blob` LRU) for play-while-caching, zero-network second replay, `precache`, custom `cacheKey` signed-URL deduplication, and LRU eviction
+- **Multi-threaded segmented media caching (Schema v2)** — enabled by default across all 6 platforms (Android `ChunkedMediaDataSource` + Media3 `SimpleCache` for HLS/DASH, iOS/macOS streaming `AVAssetResourceLoaderDelegate`, Windows/Linux loopback `206` Range proxy, Web segmented `Blob` LRU) with 3-thread concurrent chunk downloads, seek preemption, intra-chunk resume, `ETag`/`Last-Modified` validation, TTL expiration, reference-counted pinning, and throttled `precacheProgressStream`
 - **Controls** — play / pause / seek / volume / mute / speed / brightness / aspect mode / snapshot / dual-layer buffered scrubber (`bufferedPercent`)
 - **Casting** — platform route picker from `VideoPlayer` or `showCastPicker()` / `stopCasting()`. Android is Google Cast; iOS, macOS, and Safari are AirPlay
 - **Built-in UI** — drop-in `VideoPlayer` and bare `CorePlayer`

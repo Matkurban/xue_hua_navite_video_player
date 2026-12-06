@@ -12,7 +12,10 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -37,13 +40,19 @@ import kotlin.math.min
  * @property configProvider 返回当前生效 [CacheConfig] 的回调。Config provider callback.
  * @property onProgress 可选实时预加载进度回调。Optional real-time progress callback.
  */
+/**
+ * 上游媒体内容校验（`ETag` / `Last-Modified` / `Content-Length`）冲突异常。
+ *
+ * Exception thrown when upstream content validators change mid-download.
+ */
+internal class ContentIntegrityMismatchException(message: String) : IOException(message)
+
 internal class SegmentedDownloadScheduler(
     private val store: ChunkedDiskStore,
     private val eviction: CacheEvictionManager,
     private val configProvider: () -> CacheConfig,
     @Volatile var onProgress: ((CacheProgressData) -> Unit)? = null,
 ) {
-    private class ContentIntegrityMismatchException(message: String) : IOException(message)
 
     /**
      * 单个分片的活跃下载任务句柄（支持多读取器等待实时写入唤醒与取消）。
@@ -56,7 +65,8 @@ internal class SegmentedDownloadScheduler(
         val expectedLength: Long,
         val isPrefetch: Boolean,
     ) {
-        val monitor = Object()
+        private val waitLock = ReentrantLock()
+        private val updatedCondition = waitLock.newCondition()
         @Volatile var writtenBytes: Long = 0L
         @Volatile var isDone: Boolean = false
         @Volatile var isCancelled: Boolean = false
@@ -67,17 +77,17 @@ internal class SegmentedDownloadScheduler(
 
         /** 唤醒所有等待当前分片新写入字节的读取线程。Wakes all readers waiting on newly flushed bytes. */
         fun notifyWaiters() {
-            synchronized(monitor) {
-                monitor.notifyAll()
+            waitLock.withLock {
+                updatedCondition.signalAll()
             }
         }
 
         /** 挂起等待分片状态或写入字节更新。Blocks until bytes advance or the task completes. */
         fun waitForUpdate(timeoutMs: Long = 2_000L) {
-            synchronized(monitor) {
+            waitLock.withLock {
                 if (!isDone) {
                     try {
-                        monitor.wait(timeoutMs)
+                        updatedCondition.await(timeoutMs, TimeUnit.MILLISECONDS)
                     } catch (_: InterruptedException) {
                         Thread.currentThread().interrupt()
                     }
@@ -237,7 +247,7 @@ internal class SegmentedDownloadScheduler(
                     newTotalLength = totalLength.takeIf { it > 0L },
                 )
             ) {
-                cancelKeyTasks(cacheKey)
+                cancelChunkWorkers(cacheKey)
                 store.resetPartDir(cacheDir, cacheKey)
                 val fresh = CacheEntryMeta(
                     url = url,
@@ -337,9 +347,13 @@ internal class SegmentedDownloadScheduler(
             playbackWindows[cacheKey] = Pair(cursorChunk, windowEnd)
         }
 
-        ensureChunkScheduled(cacheDir, cacheKey, url, headers, meta, cursorChunk, isPrefetch = false)
+        val partDir = store.partDir(cacheDir, cacheKey)
+        if (!store.isChunkComplete(partDir, cursorChunk, meta)) {
+            ensureChunkScheduled(cacheDir, cacheKey, url, headers, meta, cursorChunk, isPrefetch = false)
+        }
 
         for (idx in (cursorChunk + 1)..windowEnd) {
+            if (store.isChunkComplete(partDir, idx, meta)) continue
             val activeCount = activeChunks[cacheKey]?.size ?: 0
             if (activeCount >= maxThreads) break
             ensureChunkScheduled(cacheDir, cacheKey, url, headers, meta, idx, isPrefetch = true)
@@ -397,6 +411,7 @@ internal class SegmentedDownloadScheduler(
                 }
 
             if (task.isDone) {
+                (task.error as? ContentIntegrityMismatchException)?.let { throw it }
                 if (complete.isFile && complete.length() > localOffset) {
                     return Pair(complete, complete.length())
                 }
@@ -407,6 +422,16 @@ internal class SegmentedDownloadScheduler(
             }
 
             task.waitForUpdate()
+            (task.error as? ContentIntegrityMismatchException)?.let { throw it }
+            if (task.isDone && (task.isFailed || task.isCancelled)) {
+                if (complete.isFile && complete.length() > localOffset) {
+                    return Pair(complete, complete.length())
+                }
+                if (part.isFile && part.length() > localOffset) {
+                    return Pair(part, min(part.length(), expectedLen))
+                }
+                return null
+            }
         }
         return null
     }
@@ -437,12 +462,39 @@ internal class SegmentedDownloadScheduler(
                 if (keyMap.isEmpty()) {
                     activeChunks.remove(cacheKey, keyMap)
                 }
-                task.isDone = true
-                task.notifyWaiters()
-
-                if (!task.isCancelled && !task.isFailed && !hasActiveWriter(cacheKey)) {
-                    if (store.tryPromoteIfComplete(cacheDir, cacheKey, ::hasActiveWriter)) {
-                        eviction.evictIfNeeded(cacheDir, configProvider(), ::hasActiveWriter)
+                if (task.error is ContentIntegrityMismatchException) {
+                    playbackWindows.remove(cacheKey)
+                    activeChunks.remove(cacheKey)?.values?.forEach { it.cancel() }
+                    store.resetPartDir(cacheDir, cacheKey)
+                    task.isDone = true
+                    task.notifyWaiters()
+                } else {
+                    task.isDone = true
+                    task.notifyWaiters()
+                }
+                if (task.error !is ContentIntegrityMismatchException && !task.isCancelled && !task.isFailed) {
+                    val window = playbackWindows[cacheKey]
+                    if (window != null) {
+                        val cfg = configProvider()
+                        val useSeg = HttpRangeUtils.shouldUseSegmentedDownload(
+                            config = cfg,
+                            totalLength = meta.totalLength,
+                            supportsRange = meta.supportsRange,
+                        )
+                        val maxThreads = if (useSeg) cfg.concurrentDownloadThreads else 1
+                        val pDir = store.partDir(cacheDir, cacheKey)
+                        for (idx in window.first..window.second) {
+                            if (store.isChunkComplete(pDir, idx, meta)) continue
+                            if (activeChunks[cacheKey]?.containsKey(idx) == true) continue
+                            val activeCount = activeChunks[cacheKey]?.size ?: 0
+                            if (activeCount >= maxThreads) break
+                            ensureChunkScheduled(cacheDir, cacheKey, url, headers, meta, idx, isPrefetch = true)
+                        }
+                    }
+                    if (!hasActiveWriter(cacheKey)) {
+                        if (store.tryPromoteIfComplete(cacheDir, cacheKey, ::hasActiveWriter)) {
+                            eviction.evictIfNeeded(cacheDir, configProvider(), ::hasActiveWriter)
+                        }
                     }
                 }
             }
@@ -581,7 +633,6 @@ internal class SegmentedDownloadScheduler(
                             onBytesWritten?.invoke(toWrite)
 
                             if (sinceFlush >= 64 * 1024 || written >= effectiveTargetLen) {
-                                raf.fd.sync()
                                 sinceFlush = 0L
                                 task.notifyWaiters()
                             }
@@ -660,7 +711,12 @@ internal class SegmentedDownloadScheduler(
         onDone: () -> Unit,
     ) {
         val config = configProvider()
-        val complete = store.findCompleteFile(cacheDir, cacheKey, config.maxCacheAgeMs)
+        val complete = store.findCompleteFile(
+            cacheDir = cacheDir,
+            cacheKey = cacheKey,
+            maxCacheAgeMs = config.maxCacheAgeMs,
+            isPinned = eviction.pinRegistry::isPinned,
+        )
         if (complete != null) {
             val len = complete.length()
             emitProgress(
@@ -867,12 +923,20 @@ internal class SegmentedDownloadScheduler(
                             val keyMap = activeChunks.computeIfAbsent(job.cacheKey) { ConcurrentHashMap() }
                             val existingTask = keyMap[chunkIdx]
                             if (existingTask != null) {
+                                val bytesBefore = store.existingChunkBytes(partDir, chunkIdx, meta)
                                 while (!existingTask.isDone && !job.cancelled.get()) {
                                     existingTask.waitForUpdate()
+                                }
+                                val bytesAfter = store.existingChunkBytes(partDir, chunkIdx, meta)
+                                val delta = max(0L, min(bytesAfter, limit) - min(bytesBefore, limit))
+                                if (delta > 0L) {
+                                    cachedBytes.addAndGet(delta)
+                                    downloadedSinceStart.addAndGet(delta)
                                 }
                                 if (store.isChunkComplete(partDir, chunkIdx, meta)) {
                                     completedSegments.incrementAndGet()
                                 }
+                                maybeEmit(NativeCacheState.DOWNLOADING, force = true)
                                 continue
                             }
 
@@ -923,7 +987,7 @@ internal class SegmentedDownloadScheduler(
 
             if (integrityMismatch.get() && !job.cancelled.get()) {
                 integrityRetries++
-                cancelKeyTasks(job.cacheKey)
+                cancelChunkWorkers(job.cacheKey)
                 store.resetPartDir(job.cacheDir, job.cacheKey)
                 continue
             }
@@ -1071,6 +1135,18 @@ internal class SegmentedDownloadScheduler(
                 }
             }
         }
+    }
+
+    /**
+     * 仅取消指定 [cacheKey] 正在运行的分片工作线程（不取消外层协调中的预加载任务）。
+     *
+     * Cancels active chunk workers for [cacheKey] without cancelling the coordinating precache job.
+     *
+     * @param cacheKey 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+     */
+    fun cancelChunkWorkers(cacheKey: String) {
+        playbackWindows.remove(cacheKey)
+        activeChunks.remove(cacheKey)?.values?.forEach { it.cancel() }
     }
 
     /**

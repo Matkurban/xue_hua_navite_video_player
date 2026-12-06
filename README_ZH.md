@@ -32,7 +32,7 @@
   - [快速开始](#快速开始)
   - [重要约束：单一活跃会话](#重要约束单一活跃会话)
   - [媒体来源 VideoSource](#媒体来源-videosource)
-  - [媒体缓存（边播边存 · 二次秒开）](#媒体缓存边播边存--二次秒开)
+  - [媒体缓存（六端多线程分片缓存 · 断点续传 · 二次秒开）](#媒体缓存六端多线程分片缓存--断点续传--二次秒开)
   - [控制器 VideoPlayerController](#控制器-videoplayercontroller)
     - [生命周期](#生命周期)
     - [打开与播放](#打开与播放)
@@ -75,7 +75,7 @@
 - **六端支持**：Android、iOS、macOS、Linux、Windows、Web
 - **原生渲染**：Android / iOS / macOS 使用 PlatformView；Linux / Windows 使用 Texture（libmpv）；Web 使用 HTML5 `<video>`
 - **多来源播放**：网络 URL、本地文件、Flutter asset（原生平台抽取到临时文件；Web / WASM 使用 Flutter 托管的 `assets/` URL）
-- **智能磁盘缓存**：默认开启全平台边播边存（Android Media3 `SimpleCache`、iOS/macOS `AVAssetResourceLoaderDelegate` 稀疏分片、Windows/Linux 本机 Range 代理分片、Web `Blob` LRU），同一视频二次播放零网络秒开，支持 `precache` 预加载、自定义 `cacheKey` 防盗链去重与 LRU 淘汰
+- **六端多线程分片缓存（Schema v2）**：默认开启全平台并发分片缓存（Android `ChunkedMediaDataSource` + HLS/DASH `SimpleCache`、iOS/macOS 流式多线程 `AVAssetResourceLoaderDelegate`、Windows/Linux 本机 `206` Range 代理、Web 分片 `Blob` LRU），支持默认 3 线程并发下载、Seek 抢占、片内断点续传、`ETag`/`Last-Modified` 校验、TTL 过期清理、引用计数固定与实时 `precacheProgressStream`
 - **完整控制**：播放 / 暂停 / 跳转 / 音量 / 静音 / 倍速 / 亮度 / 画面适应模式 / 截图 / 双层缓冲进度条（`bufferedPercent`）
 - **无线投屏**：`VideoPlayer` 或 `showCastPicker()` / `stopCasting()` 调起系统选择器。Android 为 Google Cast；iOS、macOS 与 Safari 为 AirPlay
 - **内置 UI**：开箱即用的 `VideoPlayer`（带控件层）与纯画面 `CorePlayer`

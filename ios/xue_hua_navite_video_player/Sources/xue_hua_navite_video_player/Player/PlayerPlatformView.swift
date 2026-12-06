@@ -125,14 +125,28 @@ final class PlayerPlatformViewFactory: NSObject, FlutterPlatformViewFactory {
     }
 }
 
+/// 播放器尚未初始化时使用的纯黑占位 `FlutterPlatformView`。
+///
+/// Black placeholder `FlutterPlatformView` used when the native player is not yet ready.
 private final class EmptyPlatformView: NSObject, FlutterPlatformView {
     private let v: UIView
+
+    /// 创建纯黑占位视图。
+    ///
+    /// Creates a black placeholder view with `frame`.
+    ///
+    /// - Parameter frame: 初始视图矩形区域。Initial frame rectangle.
     init(frame: CGRect) {
         v = UIView(frame: frame)
         v.backgroundColor = .black
         super.init()
     }
 
+    /// 返回纯黑占位 `UIView`。
+    ///
+    /// Returns the black placeholder `UIView`.
+    ///
+    /// - Returns: 占位 `UIView`。Placeholder `UIView`.
     func view() -> UIView {
         v
     }

@@ -13,9 +13,9 @@ final class NativeVideoPlayer: NSObject {
     struct OpenPreparation {
         /// 当前打开代际编号（防并发切源竞态）。Open generation token.
         let generation: Int
-        /// 已解析的媒体 URL。Resolved media URL.
-        let keepCastPlayer: Bool
         /// 是否处于活跃 AirPlay 外接播放状态。Whether AirPlay external playback is active.
+        let keepCastPlayer: Bool
+        /// 已解析的媒体 URL。Resolved media URL.
         let mediaUrl: URL
     }
 

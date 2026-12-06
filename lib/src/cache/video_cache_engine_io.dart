@@ -192,6 +192,7 @@ class PlatformVideoCacheEngine {
           cacheDir,
           cacheKey,
           maxCacheAge: config.maxCacheAge,
+          isPinned: _localEngine.isPinned,
         );
         if (complete != null) {
           try {
@@ -267,6 +268,7 @@ class PlatformVideoCacheEngine {
         cacheDir,
         cacheKey,
         maxCacheAge: config.maxCacheAge,
+        isPinned: _localEngine.isPinned,
       );
       if (complete != null) {
         return ResolvedVideoCacheTarget(
@@ -428,6 +430,7 @@ class PlatformVideoCacheEngine {
         cacheDir,
         cacheKey,
         maxCacheAge: config.maxCacheAge,
+        isPinned: _localEngine.isPinned,
       );
       if (complete != null) return true;
     }
@@ -454,6 +457,20 @@ class PlatformVideoCacheEngine {
   ///
   /// 返回值 / Returns：包含缓存状态、字节数与分片数的 [VideoCacheStatus]。Detailed [VideoCacheStatus].
   Future<VideoCacheStatus> getCacheStatus(NetworkVideoSource source) async {
+    final livePhotoSize = await _getCachedNetworkLivePhotoSize(source);
+    if (livePhotoSize != null) {
+      final rawId = VideoCacheKeyUtils.resolveRawIdentity(source, config);
+      final cacheKey = VideoCacheKeyUtils.computeSha1Key(rawId);
+      return VideoCacheStatus(
+        cacheKey: cacheKey,
+        state: VideoCacheState.complete,
+        cachedBytes: livePhotoSize,
+        totalBytes: livePhotoSize,
+        completedSegments: 1,
+        totalSegments: 1,
+        progress: 1.0,
+      );
+    }
     if (_usesDesktopDartProxy) {
       return _localEngine.getCacheStatus(source);
     }
@@ -703,6 +720,29 @@ class PlatformVideoCacheEngine {
       return await metaFile.exists();
     } catch (_) {
       return false;
+    }
+  }
+
+  Future<int?> _getCachedNetworkLivePhotoSize(NetworkVideoSource source) async {
+    try {
+      final dirPath = await pluginLivePhotoDir();
+      final prefix = _networkLivePhotoHash(source);
+      final metaFile = File('$dirPath/$prefix-meta.json');
+      if (!await metaFile.exists()) return null;
+      final dir = Directory(dirPath);
+      var total = 0;
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = entity.uri.pathSegments.isEmpty ? '' : entity.uri.pathSegments.last;
+        if (name.startsWith('$prefix-')) {
+          try {
+            total += await entity.length();
+          } catch (_) {}
+        }
+      }
+      return total;
+    } catch (_) {
+      return null;
     }
   }
 

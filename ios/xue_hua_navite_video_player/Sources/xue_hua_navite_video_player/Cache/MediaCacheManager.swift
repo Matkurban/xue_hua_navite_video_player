@@ -323,7 +323,7 @@ final class MediaCacheManager: @unchecked Sendable {
         for item in items {
             let name = item.lastPathComponent
             if let key = CacheEvictionManager.extractKey(fromEntryName: name),
-               pinRegistry.isPinned(key)
+               pinRegistry.isPinned(key) || scheduler.hasActiveWriter(key)
             {
                 continue
             }

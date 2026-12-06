@@ -71,6 +71,7 @@ class PlaybackSession {
   Duration _backendDuration = Duration.zero;
   Duration _backendBufferedPosition = Duration.zero;
   String? _pinnedCacheKey;
+  int _pinnedCacheEpoch = 0;
   double _volumeBeforeMute = 1.0;
   bool _fullscreenLandscape = true;
 
@@ -665,6 +666,7 @@ class PlaybackSession {
               cacheTarget.isCompleteFileHit || mediaUrl.startsWith('file://');
           if (cacheKey != null && cacheKey.isNotEmpty) {
             _pinnedCacheKey = cacheKey;
+            _pinnedCacheEpoch = epoch;
             pinnedKeyForThisOpen = cacheKey;
             cacheMgr.pin(cacheKey);
           }
@@ -691,13 +693,13 @@ class PlaybackSession {
           enableCache: enableCache,
         );
       } catch (_) {
-        if (pinnedKeyForThisOpen != null && _pinnedCacheKey == pinnedKeyForThisOpen) {
+        if (pinnedKeyForThisOpen != null && _pinnedCacheEpoch == epoch) {
           _releasePinnedCacheKey();
         }
         rethrow;
       }
       if (_disposed || epoch != _openEpoch) {
-        if (pinnedKeyForThisOpen != null && _pinnedCacheKey == pinnedKeyForThisOpen) {
+        if (pinnedKeyForThisOpen != null && _pinnedCacheEpoch == epoch) {
           _releasePinnedCacheKey();
         }
         return;
@@ -718,7 +720,9 @@ class PlaybackSession {
       }
     } catch (e) {
       if (_disposed || epoch != _openEpoch) return;
-      _releasePinnedCacheKey();
+      if (_pinnedCacheEpoch == epoch) {
+        _releasePinnedCacheKey();
+      }
       errorMessage.value = e.toString();
       playState.value = PlayState.error;
     }
@@ -746,6 +750,7 @@ class PlaybackSession {
     final key = _pinnedCacheKey;
     if (key != null) {
       _pinnedCacheKey = null;
+      _pinnedCacheEpoch = 0;
       _cacheManager?.unpin(key);
     }
   }

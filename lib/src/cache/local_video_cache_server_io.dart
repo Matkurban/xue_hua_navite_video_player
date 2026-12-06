@@ -24,7 +24,7 @@ import 'video_cache_types.dart';
 /// proxy facade coordinating [ChunkedDiskStore], [CacheEvictionManager],
 /// [SegmentedDownloadScheduler], and [LocalVideoCacheProxyServer].
 class LocalVideoCacheEngine {
-  VideoCacheConfig _config = const VideoCacheConfig();
+  VideoCacheConfig _config = VideoCacheConfig();
   final ChunkedDiskStore _store = ChunkedDiskStore();
   final CachePinRegistry _pinRegistry = CachePinRegistry();
   late final CacheEvictionManager _eviction = CacheEvictionManager(pinRegistry: _pinRegistry);
@@ -100,6 +100,15 @@ class LocalVideoCacheEngine {
     _pinRegistry.unpin(cacheKey);
   }
 
+  /// 查询指定 [cacheKey] 当前是否处于活跃固定保护状态。
+  ///
+  /// Returns `true` if [cacheKey] currently has an active pin reference.
+  ///
+  /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+  ///
+  /// 返回值 / Returns：处于固定状态返回 `true`，否则返回 `false`。`true` if pinned.
+  bool isPinned(String cacheKey) => _pinRegistry.isPinned(cacheKey);
+
   /// 在 [cacheDir] 中查找 [cacheKey] 对应的 100% 完整缓存文件（严格过滤临时与分片文件）。
   ///
   /// Locates a complete non-empty cached media file for [cacheKey] in [cacheDir],
@@ -142,12 +151,13 @@ class LocalVideoCacheEngine {
         _config.maxSingleFileBytes > 0 &&
         !VideoCacheKeyUtils.isStreamingManifestUrl(source.url);
 
+    final directHeaders = _mergeDirectHeaders(_config.defaultHeaders, source.headers);
     if (!enabled) {
       return ResolvedVideoCacheTarget(
         playUrl: source.url,
         castUrl: source.url,
         cacheKey: cacheKey,
-        headers: source.headers,
+        headers: directHeaders,
         enableCache: false,
       );
     }
@@ -165,7 +175,7 @@ class LocalVideoCacheEngine {
         playUrl: Uri.file(complete.path).toString(),
         castUrl: source.url,
         cacheKey: cacheKey,
-        headers: source.headers,
+        headers: directHeaders,
         enableCache: true,
         isCompleteFileHit: true,
       );
@@ -194,7 +204,7 @@ class LocalVideoCacheEngine {
       playUrl: source.url,
       castUrl: source.url,
       cacheKey: cacheKey,
-      headers: source.headers,
+      headers: directHeaders,
       enableCache: false,
     );
   }
@@ -209,6 +219,7 @@ class LocalVideoCacheEngine {
   Future<ResolvedVideoCacheTarget> resolveForProbe(NetworkVideoSource source) async {
     final rawId = VideoCacheKeyUtils.resolveRawIdentity(source, _config);
     final cacheKey = VideoCacheKeyUtils.computeSha1Key(rawId);
+    final directHeaders = _mergeDirectHeaders(_config.defaultHeaders, source.headers);
     final enabled =
         (source.enableCache ?? _config.enabled) &&
         _config.maxCacheBytes > 0 &&
@@ -227,7 +238,7 @@ class LocalVideoCacheEngine {
           playUrl: Uri.file(complete.path).toString(),
           castUrl: source.url,
           cacheKey: cacheKey,
-          headers: source.headers,
+          headers: directHeaders,
           enableCache: true,
           isCompleteFileHit: true,
         );
@@ -237,9 +248,38 @@ class LocalVideoCacheEngine {
       playUrl: source.url,
       castUrl: source.url,
       cacheKey: cacheKey,
-      headers: source.headers,
+      headers: directHeaders,
       enableCache: false,
     );
+  }
+
+  static Map<String, String>? _mergeDirectHeaders(
+    Map<String, String>? defaultHeaders,
+    Map<String, String>? sourceHeaders,
+  ) {
+    if (defaultHeaders == null || defaultHeaders.isEmpty) {
+      return sourceHeaders;
+    }
+    if (sourceHeaders == null || sourceHeaders.isEmpty) {
+      return Map<String, String>.of(defaultHeaders);
+    }
+    final merged = <String, String>{};
+    final lowerToKey = <String, String>{};
+    void putAll(Map<String, String> map) {
+      map.forEach((key, value) {
+        final lower = key.toLowerCase();
+        final prev = lowerToKey[lower];
+        if (prev != null && prev != key) {
+          merged.remove(prev);
+        }
+        lowerToKey[lower] = key;
+        merged[key] = value;
+      });
+    }
+
+    putAll(defaultHeaders);
+    putAll(sourceHeaders);
+    return merged;
   }
 
   /// 后台预加载 [source] 的指定字节数（支持多线程分片并发、断点续传与实时进度推送）。

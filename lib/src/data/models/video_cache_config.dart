@@ -196,7 +196,9 @@ class VideoCacheConfig {
   /// - [defaultHeaders]：可选全局默认 HTTP 请求头。Optional global default HTTP headers.
   /// - [maxCacheAge]：可选缓存 TTL（非空时必须 `> Duration.zero`）。Optional cache TTL.
   /// - [validateContentIntegrity]：是否校验断点续传一致性（默认 `true`）。Whether to validate content integrity.
-  const VideoCacheConfig({
+  // Non-const so runtime assertions can validate positive/non-negative Duration bounds.
+  // ignore: prefer_const_constructors_in_immutables
+  VideoCacheConfig({
     this.enabled = true,
     this.maxCacheBytes = defaultMaxCacheBytes,
     this.maxSingleFileBytes = defaultMaxSingleFileBytes,
@@ -228,14 +230,15 @@ class VideoCacheConfig {
        assert(minSegmentedFileSizeBytes >= 0, 'minSegmentedFileSizeBytes must be >= 0'),
        assert(prefetchAheadSegments >= 0, 'prefetchAheadSegments must be >= 0'),
        assert(
-         !identical(connectTimeout, Duration.zero),
+         connectTimeout > Duration.zero,
          'connectTimeout must be > Duration.zero',
        ),
-       assert(!identical(readTimeout, Duration.zero), 'readTimeout must be > Duration.zero'),
+       assert(readTimeout > Duration.zero, 'readTimeout must be > Duration.zero'),
        assert(maxRetryCount >= 0, 'maxRetryCount must be >= 0'),
+       assert(retryBaseDelay >= Duration.zero, 'retryBaseDelay must be >= Duration.zero'),
        assert(maxConcurrentPrecacheTasks >= 1, 'maxConcurrentPrecacheTasks must be >= 1'),
        assert(
-         maxCacheAge == null || !identical(maxCacheAge, Duration.zero),
+         maxCacheAge == null || maxCacheAge > Duration.zero,
          'maxCacheAge must be > Duration.zero when provided',
        );
 

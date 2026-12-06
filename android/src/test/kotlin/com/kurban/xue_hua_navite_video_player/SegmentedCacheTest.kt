@@ -229,4 +229,322 @@ internal class SegmentedCacheTest {
             acceptThread.join(1000)
         }
     }
+
+    @Test
+    fun etagChangeResetsStalePartialCacheAndRedownloadsCleanly() {
+        val payloadV1 = ByteArray(64 * 1024) { i -> ((i * 13 + 3) and 0xFF).toByte() }
+        val payloadV2 = ByteArray(64 * 1024) { i -> ((i * 29 + 91) and 0xFF).toByte() }
+        val currentVersion = AtomicInteger(1)
+        val running = AtomicBoolean(true)
+        val serverSocket = ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"))
+        val pool = Executors.newCachedThreadPool()
+        val acceptThread = Thread {
+            while (running.get()) {
+                val socket = try {
+                    serverSocket.accept()
+                } catch (_: Throwable) {
+                    break
+                }
+                pool.execute {
+                    try {
+                        socket.use { s ->
+                            val reader = BufferedReader(InputStreamReader(s.getInputStream()))
+                            val requestLine = reader.readLine() ?: return@execute
+                            val method = requestLine.substringBefore(' ')
+                            var rangeHeader: String? = null
+                            while (true) {
+                                val line = reader.readLine() ?: break
+                                if (line.isEmpty()) break
+                                if (line.startsWith("Range:", ignoreCase = true)) {
+                                    rangeHeader = line.substringAfter(':').trim()
+                                }
+                            }
+                            val ver = currentVersion.get()
+                            val payload = if (ver == 1) payloadV1 else payloadV2
+                            val etag = if (ver == 1) "\"etag-v1\"" else "\"etag-v2\""
+                            val out = s.getOutputStream()
+                            if (rangeHeader != null && rangeHeader.startsWith("bytes=")) {
+                                val parts = rangeHeader.removePrefix("bytes=").split("-")
+                                val start = parts[0].toInt()
+                                val end = if (parts.size > 1 && parts[1].isNotEmpty()) {
+                                    parts[1].toInt().coerceAtMost(payload.size - 1)
+                                } else {
+                                    payload.size - 1
+                                }
+                                val len = end - start + 1
+                                val headers = buildString {
+                                    append("HTTP/1.1 206 Partial Content\r\n")
+                                    append("Accept-Ranges: bytes\r\n")
+                                    append("ETag: $etag\r\n")
+                                    append("Content-Type: video/mp4\r\n")
+                                    append("Content-Range: bytes $start-$end/${payload.size}\r\n")
+                                    append("Content-Length: $len\r\n")
+                                    append("Connection: close\r\n\r\n")
+                                }
+                                out.write(headers.toByteArray(Charsets.US_ASCII))
+                                if (method != "HEAD") out.write(payload, start, len)
+                            } else {
+                                val headers = buildString {
+                                    append("HTTP/1.1 200 OK\r\n")
+                                    append("Accept-Ranges: bytes\r\n")
+                                    append("ETag: $etag\r\n")
+                                    append("Content-Type: video/mp4\r\n")
+                                    append("Content-Length: ${payload.size}\r\n")
+                                    append("Connection: close\r\n\r\n")
+                                }
+                                out.write(headers.toByteArray(Charsets.US_ASCII))
+                                if (method != "HEAD") out.write(payload)
+                            }
+                            out.flush()
+                        }
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+
+        try {
+            val url = "http://127.0.0.1:${serverSocket.localPort}/rotating.mp4"
+            val key = HttpRangeUtils.sha1Hex(url)
+            val config = CacheConfig(
+                enabled = true,
+                maxCacheBytes = 10 * 1024 * 1024L,
+                maxSingleFileBytes = 5 * 1024 * 1024L,
+                enableSegmentedDownload = true,
+                concurrentDownloadThreads = 2,
+                segmentSizeBytes = 16L * 1024L,
+                minSegmentedFileSizeBytes = 32L * 1024L,
+                validateContentIntegrity = true,
+            )
+            val scheduler = SegmentedDownloadScheduler(
+                store = store,
+                eviction = eviction,
+                configProvider = { config },
+            )
+
+            val latch1 = CountDownLatch(1)
+            scheduler.enqueuePrecache(
+                url = url,
+                cacheKey = key,
+                cacheDir = tempDir,
+                headers = null,
+                preloadBytes = 16L * 1024L,
+                onDone = { latch1.countDown() },
+            )
+            assertTrue(latch1.await(10, TimeUnit.SECONDS))
+            assertNull(store.findCompleteFile(tempDir, key))
+            assertTrue(store.chunkFile(store.partDir(tempDir, key), 0).exists())
+
+            currentVersion.set(2)
+            val latch2 = CountDownLatch(1)
+            scheduler.enqueuePrecache(
+                url = url,
+                cacheKey = key,
+                cacheDir = tempDir,
+                headers = null,
+                preloadBytes = null,
+                onDone = { latch2.countDown() },
+            )
+            assertTrue(latch2.await(15, TimeUnit.SECONDS))
+
+            val complete = store.findCompleteFile(tempDir, key)
+            assertNotNull(complete, "Expected complete file after ETag reset & redownload")
+            assertContentEquals(payloadV2, complete.readBytes())
+        } finally {
+            running.set(false)
+            try {
+                serverSocket.close()
+            } catch (_: Throwable) {
+            }
+            pool.shutdownNow()
+            acceptThread.join(1000)
+        }
+    }
+
+    @Test
+    fun resumesIntraChunkPartFileFromExistingOffset() {
+        val payload = ByteArray(64 * 1024) { i -> ((i * 19 + 5) and 0xFF).toByte() }
+        val requestedRanges = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val running = AtomicBoolean(true)
+        val serverSocket = ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"))
+        val pool = Executors.newCachedThreadPool()
+        val acceptThread = Thread {
+            while (running.get()) {
+                val socket = try {
+                    serverSocket.accept()
+                } catch (_: Throwable) {
+                    break
+                }
+                pool.execute {
+                    try {
+                        socket.use { s ->
+                            val reader = BufferedReader(InputStreamReader(s.getInputStream()))
+                            val requestLine = reader.readLine() ?: return@execute
+                            val method = requestLine.substringBefore(' ')
+                            var rangeHeader: String? = null
+                            while (true) {
+                                val line = reader.readLine() ?: break
+                                if (line.isEmpty()) break
+                                if (line.startsWith("Range:", ignoreCase = true)) {
+                                    rangeHeader = line.substringAfter(':').trim()
+                                    requestedRanges.add(rangeHeader)
+                                }
+                            }
+                            val out = s.getOutputStream()
+                            if (rangeHeader != null && rangeHeader.startsWith("bytes=")) {
+                                val parts = rangeHeader.removePrefix("bytes=").split("-")
+                                val start = parts[0].toInt()
+                                val end = if (parts.size > 1 && parts[1].isNotEmpty()) {
+                                    parts[1].toInt().coerceAtMost(payload.size - 1)
+                                } else {
+                                    payload.size - 1
+                                }
+                                val len = end - start + 1
+                                val headers = buildString {
+                                    append("HTTP/1.1 206 Partial Content\r\n")
+                                    append("Accept-Ranges: bytes\r\n")
+                                    append("ETag: \"etag-resume\"\r\n")
+                                    append("Content-Type: video/mp4\r\n")
+                                    append("Content-Range: bytes $start-$end/${payload.size}\r\n")
+                                    append("Content-Length: $len\r\n")
+                                    append("Connection: close\r\n\r\n")
+                                }
+                                out.write(headers.toByteArray(Charsets.US_ASCII))
+                                if (method != "HEAD") out.write(payload, start, len)
+                            } else {
+                                val headers = buildString {
+                                    append("HTTP/1.1 200 OK\r\n")
+                                    append("Accept-Ranges: bytes\r\n")
+                                    append("ETag: \"etag-resume\"\r\n")
+                                    append("Content-Type: video/mp4\r\n")
+                                    append("Content-Length: ${payload.size}\r\n")
+                                    append("Connection: close\r\n\r\n")
+                                }
+                                out.write(headers.toByteArray(Charsets.US_ASCII))
+                                if (method != "HEAD") out.write(payload)
+                            }
+                            out.flush()
+                        }
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+
+        try {
+            val url = "http://127.0.0.1:${serverSocket.localPort}/resume.mp4"
+            val key = HttpRangeUtils.sha1Hex(url)
+            val chunkSize = 16L * 1024L
+            val config = CacheConfig(
+                enabled = true,
+                maxCacheBytes = 10 * 1024 * 1024L,
+                maxSingleFileBytes = 5 * 1024 * 1024L,
+                enableSegmentedDownload = true,
+                concurrentDownloadThreads = 2,
+                segmentSizeBytes = chunkSize,
+                minSegmentedFileSizeBytes = 32L * 1024L,
+                validateContentIntegrity = true,
+            )
+
+            val partDir = store.ensureV2PartDir(tempDir, key)
+            val nowMs = System.currentTimeMillis()
+            com.kurban.xue_hua_navite_video_player.cache.CacheEntryMeta.writeTo(
+                partDir,
+                com.kurban.xue_hua_navite_video_player.cache.CacheEntryMeta(
+                    url = url,
+                    totalLength = payload.size.toLong(),
+                    chunkSize = chunkSize,
+                    chunkCount = 4,
+                    contentType = "video/mp4",
+                    ext = ".mp4",
+                    etag = "\"etag-resume\"",
+                    lastModified = null,
+                    supportsRange = true,
+                    createdAtMs = nowMs,
+                    updatedAtMs = nowMs,
+                ),
+            )
+            val part0 = store.chunkPartFile(partDir, 0)
+            part0.parentFile?.mkdirs()
+            part0.writeBytes(payload.copyOfRange(0, 8192))
+
+            val scheduler = SegmentedDownloadScheduler(
+                store = store,
+                eviction = eviction,
+                configProvider = { config },
+            )
+            val latch = CountDownLatch(1)
+            scheduler.enqueuePrecache(
+                url = url,
+                cacheKey = key,
+                cacheDir = tempDir,
+                headers = null,
+                preloadBytes = null,
+                onDone = { latch.countDown() },
+            )
+            assertTrue(latch.await(15, TimeUnit.SECONDS))
+
+            assertTrue(
+                requestedRanges.any { it.startsWith("bytes=8192-16383") },
+                "Expected chunk 0 to resume from offset 8192, saw: $requestedRanges",
+            )
+            val complete = store.findCompleteFile(tempDir, key)
+            assertNotNull(complete)
+            assertContentEquals(payload, complete.readBytes())
+        } finally {
+            running.set(false)
+            try {
+                serverSocket.close()
+            } catch (_: Throwable) {
+            }
+            pool.shutdownNow()
+            acceptThread.join(1000)
+        }
+    }
+
+    @Test
+    fun lruEvictionRespectsRefCountedPinAndTtlExpiration() {
+        val keyA = "1".repeat(40)
+        val keyB = "2".repeat(40)
+        val keyC = "3".repeat(40)
+        val fileA = File(tempDir, "$keyA.mp4").apply { writeBytes(ByteArray(20 * 1024) { 1 }) }
+        val fileB = File(tempDir, "$keyB.mp4").apply { writeBytes(ByteArray(20 * 1024) { 2 }) }
+        val fileC = File(tempDir, "$keyC.mp4").apply { writeBytes(ByteArray(20 * 1024) { 3 }) }
+
+        val now = System.currentTimeMillis()
+        fileA.setLastModified(now - 60_000L)
+        fileB.setLastModified(now - 30_000L)
+        fileC.setLastModified(now)
+
+        pinRegistry.pin(keyA)
+        pinRegistry.pin(keyA)
+        pinRegistry.unpin(keyA)
+
+        val config = CacheConfig(
+            enabled = true,
+            maxCacheBytes = 45 * 1024L,
+            maxSingleFileBytes = 30 * 1024L,
+            maxCacheAgeMs = 15_000L,
+        )
+        eviction.evictIfNeeded(tempDir, config, hasActiveWriter = { false })
+
+        assertTrue(fileA.exists(), "Pinned entry A must survive LRU eviction")
+        assertFalse(fileB.exists(), "Unpinned older entry B must be evicted")
+        assertTrue(fileC.exists(), "Newest entry C must remain")
+
+        assertEquals(0L, eviction.clearExpiredCache(tempDir, config, hasActiveWriter = { false }))
+        assertTrue(fileA.exists())
+
+        pinRegistry.unpin(keyA)
+        val freed = eviction.clearExpiredCache(tempDir, config, hasActiveWriter = { false })
+        assertEquals(20 * 1024L, freed)
+        assertFalse(fileA.exists())
+        assertTrue(fileC.exists())
+    }
 }

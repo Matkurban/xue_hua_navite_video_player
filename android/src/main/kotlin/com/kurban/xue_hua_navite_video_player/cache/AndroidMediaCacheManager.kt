@@ -385,7 +385,7 @@ internal object AndroidMediaCacheManager {
             for (child in children) {
                 if (child.name == "exo_simple_cache") continue
                 val key = CacheEvictionManager.extractKeyFromEntryName(child.name)
-                if (key != null && pinRegistry.isPinned(key)) continue
+                if (key != null && (pinRegistry.isPinned(key) || scheduler.hasActiveWriter(key))) continue
                 CacheEvictionManager.deleteRecursivelySafe(child)
             }
         }

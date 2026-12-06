@@ -146,9 +146,11 @@ internal class ChunkedMediaDataSource(
 
     private fun openFallback(dataSpec: DataSpec): Long {
         val ds = fallbackFactory.createDataSource()
+        val length = ds.open(dataSpec)
         fallbackDataSource = ds
         opened = true
-        return ds.open(dataSpec)
+        transferStarted(dataSpec)
+        return length
     }
 
     /**
@@ -177,7 +179,7 @@ internal class ChunkedMediaDataSource(
             return read
         }
 
-        val meta = currentMeta ?: return C.RESULT_END_OF_INPUT
+        var meta = currentMeta ?: return C.RESULT_END_OF_INPUT
         val cacheKey = currentCacheKey ?: return C.RESULT_END_OF_INPUT
         val url = currentUrl ?: return C.RESULT_END_OF_INPUT
 
@@ -196,26 +198,46 @@ internal class ChunkedMediaDataSource(
             return read
         }
 
-        scheduler.schedulePlaybackWindow(
-            cacheDir = cacheDir,
-            cacheKey = cacheKey,
-            url = url,
-            headers = headers,
-            meta = meta,
-            cursorByte = cursor,
-        )
-
-        val chunkIdx = (cursor / meta.chunkSize).toInt().coerceIn(0, meta.chunkCount - 1)
-        val localOffset = cursor - meta.chunkStartOffset(chunkIdx)
-        val ready = scheduler.waitForChunkData(
-            cacheDir = cacheDir,
-            cacheKey = cacheKey,
-            url = url,
-            headers = headers,
-            meta = meta,
-            chunkIndex = chunkIdx,
-            localOffset = localOffset,
-        ) ?: throw IOException("Failed to fetch chunk $chunkIdx for $cacheKey")
+        var integrityRetries = 0
+        var ready: Pair<File, Long>? = null
+        var localOffset = 0L
+        while (true) {
+            scheduler.schedulePlaybackWindow(
+                cacheDir = cacheDir,
+                cacheKey = cacheKey,
+                url = url,
+                headers = headers,
+                meta = meta,
+                cursorByte = cursor,
+            )
+            val chunkIdx = (cursor / meta.chunkSize).toInt().coerceIn(0, meta.chunkCount - 1)
+            localOffset = cursor - meta.chunkStartOffset(chunkIdx)
+            try {
+                ready = scheduler.waitForChunkData(
+                    cacheDir = cacheDir,
+                    cacheKey = cacheKey,
+                    url = url,
+                    headers = headers,
+                    meta = meta,
+                    chunkIndex = chunkIdx,
+                    localOffset = localOffset,
+                )
+                break
+            } catch (mismatch: ContentIntegrityMismatchException) {
+                if (integrityRetries >= 1) throw mismatch
+                integrityRetries++
+                closeChunkRaf()
+                val refreshed = scheduler.probeMetadata(cacheDir, cacheKey, url, headers)
+                    ?: throw mismatch
+                meta = refreshed
+                currentMeta = refreshed
+                if (cursor >= meta.totalLength) return C.RESULT_END_OF_INPUT
+                bytesRemaining = min(bytesRemaining, meta.totalLength - cursor)
+            }
+        }
+        if (ready == null) {
+            throw IOException("Failed to fetch chunk at cursor $cursor for $cacheKey")
+        }
 
         val (file, availableBytes) = ready
         val readableInChunk = (availableBytes - localOffset).coerceAtLeast(0L)

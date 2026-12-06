@@ -1,16 +1,96 @@
 import Foundation
 
+/// 专用元数据探测代理（仅读取 HTTP 响应头后立即取消响应体，彻底避免 `200 OK` 时拉取整部视频进内存导致 OOM）。
+///
+/// Dedicated `URLSessionDataDelegate` for `probeMetadata` that cancels the response body
+/// immediately inside `didReceive response` so `200 OK` servers never buffer full bodies in RAM.
+private final class MetadataProbeDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let semaphore = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var response: HTTPURLResponse?
+    private var completed = false
+
+    /// 发起元数据探测并在收到响应头后同步返回 `HTTPURLResponse`。
+    ///
+    /// Executes the probe `request` and synchronously returns its `HTTPURLResponse` once headers arrive.
+    ///
+    /// - Parameters:
+    ///   - request: 探测用 `URLRequest`。Probe `URLRequest`.
+    ///   - connectTimeoutSeconds: 连接超时（秒）。Connect timeout in seconds.
+    ///   - readTimeoutSeconds: 等待响应头超时（秒）。Header read timeout in seconds.
+    /// - Returns: 捕获的 `HTTPURLResponse` 或 `nil`。Captured `HTTPURLResponse` or `nil`.
+    func probe(
+        request: URLRequest,
+        connectTimeoutSeconds: TimeInterval,
+        readTimeoutSeconds: TimeInterval
+    ) -> HTTPURLResponse? {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = connectTimeoutSeconds
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let opQueue = OperationQueue()
+        opQueue.maxConcurrentOperationCount = 1
+        let session = URLSession(configuration: cfg, delegate: self, delegateQueue: opQueue)
+        let task = session.dataTask(with: request)
+        task.resume()
+        _ = semaphore.wait(timeout: .now() + readTimeoutSeconds + 2.0)
+        session.invalidateAndCancel()
+        lock.lock()
+        defer { lock.unlock() }
+        return response
+    }
+
+    /// 收到响应头后保存 `HTTPURLResponse` 并立即取消响应体传输。
+    ///
+    /// Captures the `HTTPURLResponse` and immediately cancels the response body.
+    func urlSession(
+        _: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        lock.lock()
+        self.response = response as? HTTPURLResponse
+        let shouldSignal = !completed
+        completed = true
+        lock.unlock()
+        completionHandler(.cancel)
+        if shouldSignal {
+            semaphore.signal()
+        }
+    }
+
+    /// 探测失败或被取消时唤醒等待线程。
+    ///
+    /// Signals the semaphore when the probe task completes or fails.
+    func urlSession(_: URLSession, task: URLSessionTask, didCompleteWithError _: Error?) {
+        lock.lock()
+        let shouldSignal = !completed
+        completed = true
+        lock.unlock()
+        if shouldSignal {
+            semaphore.signal()
+        }
+    }
+}
+
 /// 单分片流式 `URLSessionDataDelegate` 下载会话（零内存缓冲 OOM 风险，实时落盘至 `<i>.chk.part`）。
 ///
 /// Streaming `URLSessionDataDelegate` single-chunk downloader writing directly to
 /// `<i>.chk.part` with bounded memory usage (Bug #2 fix: eliminates full-video RAM buffering).
 private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    /// 目标分片临时文件 URL（`<i>.chk.part`）。Target partial chunk file URL.
     let partFileURL: URL
+    /// 期望的全局起始字节偏移。Expected global starting byte offset.
     let expectedStartOffset: Int64
+    /// 本次期望写入的目标长度（字节）。Target chunk length in bytes.
     let targetLength: Int64
+    /// 断点续传起始偏移（字节）。Initial intra-chunk resume offset in bytes.
     let initialResumeOffset: Int64
+    /// 是否校验 `ETag` / `Last-Modified` / `Content-Length` 一致性。Whether to validate content integrity.
     let validateIntegrity: Bool
+    /// 关联的 Schema v2 元数据。Associated Schema v2 metadata.
     let meta: MediaCacheEntryMeta
+    /// 每次写入推进后的回调闭包 `(writtenBytes, deltaBytes)`。Progress callback `(writtenBytes, deltaBytes)`.
     let onFlush: (Int64, Int) -> Void
 
     private let semaphore = DispatchSemaphore(value: 0)
@@ -18,7 +98,7 @@ private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @u
     private var fileHandle: FileHandle?
     private var writtenBytes: Int64
     private var advancedBytes: Int64 = 0
-    private var bytesSinceFlush: Int = 0
+    private var bytesSinceNotify: Int = 0
     private var skipLeadingBytes: Int64 = 0
     private var statusCode: Int = 0
     private var integrityMismatch = false
@@ -27,6 +107,18 @@ private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @u
     private weak var activeTask: URLSessionDataTask?
     private var session: URLSession?
 
+    /// 创建单分片流式下载会话实例。
+    ///
+    /// Creates a `StreamingChunkDownload` instance.
+    ///
+    /// - Parameters:
+    ///   - partFileURL: 目标 `.chk.part` 文件 URL。Target `.chk.part` file URL.
+    ///   - expectedStartOffset: 期望全局起始字节偏移。Expected global start offset.
+    ///   - targetLength: 目标分片字节长度。Target chunk length.
+    ///   - initialResumeOffset: 片内断点续传偏移。Initial resume offset.
+    ///   - validateIntegrity: 是否校验上游版本一致性。Whether to validate integrity headers.
+    ///   - meta: Schema v2 元数据。Schema v2 metadata.
+    ///   - onFlush: 字节写入通知回调。Byte-progress callback.
     init(
         partFileURL: URL,
         expectedStartOffset: Int64,
@@ -47,15 +139,32 @@ private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @u
         super.init()
     }
 
+    /// 单分片流式下载执行结果结构体。
+    ///
+    /// Outcome summary returned by `StreamingChunkDownload.execute`.
     struct Result {
+        /// HTTP 响应状态码（网络异常未收到响应时为 `0`）。HTTP status code (`0` if none).
         let statusCode: Int
+        /// 结束时分片已累计写入的总字节数。Total bytes written to the chunk file.
         let writtenBytes: Int64
+        /// 本次尝试新推进的字节数。Net bytes advanced during this attempt.
         let advancedBytes: Int64
+        /// 是否检测到上游 `ETag` / `Last-Modified` / 总长度变更冲突。Whether integrity mismatch occurred.
         let integrityMismatch: Bool
-        let cancelled: Bool
+        /// 是否因外部主动取消而结束。Whether cancelled externally.
         let error: Error?
+        /// 取消标志。Cancellation flag.
+        let cancelled: Bool
     }
 
+    /// 同步阻塞执行当前分片 HTTP 流式下载并返回 `Result`。
+    ///
+    /// Executes the chunk download synchronously and returns a `Result`.
+    ///
+    /// - Parameters:
+    ///   - request: 已构建的 `URLRequest`。Configured `URLRequest`.
+    ///   - readTimeoutSeconds: Socket 读取超时（秒）。Read timeout in seconds.
+    /// - Returns: 下载结果 `Result`。Download `Result`.
     func execute(request: URLRequest, readTimeoutSeconds: TimeInterval) -> Result {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = readTimeoutSeconds
@@ -76,8 +185,8 @@ private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @u
                 writtenBytes: writtenBytes,
                 advancedBytes: 0,
                 integrityMismatch: false,
-                cancelled: true,
-                error: nil
+                error: nil,
+                cancelled: true
             )
         }
 
@@ -97,11 +206,14 @@ private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @u
             writtenBytes: writtenBytes,
             advancedBytes: advancedBytes,
             integrityMismatch: integrityMismatch,
-            cancelled: cancelled,
-            error: terminalError
+            error: terminalError,
+            cancelled: cancelled
         )
     }
 
+    /// 立即取消正在进行的分片下载并断开底层 `URLSession`。
+    ///
+    /// Cancels the active chunk download and invalidates its `URLSession`.
     func cancel() {
         stateLock.lock()
         cancelled = true
@@ -121,6 +233,9 @@ private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @u
         handle?.compatClose()
     }
 
+    /// 收到 HTTP 响应头后校验状态码、完整性头与 `Content-Range` 偏移并打开写入句柄。
+    ///
+    /// Validates HTTP status, integrity headers, and `Content-Range` before opening the file handle.
     func urlSession(
         _: URLSession,
         dataTask: URLSessionDataTask,
@@ -209,6 +324,9 @@ private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @u
         }
     }
 
+    /// 收到网络数据块后直接顺序写入磁盘（不调用每 64 KiB `fsync`，依赖内核页缓存实时可见）。
+    ///
+    /// Writes received network bytes directly to disk without per-64KiB `fsync` stalls.
     func urlSession(_: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         stateLock.lock()
         if cancelled || fileHandle == nil {
@@ -243,13 +361,12 @@ private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @u
             try handle.compatWrite(slice)
             writtenBytes += Int64(slice.count)
             advancedBytes += Int64(slice.count)
-            bytesSinceFlush += slice.count
+            bytesSinceNotify += slice.count
             let currentWritten = writtenBytes
-            let shouldFlush = bytesSinceFlush >= 64 * 1024 || currentWritten >= targetLength
+            let shouldNotify = bytesSinceNotify >= 64 * 1024 || currentWritten >= targetLength
             let reachedTarget = currentWritten >= targetLength
-            if shouldFlush {
-                handle.compatSynchronize()
-                bytesSinceFlush = 0
+            if shouldNotify {
+                bytesSinceNotify = 0
             }
             stateLock.unlock()
             onFlush(currentWritten, slice.count)
@@ -263,6 +380,9 @@ private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @u
         }
     }
 
+    /// 传输完成回调：同步落盘并关闭文件句柄，唤醒等待线程。
+    ///
+    /// Finalizes and closes the file handle and signals completion.
     func urlSession(_: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         stateLock.lock()
         if let err = error, !cancelled && writtenBytes < targetLength {
@@ -274,6 +394,250 @@ private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @u
     }
 }
 
+/// 单连接流式预加载下载器（用于不支持 `Range` 或总长度未知的媒体，避免 `O(N^2)` 重复下载与 OOM）。
+///
+/// Single-connection streaming precache downloader for non-Range or unknown-length media.
+private final class SingleConnectionPrecacheDownload: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let targetFileURL: URL
+    private let maxSingleFileBytes: Int64
+    private let preloadBytes: Int64?
+    private let onBytes: (Int64) -> Void
+
+    private let semaphore = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var fileHandle: FileHandle?
+    private var writtenBytes: Int64 = 0
+    private var statusCode: Int = 0
+    private var exceededLimit = false
+    private var cancelled = false
+    private var terminalError: Error?
+    private weak var activeTask: URLSessionDataTask?
+    private var session: URLSession?
+
+    /// 创建单连接流式预加载下载器。
+    ///
+    /// Creates a `SingleConnectionPrecacheDownload`.
+    ///
+    /// - Parameters:
+    ///   - targetFileURL: 目标写入文件 URL。Target file URL.
+    ///   - maxSingleFileBytes: 单文件最大字节上限。Maximum single-file size in bytes.
+    ///   - preloadBytes: 可选预加载上限字节数。Optional preload byte limit.
+    ///   - onBytes: 写入进度回调。Progress callback receiving cumulative bytes written.
+    init(
+        targetFileURL: URL,
+        maxSingleFileBytes: Int64,
+        preloadBytes: Int64?,
+        onBytes: @escaping (Int64) -> Void
+    ) {
+        self.targetFileURL = targetFileURL
+        self.maxSingleFileBytes = maxSingleFileBytes
+        self.preloadBytes = preloadBytes
+        self.onBytes = onBytes
+        super.init()
+    }
+
+    /// 单连接下载结果结构体。
+    ///
+    /// Outcome summary for `SingleConnectionPrecacheDownload.execute`.
+    struct Result {
+        /// HTTP 状态码。HTTP status code.
+        let statusCode: Int
+        /// 已写入总字节数。Total bytes written.
+        let writtenBytes: Int64
+        /// 是否因超过 `maxSingleFileBytes` 中止。Whether aborted due to single-file size limit.
+        let exceededLimit: Bool
+        /// 是否被外部取消。Whether cancelled externally.
+        let cancelled: Bool
+        /// 终端错误（如有）。Terminal error if any.
+        let error: Error?
+    }
+
+    /// 同步执行单连接流式预加载下载。
+    ///
+    /// Executes the single-connection download synchronously and returns `Result`.
+    ///
+    /// - Parameters:
+    ///   - request: 已构建的 `URLRequest`。Configured `URLRequest`.
+    ///   - readTimeoutSeconds: 读取超时（秒）。Read timeout in seconds.
+    /// - Returns: 下载结果 `Result`。Download `Result`.
+    func execute(request: URLRequest, readTimeoutSeconds: TimeInterval) -> Result {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = readTimeoutSeconds
+        cfg.timeoutIntervalForResource = max(120.0, readTimeoutSeconds * 6.0)
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let opQueue = OperationQueue()
+        opQueue.maxConcurrentOperationCount = 1
+        let urlSession = URLSession(configuration: cfg, delegate: self, delegateQueue: opQueue)
+
+        lock.lock()
+        if cancelled {
+            lock.unlock()
+            urlSession.invalidateAndCancel()
+            return Result(statusCode: 0, writtenBytes: 0, exceededLimit: false, cancelled: true, error: nil)
+        }
+        session = urlSession
+        let task = urlSession.dataTask(with: request)
+        activeTask = task
+        lock.unlock()
+
+        task.resume()
+        semaphore.wait()
+        urlSession.invalidateAndCancel()
+        closeHandle()
+
+        lock.lock()
+        defer { lock.unlock() }
+        return Result(
+            statusCode: statusCode,
+            writtenBytes: writtenBytes,
+            exceededLimit: exceededLimit,
+            cancelled: cancelled,
+            error: terminalError
+        )
+    }
+
+    /// 取消当前单连接下载。
+    ///
+    /// Cancels the active single-connection download.
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        let task = activeTask
+        let sess = session
+        lock.unlock()
+        task?.cancel()
+        sess?.invalidateAndCancel()
+    }
+
+    private func closeHandle() {
+        lock.lock()
+        let h = fileHandle
+        fileHandle = nil
+        lock.unlock()
+        h?.compatSynchronize()
+        h?.compatClose()
+    }
+
+    /// 收到响应头后校验状态码与声明长度并创建写入文件。
+    ///
+    /// Validates HTTP status and declared length before opening the output file.
+    func urlSession(
+        _: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        guard let http = response as? HTTPURLResponse else {
+            completionHandler(.cancel)
+            return
+        }
+        lock.lock()
+        statusCode = http.statusCode
+        let isCancelled = cancelled
+        lock.unlock()
+        if isCancelled || (http.statusCode != 200 && http.statusCode != 206) {
+            completionHandler(.cancel)
+            return
+        }
+        if http.expectedContentLength > maxSingleFileBytes {
+            lock.lock()
+            exceededLimit = true
+            lock.unlock()
+            completionHandler(.cancel)
+            return
+        }
+
+        let fm = FileManager.default
+        fm.createFile(atPath: targetFileURL.path, contents: nil, attributes: nil)
+        do {
+            let handle = try FileHandle(forWritingTo: targetFileURL)
+            lock.lock()
+            fileHandle = handle
+            lock.unlock()
+            completionHandler(.allow)
+        } catch {
+            lock.lock()
+            terminalError = error
+            lock.unlock()
+            completionHandler(.cancel)
+        }
+    }
+
+    /// 流式接收数据块并动态执行 `maxSingleFileBytes` 与 `preloadBytes` 上限保护。
+    ///
+    /// Streams incoming bytes to disk while enforcing `maxSingleFileBytes` and `preloadBytes`.
+    func urlSession(_: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        lock.lock()
+        guard !cancelled, let handle = fileHandle else {
+            lock.unlock()
+            dataTask.cancel()
+            return
+        }
+        if writtenBytes + Int64(data.count) > maxSingleFileBytes {
+            exceededLimit = true
+            lock.unlock()
+            dataTask.cancel()
+            return
+        }
+        var slice = data
+        let cap = (preloadBytes != nil && preloadBytes! > 0)
+            ? min(preloadBytes!, maxSingleFileBytes)
+            : maxSingleFileBytes
+        let remaining = cap - writtenBytes
+        if remaining <= 0 {
+            lock.unlock()
+            dataTask.cancel()
+            return
+        }
+        if Int64(slice.count) > remaining {
+            slice = slice.subdata(in: 0..<Int(remaining))
+        }
+        do {
+            try handle.compatWrite(slice)
+            writtenBytes += Int64(slice.count)
+            let cur = writtenBytes
+            let reachedPreload = (preloadBytes != nil && preloadBytes! > 0 && cur >= preloadBytes!)
+            lock.unlock()
+            onBytes(cur)
+            if reachedPreload {
+                dataTask.cancel()
+            }
+        } catch {
+            terminalError = error
+            lock.unlock()
+            dataTask.cancel()
+        }
+    }
+
+    /// 下载结束回调。
+    ///
+    /// Completes the download and signals the waiting semaphore.
+    func urlSession(_: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        lock.lock()
+        if let err = error, !cancelled && !exceededLimit {
+            let ns = err as NSError
+            if !(ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled) {
+                terminalError = terminalError ?? err
+            }
+        }
+        lock.unlock()
+        closeHandle()
+        semaphore.signal()
+    }
+}
+
+/// 分片等待结果枚举（区分就绪、内容校验失配与失败/取消）。
+///
+/// Outcome enum returned by `SegmentedDownloadScheduler.waitForChunkData`.
+enum ChunkWaitResult {
+    /// 分片可读并携带文件 URL 与当前可用总字节数。Chunk is readable with `(fileURL, availableBytes)`.
+    case ready(URL, Int64)
+    /// 上游 `ETag`/`Last-Modified`/长度发生变更，需要重新探测元数据。Upstream validators changed.
+    case integrityMismatch
+    /// 分片加载失败或被外部取消。Chunk failed or was cancelled.
+    case failed
+}
+
 /// Apple 端多线程分片下载调度器（驱动 `AVAssetResourceLoaderDelegate` 在线播放预取与后台预加载队列）。
 ///
 /// Apple multi-threaded segmented download scheduler driving `AVAssetResourceLoaderDelegate`
@@ -283,32 +647,55 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
     ///
     /// Active chunk download task handle with `NSCondition` wakeups and cancellation.
     final class ActiveChunkTask: @unchecked Sendable {
+        /// 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
         let cacheKey: String
+        /// 目标分片索引。Zero-based chunk index.
         let chunkIndex: Int
+        /// 分片期望精确字节长度。Expected exact chunk length.
         let expectedLength: Int64
+        /// 是否为播放前瞻预取分片。Whether this task is a playback prefetch.
         let isPrefetch: Bool
+        /// 是否归属后台预加载任务（防止播放加载器销毁时误杀独立 `precache`）。Whether owned by standalone precache.
+        let isPrecacheOwned: Bool
+        /// 唤醒读取线程的条件锁。Condition variable waking readers.
         let condition = NSCondition()
+        /// 当前已写入字节数。Bytes written so far.
         var writtenBytes: Int64 = 0
+        /// 任务是否已结束。Whether the task has finished.
         var isDone: Bool = false
+        /// 任务是否已取消。Whether cancelled.
         var isCancelled: Bool = false
+        /// 任务是否失败。Whether failed.
         var isFailed: Bool = false
+        /// 是否遭遇上游内容一致性冲突。Whether integrity mismatch occurred.
         var integrityMismatch: Bool = false
+        /// 失败错误对象。Terminal error if any.
         var error: Error?
         fileprivate var currentStream: StreamingChunkDownload?
 
-        init(cacheKey: String, chunkIndex: Int, expectedLength: Int64, isPrefetch: Bool) {
+        /// 创建活跃分片任务句柄。Creates an `ActiveChunkTask`.
+        init(
+            cacheKey: String,
+            chunkIndex: Int,
+            expectedLength: Int64,
+            isPrefetch: Bool,
+            isPrecacheOwned: Bool = false
+        ) {
             self.cacheKey = cacheKey
             self.chunkIndex = chunkIndex
             self.expectedLength = expectedLength
             self.isPrefetch = isPrefetch
+            self.isPrecacheOwned = isPrecacheOwned
         }
 
+        /// 唤醒所有等待新字节的读取线程。Wakes all waiting reader threads.
         func notifyWaiters() {
             condition.lock()
             condition.broadcast()
             condition.unlock()
         }
 
+        /// 等待分片字节推进或完成通知。Waits for byte progress or task completion.
         func waitForUpdate(timeoutSeconds: TimeInterval = 2.0) {
             condition.lock()
             if !isDone {
@@ -317,6 +704,7 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
             condition.unlock()
         }
 
+        /// 取消当前分片下载并断开底层流。Cancels the chunk download and active stream.
         func cancel() {
             condition.lock()
             isCancelled = true
@@ -342,6 +730,7 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
         private let lock = NSLock()
         private var _cancelled = false
         private var _activeWorkers = 0
+        private var _singleDownload: SingleConnectionPrecacheDownload?
 
         var isCancelled: Bool {
             lock.lock()
@@ -375,6 +764,14 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
             self.onDone = onDone
         }
 
+        func setSingleDownload(_ dl: SingleConnectionPrecacheDownload?) {
+            lock.lock()
+            _singleDownload = dl
+            let alreadyCancelled = _cancelled
+            lock.unlock()
+            if alreadyCancelled { dl?.cancel() }
+        }
+
         func incrementWorkers() {
             lock.lock()
             _activeWorkers += 1
@@ -390,7 +787,10 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
         func cancel() {
             lock.lock()
             _cancelled = true
+            let dl = _singleDownload
+            _singleDownload = nil
             lock.unlock()
+            dl?.cancel()
         }
     }
 
@@ -457,9 +857,10 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
         return false
     }
 
-    /// 通过 `GET Range: bytes=0-0` 探测上游媒体元数据并在内容校验冲突时自动重置 `.part` 目录。
+    /// 通过专用 `MetadataProbeDelegate` 发起 `GET Range: bytes=0-0` 探测上游元数据（收到响应头即取消响应体防 OOM）。
     ///
-    /// Probes upstream metadata via `GET Range: bytes=0-0` and resets `.part/` on integrity conflict.
+    /// Probes upstream metadata via `GET Range: bytes=0-0`, cancelling the body immediately in
+    /// `didReceive response` to prevent OOM on `200 OK` servers, and resets `.part/` on integrity conflict.
     ///
     /// - Parameters:
     ///   - cacheDir: 缓存根目录 URL。Cache root directory URL.
@@ -488,18 +889,12 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
             timeoutSeconds: TimeInterval(config.connectTimeoutMs) / 1000.0
         )
 
-        let sem = DispatchSemaphore(value: 0)
-        var httpResp: HTTPURLResponse?
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = TimeInterval(config.connectTimeoutMs) / 1000.0
-        let session = URLSession(configuration: cfg)
-        let task = session.dataTask(with: req) { _, response, _ in
-            httpResp = response as? HTTPURLResponse
-            sem.signal()
-        }
-        task.resume()
-        _ = sem.wait(timeout: .now() + TimeInterval(config.readTimeoutMs) / 1000.0 + 2.0)
-        session.invalidateAndCancel()
+        let probeDelegate = MetadataProbeDelegate()
+        let httpResp = probeDelegate.probe(
+            request: req,
+            connectTimeoutSeconds: TimeInterval(config.connectTimeoutMs) / 1000.0,
+            readTimeoutSeconds: TimeInterval(config.readTimeoutMs) / 1000.0
+        )
 
         guard let http = httpResp, http.statusCode == 206 || http.statusCode == 200 else {
             return existing
@@ -532,7 +927,7 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
                newTotalLength: totalLength > 0 ? totalLength : nil
            )
         {
-            cancelKeyTasks(cacheKey)
+            cancelChunkWorkers(cacheKey)
             store.resetPartDir(in: cacheDir, cacheKey: cacheKey)
             let fresh = MediaCacheEntryMeta(
                 schemaVersion: MediaCacheEntryMeta.currentSchemaVersion,
@@ -580,10 +975,10 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
         return meta
     }
 
-    /// 为在线播放游标 `cursorByte` 调度当前分片与前瞻并发预取窗口，并支持 Seek 抢占取消过期预取。
+    /// 为在线播放游标 `cursorByte` 调度当前分片与前瞻并发预取窗口（先跳过已完成 `.chk` 并支持 Seek 抢占）。
     ///
     /// Schedules the active playback chunk at `cursorByte` plus lookahead prefetch chunks,
-    /// cancelling stale prefetches when playback seeks outside the active window.
+    /// skipping completed `.chk` files before checking `maxThreads` and preempting stale prefetches.
     ///
     /// - Parameters:
     ///   - cacheDir: 缓存根目录 URL。Cache root directory URL.
@@ -620,7 +1015,7 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
             if cursorChunk < prev.0 || cursorChunk > prev.1 {
                 if var map = activeChunks[cacheKey] {
                     for (idx, task) in map {
-                        if task.isPrefetch && (idx < cursorChunk || idx > windowEnd) {
+                        if task.isPrefetch && !task.isPrecacheOwned && (idx < cursorChunk || idx > windowEnd) {
                             toCancel.append(task)
                             map.removeValue(forKey: idx)
                         }
@@ -638,18 +1033,22 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
             task.cancel()
         }
 
-        _ = ensureChunkScheduled(
-            cacheDir: cacheDir,
-            cacheKey: cacheKey,
-            url: url,
-            headers: headers,
-            meta: meta,
-            chunkIndex: cursorChunk,
-            isPrefetch: false
-        )
+        let partDir = store.partDir(in: cacheDir, cacheKey: cacheKey)
+        if !store.isChunkComplete(in: partDir, chunkIndex: cursorChunk, meta: meta) {
+            _ = ensureChunkScheduled(
+                cacheDir: cacheDir,
+                cacheKey: cacheKey,
+                url: url,
+                headers: headers,
+                meta: meta,
+                chunkIndex: cursorChunk,
+                isPrefetch: false
+            )
+        }
 
         if cursorChunk + 1 <= windowEnd {
             for idx in (cursorChunk + 1)...windowEnd {
+                if store.isChunkComplete(in: partDir, chunkIndex: idx, meta: meta) { continue }
                 stateLock.lock()
                 let activeCount = activeChunks[cacheKey]?.count ?? 0
                 stateLock.unlock()
@@ -667,9 +1066,9 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
         }
     }
 
-    /// 阻塞等待分片 `chunkIndex` 中出现超过 `localOffset` 的可读字节（支持实时尾部读取）。
+    /// 阻塞等待分片 `chunkIndex` 中出现超过 `localOffset` 的可读字节（支持实时尾部读取与完整性冲突回报）。
     ///
-    /// Blocks until chunk `chunkIndex` has readable bytes past `localOffset`.
+    /// Blocks until chunk `chunkIndex` has readable bytes past `localOffset`, returning `ChunkWaitResult`.
     ///
     /// - Parameters:
     ///   - cacheDir: 缓存根目录 URL。Cache root directory URL.
@@ -680,7 +1079,7 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
     ///   - chunkIndex: 目标分片索引。Target chunk index.
     ///   - localOffset: 分片内待读取起始偏移。Local offset inside the chunk.
     ///   - isCancelled: 外部取消检查闭包。External cancellation predicate.
-    /// - Returns: `(fileURL, availableBytes)` 元组；失败或取消返回 `nil`。Tuple or `nil`.
+    /// - Returns: `ChunkWaitResult`（`.ready` / `.integrityMismatch` / `.failed`）。Wait result.
     func waitForChunkData(
         cacheDir: URL,
         cacheKey: String,
@@ -690,10 +1089,10 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
         chunkIndex: Int,
         localOffset: Int64,
         isCancelled: () -> Bool
-    ) -> (URL, Int64)? {
+    ) -> ChunkWaitResult {
         let partDir = store.partDir(in: cacheDir, cacheKey: cacheKey)
         let expectedLen = meta.expectedChunkLength(chunkIndex)
-        guard expectedLen > 0, localOffset < expectedLen else { return nil }
+        guard expectedLen > 0, localOffset < expectedLen else { return .failed }
         let fm = FileManager.default
 
         while !isCancelled() {
@@ -702,7 +1101,7 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
                let len = (attrs[.size] as? NSNumber)?.int64Value,
                len == expectedLen
             {
-                return (complete, expectedLen)
+                return .ready(complete, expectedLen)
             }
 
             let part = store.chunkPartFile(in: partDir, chunkIndex: chunkIndex)
@@ -711,7 +1110,7 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
             {
                 let avail = min(rawLen, expectedLen)
                 if avail > localOffset {
-                    return (part, avail)
+                    return .ready(part, avail)
                 }
             }
 
@@ -733,33 +1132,60 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
                    let len = (attrs[.size] as? NSNumber)?.int64Value,
                    len > localOffset
                 {
-                    return (complete, len)
+                    return .ready(complete, len)
                 }
-                return nil
+                return .failed
             }
 
             task.condition.lock()
             let done = task.isDone
+            let mismatch = task.integrityMismatch
             task.condition.unlock()
             if done {
+                if mismatch {
+                    return .integrityMismatch
+                }
                 if let attrs = try? fm.attributesOfItem(atPath: complete.path),
                    let len = (attrs[.size] as? NSNumber)?.int64Value,
                    len > localOffset
                 {
-                    return (complete, len)
+                    return .ready(complete, len)
                 }
                 if let attrs = try? fm.attributesOfItem(atPath: part.path),
                    let len = (attrs[.size] as? NSNumber)?.int64Value,
                    len > localOffset
                 {
-                    return (part, min(len, expectedLen))
+                    return .ready(part, min(len, expectedLen))
                 }
-                return nil
+                return .failed
             }
 
             task.waitForUpdate(timeoutSeconds: 1.0)
+            task.condition.lock()
+            let postDone = task.isDone
+            let postMismatch = task.integrityMismatch
+            let postFailed = task.isFailed || task.isCancelled
+            task.condition.unlock()
+            if postMismatch {
+                return .integrityMismatch
+            }
+            if postDone && postFailed {
+                if let attrs = try? fm.attributesOfItem(atPath: complete.path),
+                   let len = (attrs[.size] as? NSNumber)?.int64Value,
+                   len > localOffset
+                {
+                    return .ready(complete, len)
+                }
+                if let attrs = try? fm.attributesOfItem(atPath: part.path),
+                   let len = (attrs[.size] as? NSNumber)?.int64Value,
+                   len > localOffset
+                {
+                    return .ready(part, min(len, expectedLen))
+                }
+                return .failed
+            }
         }
-        return nil
+        return .failed
     }
 
     private func ensureChunkScheduled(
@@ -783,7 +1209,8 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
             cacheKey: cacheKey,
             chunkIndex: chunkIndex,
             expectedLength: expectedLen,
-            isPrefetch: isPrefetch
+            isPrefetch: isPrefetch,
+            isPrecacheOwned: false
         )
         var map = activeChunks[cacheKey] ?? [:]
         map[chunkIndex] = task
@@ -809,21 +1236,74 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
             self.stateLock.unlock()
 
             task.condition.lock()
+            let mismatch = task.integrityMismatch
+            task.condition.unlock()
+
+            if mismatch {
+                self.cancelPlaybackPrefetches(cacheKey)
+                self.store.resetPartDir(in: cacheDir, cacheKey: cacheKey)
+                task.condition.lock()
+                task.isDone = true
+                task.condition.broadcast()
+                task.condition.unlock()
+                return
+            }
+
+            task.condition.lock()
             task.isDone = true
             task.condition.broadcast()
             task.condition.unlock()
 
-            if !task.isCancelled && !task.isFailed && !self.hasActiveWriter(cacheKey) {
-                if self.store.tryPromoteIfComplete(
-                    in: cacheDir,
-                    cacheKey: cacheKey,
-                    hasActiveWriter: self.hasActiveWriter
-                ) {
-                    self.eviction.evictIfNeeded(
-                        in: cacheDir,
-                        config: self.configProvider(),
-                        hasActiveWriter: self.hasActiveWriter
+            if !task.isCancelled && !task.isFailed {
+                // Pump next uncached lookahead chunk within the active playback window.
+                self.stateLock.lock()
+                let window = self.playbackWindows[cacheKey]
+                self.stateLock.unlock()
+                if let window {
+                    let cfg = self.configProvider()
+                    let useSeg = HttpRangeUtils.shouldUseSegmentedDownload(
+                        config: cfg,
+                        totalLength: meta.totalLength,
+                        supportsRange: meta.supportsRange
                     )
+                    let maxThreads = useSeg ? cfg.concurrentDownloadThreads : 1
+                    let partDir = self.store.partDir(in: cacheDir, cacheKey: cacheKey)
+                    if window.0 <= window.1 {
+                        for idx in window.0...window.1 {
+                            if self.store.isChunkComplete(in: partDir, chunkIndex: idx, meta: meta) {
+                                continue
+                            }
+                            self.stateLock.lock()
+                            let alreadyActive = self.activeChunks[cacheKey]?[idx] != nil
+                            let activeCount = self.activeChunks[cacheKey]?.count ?? 0
+                            self.stateLock.unlock()
+                            if alreadyActive { continue }
+                            if activeCount >= maxThreads { break }
+                            _ = self.ensureChunkScheduled(
+                                cacheDir: cacheDir,
+                                cacheKey: cacheKey,
+                                url: url,
+                                headers: headers,
+                                meta: meta,
+                                chunkIndex: idx,
+                                isPrefetch: true
+                            )
+                        }
+                    }
+                }
+
+                if !self.hasActiveWriter(cacheKey) {
+                    if self.store.tryPromoteIfComplete(
+                        in: cacheDir,
+                        cacheKey: cacheKey,
+                        hasActiveWriter: self.hasActiveWriter
+                    ) {
+                        self.eviction.evictIfNeeded(
+                            in: cacheDir,
+                            config: self.configProvider(),
+                            hasActiveWriter: self.hasActiveWriter
+                        )
+                    }
                 }
             }
         }
@@ -927,8 +1407,10 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
             if task.isCancelled || res.cancelled { return false }
 
             if res.integrityMismatch {
+                task.condition.lock()
                 task.integrityMismatch = true
                 task.isFailed = true
+                task.condition.unlock()
                 return false
             }
 
@@ -1001,7 +1483,8 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
         if let complete = store.findCompleteFile(
             in: cacheDir,
             cacheKey: cacheKey,
-            maxCacheAgeMs: config.maxCacheAgeMs
+            maxCacheAgeMs: config.maxCacheAgeMs,
+            isPinned: eviction.pinRegistry.isPinned
         ) {
             let size = CacheEvictionManager.computeSize(of: complete)
             emitProgress(
@@ -1134,7 +1617,12 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
                 return
             }
 
-            if job.isCancelled || meta.totalLength <= 0 || meta.totalLength > effectiveSingleCap {
+            if job.isCancelled || meta.totalLength > effectiveSingleCap {
+                return
+            }
+
+            if meta.totalLength <= 0 || !meta.supportsRange {
+                executeSingleConnectionPrecache(job: job, meta: meta, config: effectiveConfig)
                 return
             }
 
@@ -1242,21 +1730,30 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
                         self.stateLock.lock()
                         if let existingTask = self.activeChunks[job.cacheKey]?[chunkIdx] {
                             self.stateLock.unlock()
+                            let bytesBefore = self.store.existingChunkBytes(in: partDir, chunkIndex: chunkIdx, meta: meta)
                             while !existingTask.isDone && !job.isCancelled {
                                 existingTask.waitForUpdate(timeoutSeconds: 0.5)
                             }
-                            if self.store.isChunkComplete(in: partDir, chunkIndex: chunkIdx, meta: meta) {
-                                progressLock.lock()
-                                completedSegments += 1
-                                progressLock.unlock()
+                            let bytesAfter = self.store.existingChunkBytes(in: partDir, chunkIndex: chunkIdx, meta: meta)
+                            let delta = max(0, min(bytesAfter, limit) - min(bytesBefore, limit))
+                            progressLock.lock()
+                            if delta > 0 {
+                                cachedBytes += delta
+                                downloadedSinceStart += delta
                             }
+                            if self.store.isChunkComplete(in: partDir, chunkIndex: chunkIdx, meta: meta) {
+                                completedSegments += 1
+                            }
+                            progressLock.unlock()
+                            maybeEmit(state: .downloading, force: true)
                             continue
                         }
                         let task = ActiveChunkTask(
                             cacheKey: job.cacheKey,
                             chunkIndex: chunkIdx,
                             expectedLength: expected,
-                            isPrefetch: true
+                            isPrefetch: true,
+                            isPrecacheOwned: true
                         )
                         var map = self.activeChunks[job.cacheKey] ?? [:]
                         map[chunkIdx] = task
@@ -1316,7 +1813,7 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
 
             if integrityMismatch && !job.isCancelled {
                 integrityRetries += 1
-                cancelKeyTasks(job.cacheKey)
+                cancelChunkWorkers(job.cacheKey)
                 store.resetPartDir(in: job.cacheDir, cacheKey: job.cacheKey)
                 continue
             }
@@ -1349,6 +1846,206 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
             maybeEmit(state: finalState, force: true, errorMsg: failureMessage)
             return
         }
+    }
+
+    private func executeSingleConnectionPrecache(
+        job: PrecacheJob,
+        meta: MediaCacheEntryMeta,
+        config: CacheConfig
+    ) {
+        let partDir = store.ensureV2PartDir(in: job.cacheDir, cacheKey: job.cacheKey)
+        let targetFile = store.chunkPartFile(in: partDir, chunkIndex: 0)
+        var attempt = 0
+        let startedAt = Date()
+        var lastEmit: Date = .distantPast
+
+        job.incrementWorkers()
+        defer {
+            job.setSingleDownload(nil)
+            job.decrementWorkers()
+        }
+
+        while !job.isCancelled {
+            let request = HttpRangeUtils.buildRequest(
+                url: job.url,
+                defaultHeaders: config.defaultHeaders,
+                sourceHeaders: job.headers,
+                rangeHeader: nil,
+                timeoutSeconds: TimeInterval(config.connectTimeoutMs) / 1000.0
+            )
+            let dl = SingleConnectionPrecacheDownload(
+                targetFileURL: targetFile,
+                maxSingleFileBytes: config.maxSingleFileBytes,
+                preloadBytes: job.preloadBytes
+            ) { [weak self] written in
+                let now = Date()
+                guard now.timeIntervalSince(lastEmit) >= 0.15 else { return }
+                lastEmit = now
+                let elapsed = max(0.05, now.timeIntervalSince(startedAt))
+                self?.emitProgress(
+                    CacheProgressData(
+                        url: job.url.absoluteString,
+                        cacheKey: job.cacheKey,
+                        state: .downloading,
+                        cachedBytes: written,
+                        totalBytes: meta.totalLength > 0 ? meta.totalLength : nil,
+                        completedSegments: 0,
+                        totalSegments: meta.totalLength > 0 ? 1 : nil,
+                        activeThreads: 1,
+                        bytesPerSecond: Double(written) / elapsed,
+                        errorMessage: nil
+                    )
+                )
+            }
+            job.setSingleDownload(dl)
+            let res = dl.execute(
+                request: request,
+                readTimeoutSeconds: TimeInterval(config.readTimeoutMs) / 1000.0
+            )
+            job.setSingleDownload(nil)
+
+            if job.isCancelled || res.cancelled {
+                return
+            }
+            if res.exceededLimit {
+                store.removeCache(in: job.cacheDir, cacheKey: job.cacheKey)
+                return
+            }
+
+            let isRetryable = HttpRangeUtils.isRetryableStatusCode(res.statusCode)
+                || (res.error != nil && HttpRangeUtils.isRetryableError(res.error!))
+            if (res.statusCode != 200 && res.statusCode != 206) || res.error != nil {
+                if isRetryable && attempt < config.maxRetryCount {
+                    attempt += 1
+                    let delay = HttpRangeUtils.computeBackoffSeconds(
+                        baseDelayMs: config.retryBaseDelayMs,
+                        attempt: attempt
+                    )
+                    if delay > 0 { Thread.sleep(forTimeInterval: delay) }
+                    continue
+                }
+                emitProgress(
+                    CacheProgressData(
+                        url: job.url.absoluteString,
+                        cacheKey: job.cacheKey,
+                        state: res.writtenBytes > 0 ? .partial : .notCached,
+                        cachedBytes: res.writtenBytes,
+                        totalBytes: meta.totalLength > 0 ? meta.totalLength : nil,
+                        completedSegments: 0,
+                        totalSegments: meta.totalLength > 0 ? 1 : nil,
+                        activeThreads: 0,
+                        bytesPerSecond: 0,
+                        errorMessage: res.error?.localizedDescription ?? "HTTP \(res.statusCode)"
+                    )
+                )
+                return
+            }
+
+            let isFullDownload = (job.preloadBytes == nil || job.preloadBytes! <= 0)
+                && res.writtenBytes > 0
+                && (meta.totalLength <= 0 || res.writtenBytes >= meta.totalLength)
+
+            if isFullDownload {
+                let nowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
+                let finalMeta = MediaCacheEntryMeta(
+                    schemaVersion: MediaCacheEntryMeta.currentSchemaVersion,
+                    url: meta.url,
+                    totalLength: res.writtenBytes,
+                    chunkSize: res.writtenBytes,
+                    chunkCount: 1,
+                    contentType: meta.contentType,
+                    ext: meta.ext,
+                    etag: meta.etag,
+                    lastModified: meta.lastModified,
+                    supportsRange: false,
+                    createdAtMs: meta.createdAtMs,
+                    updatedAtMs: nowMs
+                )
+                finalMeta.write(to: partDir)
+                _ = store.finalizeChunk(in: partDir, chunkIndex: 0, expectedLength: res.writtenBytes)
+                _ = store.tryPromoteIfComplete(
+                    in: job.cacheDir,
+                    cacheKey: job.cacheKey,
+                    hasActiveWriter: hasActiveChunkWriter
+                )
+                eviction.evictIfNeeded(
+                    in: job.cacheDir,
+                    config: config,
+                    hasActiveWriter: hasActiveChunkWriter
+                )
+                emitProgress(
+                    CacheProgressData(
+                        url: job.url.absoluteString,
+                        cacheKey: job.cacheKey,
+                        state: .complete,
+                        cachedBytes: res.writtenBytes,
+                        totalBytes: res.writtenBytes,
+                        completedSegments: 1,
+                        totalSegments: 1,
+                        activeThreads: 0,
+                        bytesPerSecond: 0,
+                        errorMessage: nil
+                    )
+                )
+            } else {
+                eviction.evictIfNeeded(
+                    in: job.cacheDir,
+                    config: config,
+                    hasActiveWriter: hasActiveChunkWriter
+                )
+                emitProgress(
+                    CacheProgressData(
+                        url: job.url.absoluteString,
+                        cacheKey: job.cacheKey,
+                        state: res.writtenBytes > 0 ? .partial : .notCached,
+                        cachedBytes: res.writtenBytes,
+                        totalBytes: meta.totalLength > 0 ? meta.totalLength : nil,
+                        completedSegments: 0,
+                        totalSegments: 1,
+                        activeThreads: 0,
+                        bytesPerSecond: 0,
+                        errorMessage: nil
+                    )
+                )
+            }
+            return
+        }
+    }
+
+    /// 仅取消指定 `cacheKey` 归属在线播放的分片预取任务（绝不误杀独立的后台 `precache` 任务）。
+    ///
+    /// Cancels only playback-owned chunk tasks for `cacheKey`, leaving standalone precaches intact.
+    ///
+    /// - Parameter cacheKey: 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+    func cancelPlaybackPrefetches(_ cacheKey: String) {
+        stateLock.lock()
+        playbackWindows.removeValue(forKey: cacheKey)
+        var toCancel: [ActiveChunkTask] = []
+        if var map = activeChunks[cacheKey] {
+            for (idx, task) in map where !task.isPrecacheOwned {
+                toCancel.append(task)
+                map.removeValue(forKey: idx)
+            }
+            activeChunks[cacheKey] = map.isEmpty ? nil : map
+        }
+        stateLock.unlock()
+
+        for task in toCancel {
+            task.cancel()
+        }
+    }
+
+    /// 仅取消指定 `cacheKey` 的全部活跃分片工作任务（不取消外层协调中的预加载任务）。
+    ///
+    /// Cancels all active chunk workers for `cacheKey` without cancelling the active precache job.
+    ///
+    /// - Parameter cacheKey: 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+    func cancelChunkWorkers(_ cacheKey: String) {
+        stateLock.lock()
+        playbackWindows.removeValue(forKey: cacheKey)
+        let tasks = activeChunks.removeValue(forKey: cacheKey)?.values.map { $0 } ?? []
+        stateLock.unlock()
+        for t in tasks { t.cancel() }
     }
 
     /// 取消指定 `cacheKey` 对应的全部活跃分片下载与预加载任务。

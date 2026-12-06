@@ -11,7 +11,7 @@ import java.io.File
  * @property pinRegistry 线程安全的引用计数固定注册表。Thread-safe reference-counted pin registry.
  */
 internal class CacheEvictionManager(
-    private val pinRegistry: CachePinRegistry,
+    internal val pinRegistry: CachePinRegistry,
 ) {
     private data class EvictCandidate(
         val key: String,
