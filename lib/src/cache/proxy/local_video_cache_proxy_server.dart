@@ -1194,28 +1194,30 @@ class LocalVideoCacheProxyServer {
     final result = <_SparseSlice>[];
     final chunkSize = meta?.chunkSize ?? configProvider().segmentSizeBytes;
 
-    await for (final entity in partDir.list(followLinks: false)) {
-      if (entity is! File) continue;
-      final name = CacheEvictionManager.basename(entity.path);
-      int? start;
-      if (name.endsWith('.chk')) {
-        final idx = int.tryParse(name.substring(0, name.length - '.chk'.length));
-        if (idx != null && idx >= 0) start = idx * chunkSize;
-      } else if (name.endsWith('.chk.part')) {
-        final idx = int.tryParse(name.substring(0, name.length - '.chk.part'.length));
-        if (idx != null && idx >= 0) start = idx * chunkSize;
-      } else if (name.endsWith('.slice')) {
-        final off = int.tryParse(name.substring(0, name.length - '.slice'.length));
-        if (off != null && off >= 0) start = off;
-      }
-      if (start == null) continue;
-      try {
-        final len = await entity.length();
-        if (len > 0) {
-          result.add(_SparseSlice(start: start, length: len, file: entity));
+    try {
+      await for (final entity in partDir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = CacheEvictionManager.basename(entity.path);
+        int? start;
+        if (name.endsWith('.chk')) {
+          final idx = int.tryParse(name.substring(0, name.length - '.chk'.length));
+          if (idx != null && idx >= 0) start = idx * chunkSize;
+        } else if (name.endsWith('.chk.part')) {
+          final idx = int.tryParse(name.substring(0, name.length - '.chk.part'.length));
+          if (idx != null && idx >= 0) start = idx * chunkSize;
+        } else if (name.endsWith('.slice')) {
+          final off = int.tryParse(name.substring(0, name.length - '.slice'.length));
+          if (off != null && off >= 0) start = off;
         }
-      } catch (_) {}
-    }
+        if (start == null) continue;
+        try {
+          final len = await entity.length();
+          if (len > 0) {
+            result.add(_SparseSlice(start: start, length: len, file: entity));
+          }
+        } catch (_) {}
+      }
+    } on FileSystemException catch (_) {}
 
     result.sort((a, b) {
       final cmp = a.start.compareTo(b.start);

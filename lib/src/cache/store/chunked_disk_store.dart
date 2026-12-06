@@ -82,19 +82,21 @@ class ChunkedDiskStore {
     final dir = Directory(cacheDir);
     if (!await dir.exists()) return null;
     final prefix = '$cacheKey.';
-    await for (final entity in dir.list(followLinks: false)) {
-      if (entity is! File) continue;
-      final name = CacheEvictionManager.basename(entity.path);
-      if (!name.startsWith(prefix)) continue;
-      if (_isNonCompleteArtifact(name)) continue;
-      final valid = await _validateCompleteCandidate(
-        entity,
-        cacheKey,
-        maxCacheAge: maxCacheAge,
-        isPinned: isPinned,
-      );
-      if (valid != null) return valid;
-    }
+    try {
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = CacheEvictionManager.basename(entity.path);
+        if (!name.startsWith(prefix)) continue;
+        if (_isNonCompleteArtifact(name)) continue;
+        final valid = await _validateCompleteCandidate(
+          entity,
+          cacheKey,
+          maxCacheAge: maxCacheAge,
+          isPinned: isPinned,
+        );
+        if (valid != null) return valid;
+      }
+    } on FileSystemException catch (_) {}
     return null;
   }
 
@@ -198,13 +200,15 @@ class ChunkedDiskStore {
           }
         }
         if (!needsMigrationReset) {
-          await for (final entity in dir.list(followLinks: false)) {
-            final name = CacheEvictionManager.basename(entity.path);
-            if (name.endsWith('.seg')) {
-              needsMigrationReset = true;
-              break;
+          try {
+            await for (final entity in dir.list(followLinks: false)) {
+              final name = CacheEvictionManager.basename(entity.path);
+              if (name.endsWith('.seg')) {
+                needsMigrationReset = true;
+                break;
+              }
             }
-          }
+          } on FileSystemException catch (_) {}
         }
         if (needsMigrationReset) {
           try {
@@ -555,14 +559,16 @@ class ChunkedDiskStore {
     final dir = Directory(cacheDir);
     if (!await dir.exists()) return;
     await withKeyLock(cacheKey, () async {
-      await for (final entity in dir.list(followLinks: false)) {
-        final name = CacheEvictionManager.basename(entity.path);
-        if (name == '$cacheKey.part' || name.startsWith('$cacheKey.')) {
-          try {
-            await entity.delete(recursive: true);
-          } catch (_) {}
+      try {
+        await for (final entity in dir.list(followLinks: false)) {
+          final name = CacheEvictionManager.basename(entity.path);
+          if (name == '$cacheKey.part' || name.startsWith('$cacheKey.')) {
+            try {
+              await entity.delete(recursive: true);
+            } catch (_) {}
+          }
         }
-      }
+      } on FileSystemException catch (_) {}
     });
   }
 }

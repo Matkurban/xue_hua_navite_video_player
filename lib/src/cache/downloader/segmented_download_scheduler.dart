@@ -230,6 +230,12 @@ class SegmentedDownloadScheduler {
   /// 等待队列中的预加载任务表。
   final Queue<_PrecacheJob> _pendingPrecaches = Queue<_PrecacheJob>();
 
+  /// 调度器是否已销毁（防止销毁后继续触发落盘、晋升或淘汰）。
+  bool _disposed = false;
+
+  /// 所有进行中的后台分片与预加载异步任务集合（供 `dispose()` 等待安全收敛）。
+  final Set<Future<void>> _inFlightWorkers = <Future<void>>{};
+
   /// 创建多线程分片下载调度器实例。
   ///
   /// Creates a [SegmentedDownloadScheduler].
@@ -662,6 +668,7 @@ class SegmentedDownloadScheduler {
     required int chunkIndex,
     required bool isPrefetch,
   }) {
+    if (_disposed) return null;
     final keyMap = _activeChunks.putIfAbsent(cacheKey, () => <int, _ActiveChunkTask>{});
     final existing = keyMap[chunkIndex];
     if (existing != null) return existing;
@@ -678,79 +685,101 @@ class SegmentedDownloadScheduler {
     );
     keyMap[chunkIndex] = task;
 
-    unawaited(
-      _runChunkWorker(
-        task: task,
-        cacheDir: cacheDir,
-        url: url,
-        headers: headers,
-        meta: meta,
-      ).whenComplete(() async {
-        final map = _activeChunks[cacheKey];
-        if (map != null && identical(map[chunkIndex], task)) {
-          map.remove(chunkIndex);
-          if (map.isEmpty) {
-            _activeChunks.remove(cacheKey);
+    late final Future<void> workerFuture;
+    workerFuture = () async {
+      try {
+        await _runChunkWorker(
+          task: task,
+          cacheDir: cacheDir,
+          url: url,
+          headers: headers,
+          meta: meta,
+        );
+      } catch (_) {
+        // Swallow unexpected errors so background workers never crash the host zone.
+      } finally {
+        try {
+          final map = _activeChunks[cacheKey];
+          if (map != null && identical(map[chunkIndex], task)) {
+            map.remove(chunkIndex);
+            if (map.isEmpty) {
+              _activeChunks.remove(cacheKey);
+            }
           }
-        }
-        if (task.error is CacheIntegrityMismatchException) {
-          cancelPlaybackChunks(cacheKey);
-          await store.resetPartDir(cacheDir, cacheKey);
+          if (_disposed) {
+            task.isDone = true;
+            task.notifyWaiters();
+            return;
+          }
+          if (task.error is CacheIntegrityMismatchException) {
+            cancelPlaybackChunks(cacheKey);
+            await store.resetPartDir(cacheDir, cacheKey);
+            task.isDone = true;
+            task.notifyWaiters();
+            return;
+          }
           task.isDone = true;
           task.notifyWaiters();
-          return;
-        }
-        task.isDone = true;
-        task.notifyWaiters();
 
-        if (!task.isCancelled && !task.isFailed) {
-          // Pump next uncached lookahead chunk within the active playback window.
-          final window = _playbackWindows[cacheKey];
-          if (window != null) {
-            final (winStart, winEnd) = window;
-            final config = configProvider();
-            final useSeg = HttpRangeUtils.shouldUseSegmentedDownload(
-              config: config,
-              totalLength: meta.totalLength,
-              supportsRange: meta.supportsRange,
-            );
-            final maxThreads = useSeg ? config.concurrentDownloadThreads : 1;
-            final partDir = ChunkedDiskStore.partDirectory(cacheDir, cacheKey);
-            for (var idx = winStart; idx <= winEnd; idx++) {
-              if (_isChunkCompleteSync(partDir, idx, meta)) continue;
-              if (_activeChunks[cacheKey]?.containsKey(idx) == true) continue;
-              final activeCount = _activeChunks[cacheKey]?.length ?? 0;
-              if (activeCount >= maxThreads) break;
-              _ensureChunkScheduled(
+          if (!task.isCancelled && !task.isFailed) {
+            if (_disposed) return;
+            // Pump next uncached lookahead chunk within the active playback window.
+            final window = _playbackWindows[cacheKey];
+            if (window != null) {
+              final (winStart, winEnd) = window;
+              final config = configProvider();
+              final useSeg = HttpRangeUtils.shouldUseSegmentedDownload(
+                config: config,
+                totalLength: meta.totalLength,
+                supportsRange: meta.supportsRange,
+              );
+              final maxThreads = useSeg ? config.concurrentDownloadThreads : 1;
+              final partDir = ChunkedDiskStore.partDirectory(cacheDir, cacheKey);
+              for (var idx = winStart; idx <= winEnd; idx++) {
+                if (_disposed) return;
+                if (_isChunkCompleteSync(partDir, idx, meta)) continue;
+                if (_activeChunks[cacheKey]?.containsKey(idx) == true) continue;
+                final activeCount = _activeChunks[cacheKey]?.length ?? 0;
+                if (activeCount >= maxThreads) break;
+                _ensureChunkScheduled(
+                  cacheDir: cacheDir,
+                  cacheKey: cacheKey,
+                  url: url,
+                  headers: headers,
+                  meta: meta,
+                  chunkIndex: idx,
+                  isPrefetch: true,
+                );
+              }
+            }
+
+            if (_disposed) return;
+            // Try atomic promotion once no writers remain for this key.
+            if (!hasActiveWriter(cacheKey)) {
+              final promoted = await store.tryPromoteIfComplete(
                 cacheDir: cacheDir,
                 cacheKey: cacheKey,
-                url: url,
-                headers: headers,
-                meta: meta,
-                chunkIndex: idx,
-                isPrefetch: true,
-              );
-            }
-          }
-
-          // Try atomic promotion once no writers remain for this key.
-          if (!hasActiveWriter(cacheKey)) {
-            final promoted = await store.tryPromoteIfComplete(
-              cacheDir: cacheDir,
-              cacheKey: cacheKey,
-              hasActiveWriter: hasActiveWriter,
-            );
-            if (promoted) {
-              await eviction.evictIfNeeded(
-                cacheDir,
-                configProvider(),
                 hasActiveWriter: hasActiveWriter,
               );
+              if (promoted && !_disposed) {
+                await eviction.evictIfNeeded(
+                  cacheDir,
+                  configProvider(),
+                  hasActiveWriter: hasActiveWriter,
+                );
+              }
             }
           }
+        } catch (_) {
+          task.isDone = true;
+          task.notifyWaiters();
+        } finally {
+          _inFlightWorkers.remove(workerFuture);
         }
-      }),
-    );
+      }
+    }();
+    _inFlightWorkers.add(workerFuture);
+    unawaited(workerFuture);
     return task;
   }
 
@@ -1063,25 +1092,36 @@ class SegmentedDownloadScheduler {
   }
 
   void _pumpPrecacheQueue() {
+    if (_disposed) return;
     final maxConcurrent = configProvider().maxConcurrentPrecacheTasks;
-    while (_activePrecaches.length < maxConcurrent && _pendingPrecaches.isNotEmpty) {
+    while (!_disposed && _activePrecaches.length < maxConcurrent && _pendingPrecaches.isNotEmpty) {
       final job = _pendingPrecaches.removeFirst();
       if (job.cancelled) {
         if (!job.completer.isCompleted) job.completer.complete();
         continue;
       }
       _activePrecaches[job.cacheKey] = job;
-      unawaited(
-        _executePrecacheJob(job).whenComplete(() {
+      late final Future<void> jobFuture;
+      jobFuture = () async {
+        try {
+          await _executePrecacheJob(job);
+        } catch (_) {
+          // Swallow unexpected errors so background precache jobs never crash the host zone.
+        } finally {
           if (identical(_activePrecaches[job.cacheKey], job)) {
             _activePrecaches.remove(job.cacheKey);
           }
           if (!job.completer.isCompleted) {
             job.completer.complete();
           }
-          _pumpPrecacheQueue();
-        }),
-      );
+          _inFlightWorkers.remove(jobFuture);
+          if (!_disposed) {
+            _pumpPrecacheQueue();
+          }
+        }
+      }();
+      _inFlightWorkers.add(jobFuture);
+      unawaited(jobFuture);
     }
   }
 
@@ -1690,11 +1730,17 @@ class SegmentedDownloadScheduler {
   ///
   /// Cancels all active tasks and closes the progress stream on disposal.
   Future<void> dispose() async {
+    _disposed = true;
     cancelAllPrecaches();
     for (final key in List<String>.of(_activeChunks.keys)) {
       cancelKeyTasks(key);
     }
     _playbackWindows.clear();
+    if (_inFlightWorkers.isNotEmpty) {
+      await Future.wait<void>(
+        List<Future<void>>.of(_inFlightWorkers),
+      ).catchError((_) => <void>[]);
+    }
     if (!_progressController.isClosed) {
       await _progressController.close();
     }

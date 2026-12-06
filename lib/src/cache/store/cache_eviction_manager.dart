@@ -148,22 +148,24 @@ class CacheEvictionManager {
     final now = DateTime.now();
     var freedBytes = 0;
 
-    await for (final entity in dir.list(followLinks: false)) {
-      final name = basename(entity.path);
-      if (isTempArtifactName(name)) continue;
+    try {
+      await for (final entity in dir.list(followLinks: false)) {
+        final name = basename(entity.path);
+        if (isTempArtifactName(name)) continue;
 
-      final key = extractKeyFromEntryName(name);
-      if (key == null) continue;
-      if (pinRegistry.isPinned(key) || hasActiveWriter(key)) continue;
+        final key = extractKeyFromEntryName(name);
+        if (key == null) continue;
+        if (pinRegistry.isPinned(key) || hasActiveWriter(key)) continue;
 
-      try {
-        final stat = await entity.stat();
-        if (!isExpired(stat.modified, maxAge, now: now)) continue;
-        final size = entity is Directory ? await directoryByteSize(entity) : stat.size;
-        await entity.delete(recursive: true);
-        freedBytes += size;
-      } catch (_) {}
-    }
+        try {
+          final stat = await entity.stat();
+          if (!isExpired(stat.modified, maxAge, now: now)) continue;
+          final size = entity is Directory ? await directoryByteSize(entity) : stat.size;
+          await entity.delete(recursive: true);
+          freedBytes += size;
+        } catch (_) {}
+      }
+    } on FileSystemException catch (_) {}
 
     return freedBytes;
   }
@@ -190,62 +192,64 @@ class CacheEvictionManager {
     final candidates = <_EvictCandidate>[];
     var totalBytes = 0;
 
-    await for (final entity in dir.list(followLinks: false)) {
-      final name = basename(entity.path);
+    try {
+      await for (final entity in dir.list(followLinks: false)) {
+        final name = basename(entity.path);
 
-      // Garbage-collect orphaned temp/promoting files that have no active writer.
-      if (isTempArtifactName(name)) {
-        final tmpKey = extractKeyFromEntryName(name);
-        if (tmpKey == null || !hasActiveWriter(tmpKey)) {
-          try {
+        // Garbage-collect orphaned temp/promoting files that have no active writer.
+        if (isTempArtifactName(name)) {
+          final tmpKey = extractKeyFromEntryName(name);
+          if (tmpKey == null || !hasActiveWriter(tmpKey)) {
+            try {
+              final stat = await entity.stat();
+              if (now.difference(stat.modified) > const Duration(seconds: 30)) {
+                await entity.delete(recursive: true);
+              }
+            } catch (_) {}
+          }
+          continue;
+        }
+
+        final key = extractKeyFromEntryName(name);
+        if (key == null) continue;
+
+        try {
+          if (entity is File) {
             final stat = await entity.stat();
-            if (now.difference(stat.modified) > const Duration(seconds: 30)) {
-              await entity.delete(recursive: true);
+            if (maxAge != null &&
+                isExpired(stat.modified, maxAge, now: now) &&
+                !pinRegistry.isPinned(key) &&
+                !hasActiveWriter(key)) {
+              await entity.delete();
+              continue;
             }
-          } catch (_) {}
-        }
-        continue;
+            totalBytes += stat.size;
+            candidates.add(
+              _EvictCandidate(
+                key: key,
+                entity: entity,
+                byteSize: stat.size,
+                lastModified: stat.modified,
+              ),
+            );
+          } else if (entity is Directory && name.endsWith('.part')) {
+            final stat = await entity.stat();
+            final size = await directoryByteSize(entity);
+            if (maxAge != null &&
+                isExpired(stat.modified, maxAge, now: now) &&
+                !pinRegistry.isPinned(key) &&
+                !hasActiveWriter(key)) {
+              await entity.delete(recursive: true);
+              continue;
+            }
+            totalBytes += size;
+            candidates.add(
+              _EvictCandidate(key: key, entity: entity, byteSize: size, lastModified: stat.modified),
+            );
+          }
+        } catch (_) {}
       }
-
-      final key = extractKeyFromEntryName(name);
-      if (key == null) continue;
-
-      try {
-        if (entity is File) {
-          final stat = await entity.stat();
-          if (maxAge != null &&
-              isExpired(stat.modified, maxAge, now: now) &&
-              !pinRegistry.isPinned(key) &&
-              !hasActiveWriter(key)) {
-            await entity.delete();
-            continue;
-          }
-          totalBytes += stat.size;
-          candidates.add(
-            _EvictCandidate(
-              key: key,
-              entity: entity,
-              byteSize: stat.size,
-              lastModified: stat.modified,
-            ),
-          );
-        } else if (entity is Directory && name.endsWith('.part')) {
-          final stat = await entity.stat();
-          final size = await directoryByteSize(entity);
-          if (maxAge != null &&
-              isExpired(stat.modified, maxAge, now: now) &&
-              !pinRegistry.isPinned(key) &&
-              !hasActiveWriter(key)) {
-            await entity.delete(recursive: true);
-            continue;
-          }
-          totalBytes += size;
-          candidates.add(
-            _EvictCandidate(key: key, entity: entity, byteSize: size, lastModified: stat.modified),
-          );
-        }
-      } catch (_) {}
-    }
+    } on FileSystemException catch (_) {}
 
     if (totalBytes <= maxBytes) return;
 

@@ -427,16 +427,18 @@ class LocalVideoCacheEngine {
     final cacheDir = await resolveCacheDir();
     final dir = Directory(cacheDir);
     if (!await dir.exists()) return;
-    await for (final entity in dir.list(followLinks: false)) {
-      final name = CacheEvictionManager.basename(entity.path);
-      final key = CacheEvictionManager.extractKeyFromEntryName(name);
-      if (key != null && _pinRegistry.isPinned(key)) {
-        continue;
+    try {
+      await for (final entity in dir.list(followLinks: false)) {
+        final name = CacheEvictionManager.basename(entity.path);
+        final key = CacheEvictionManager.extractKeyFromEntryName(name);
+        if (key != null && _pinRegistry.isPinned(key)) {
+          continue;
+        }
+        try {
+          await entity.delete(recursive: true);
+        } catch (_) {}
       }
-      try {
-        await entity.delete(recursive: true);
-      } catch (_) {}
-    }
+    } on FileSystemException catch (_) {}
   }
 
   /// 清理所有超过 `config.maxCacheAge` 且未被固定的过期缓存条目，返回释放的总字节数。
