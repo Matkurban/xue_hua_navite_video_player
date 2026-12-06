@@ -28,7 +28,7 @@ dependencies:
   material_ui: ^1.12.0
   ffi: ^2.2.0
   code_assets: ^2.2.0
-  hooks: ^2.0.0
+  hooks: ^2.2.0
   objective_c: ^9.6.4
   jni: ^1.2.1
   meta: ^1.19.0
