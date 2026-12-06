@@ -273,7 +273,7 @@ final class MediaCacheManager: @unchecked Sendable {
     /// - Parameter cacheKey: 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
     func cancelPrecache(cacheKey: String) {
         if !cacheKey.isEmpty {
-            scheduler.cancelKeyTasks(cacheKey)
+            scheduler.cancelPrecacheTasks(cacheKey)
         }
     }
 
@@ -303,7 +303,9 @@ final class MediaCacheManager: @unchecked Sendable {
     ///   - cacheKey: 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
     ///   - cacheDir: 可选缓存根目录路径。Optional cache root directory path.
     func removeCacheSync(cacheKey: String, cacheDir: String? = nil) {
-        cancelPrecache(cacheKey: cacheKey)
+        if !cacheKey.isEmpty {
+            scheduler.cancelKeyTasks(cacheKey)
+        }
         let dir = resolveCacheDir(overrideDir: cacheDir)
         diskStore.removeCache(in: dir, cacheKey: cacheKey)
     }

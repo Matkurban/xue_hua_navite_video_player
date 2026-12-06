@@ -64,6 +64,7 @@ internal class SegmentedDownloadScheduler(
         val chunkIndex: Int,
         val expectedLength: Long,
         val isPrefetch: Boolean,
+        val isPrecacheOwned: Boolean = false,
     ) {
         private val waitLock = ReentrantLock()
         private val updatedCondition = waitLock.newCondition()
@@ -335,7 +336,7 @@ internal class SegmentedDownloadScheduler(
                 val map = activeChunks[cacheKey]
                 if (map != null) {
                     for ((idx, task) in map.entries.toList()) {
-                        if (task.isPrefetch && (idx < cursorChunk || idx > windowEnd)) {
+                        if (task.isPrefetch && !task.isPrecacheOwned && (idx < cursorChunk || idx > windowEnd)) {
                             task.cancel()
                             map.remove(idx, task)
                         }
@@ -940,7 +941,7 @@ internal class SegmentedDownloadScheduler(
                                 continue
                             }
 
-                            val task = ActiveChunkTask(job.cacheKey, chunkIdx, expected, isPrefetch = true)
+                            val task = ActiveChunkTask(job.cacheKey, chunkIdx, expected, isPrefetch = true, isPrecacheOwned = true)
                             if (keyMap.putIfAbsent(chunkIdx, task) != null) continue
                             job.activeWorkers.incrementAndGet()
                             try {
@@ -1022,118 +1023,215 @@ internal class SegmentedDownloadScheduler(
         val partDir = store.ensureV2PartDir(job.cacheDir, job.cacheKey)
         val singleFile = store.chunkPartFile(partDir, 0)
         val mergedHeaders = HttpRangeUtils.mergeHeaders(config.defaultHeaders, job.headers)
-        var conn: HttpURLConnection? = null
         job.activeWorkers.incrementAndGet()
         val startedAtMs = System.currentTimeMillis()
         var written = 0L
-        var exceededLimit = false
+        var attempt = 0
+        var lastErrorMsg: String? = null
 
         try {
-            conn = HttpRangeUtils.openConnectionFollowingRedirects(
-                url = job.url,
-                headers = mergedHeaders,
-                rangeHeader = null,
-                connectTimeoutMs = config.connectTimeoutMs,
-                readTimeoutMs = config.readTimeoutMs,
-            )
-            job.singleConnections.add(conn)
-            val code = conn.responseCode
-            if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL) return
-
-            val effectiveCap = if (job.preloadBytes != null && job.preloadBytes > 0L) {
-                min(job.preloadBytes, config.maxSingleFileBytes)
-            } else {
-                config.maxSingleFileBytes
-            }
-            val buf = ByteArray(32 * 1024)
-            var lastEmit = 0L
-
-            RandomAccessFile(singleFile, "rw").use { raf ->
-                raf.setLength(0L)
-                conn.inputStream.use { input ->
-                    while (!job.cancelled.get()) {
-                        val read = input.read(buf)
-                        if (read <= 0) break
-                        if (written + read > config.maxSingleFileBytes) {
-                            exceededLimit = true
-                            break
+            while (!job.cancelled.get()) {
+                var conn: HttpURLConnection? = null
+                var exceededLimit = false
+                written = 0L
+                try {
+                    conn = HttpRangeUtils.openConnectionFollowingRedirects(
+                        url = job.url,
+                        headers = mergedHeaders,
+                        rangeHeader = null,
+                        connectTimeoutMs = config.connectTimeoutMs,
+                        readTimeoutMs = config.readTimeoutMs,
+                    )
+                    job.singleConnections.add(conn)
+                    val code = conn.responseCode
+                    if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL) {
+                        lastErrorMsg = "HTTP $code"
+                        if (HttpRangeUtils.isRetryableStatusCode(code) && attempt < config.maxRetryCount) {
+                            attempt++
+                            sleepBackoff(config.retryBaseDelayMs, attempt)
+                            continue
                         }
-                        val remaining = effectiveCap - written
-                        if (remaining <= 0L) break
-                        val toWrite = min(read.toLong(), remaining).toInt()
-                        raf.write(buf, 0, toWrite)
-                        written += toWrite.toLong()
-
-                        val now = System.currentTimeMillis()
-                        if (now - lastEmit >= 150L) {
-                            lastEmit = now
-                            val elapsedSec = max(0.05, (now - startedAtMs) / 1000.0)
-                            emitProgress(
-                                CacheProgressData(
-                                    url = job.url,
-                                    cacheKey = job.cacheKey,
-                                    state = NativeCacheState.DOWNLOADING,
-                                    cachedBytes = written,
-                                    totalBytes = meta.totalLength.takeIf { it > 0L },
-                                    completedSegments = 0L,
-                                    totalSegments = if (meta.totalLength > 0L) 1L else null,
-                                    activeThreads = 1L,
-                                    bytesPerSecond = written / elapsedSec,
-                                )
+                        eviction.evictIfNeeded(job.cacheDir, config, ::hasActiveChunkWriter)
+                        emitProgress(
+                            CacheProgressData(
+                                url = job.url,
+                                cacheKey = job.cacheKey,
+                                state = NativeCacheState.NOT_CACHED,
+                                cachedBytes = 0L,
+                                totalBytes = meta.totalLength.takeIf { it > 0L },
+                                completedSegments = 0L,
+                                totalSegments = if (meta.totalLength > 0L) 1L else null,
+                                activeThreads = 0L,
+                                bytesPerSecond = 0.0,
+                                errorMessage = lastErrorMsg,
                             )
+                        )
+                        return
+                    }
+
+                    val effectiveCap = if (job.preloadBytes != null && job.preloadBytes > 0L) {
+                        min(job.preloadBytes, config.maxSingleFileBytes)
+                    } else {
+                        config.maxSingleFileBytes
+                    }
+                    val buf = ByteArray(32 * 1024)
+                    var lastEmit = 0L
+
+                    RandomAccessFile(singleFile, "rw").use { raf ->
+                        raf.setLength(0L)
+                        conn.inputStream.use { input ->
+                            while (!job.cancelled.get()) {
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                if (written + read > config.maxSingleFileBytes) {
+                                    exceededLimit = true
+                                    break
+                                }
+                                val remaining = effectiveCap - written
+                                if (remaining <= 0L) break
+                                val toWrite = min(read.toLong(), remaining).toInt()
+                                raf.write(buf, 0, toWrite)
+                                written += toWrite.toLong()
+
+                                val now = System.currentTimeMillis()
+                                if (now - lastEmit >= 150L) {
+                                    lastEmit = now
+                                    val elapsedSec = max(0.05, (now - startedAtMs) / 1000.0)
+                                    emitProgress(
+                                        CacheProgressData(
+                                            url = job.url,
+                                            cacheKey = job.cacheKey,
+                                            state = NativeCacheState.DOWNLOADING,
+                                            cachedBytes = written,
+                                            totalBytes = meta.totalLength.takeIf { it > 0L },
+                                            completedSegments = 0L,
+                                            totalSegments = if (meta.totalLength > 0L) 1L else null,
+                                            activeThreads = 1L,
+                                            bytesPerSecond = written / elapsedSec,
+                                        )
+                                    )
+                                }
+                                if (job.preloadBytes != null && job.preloadBytes > 0L && written >= job.preloadBytes) {
+                                    break
+                                }
+                            }
                         }
-                        if (job.preloadBytes != null && job.preloadBytes > 0L && written >= job.preloadBytes) {
-                            break
+                        raf.fd.sync()
+                    }
+
+                    if (exceededLimit) {
+                        store.removeCacheByKey(job.cacheDir, job.cacheKey)
+                        emitProgress(
+                            CacheProgressData(
+                                url = job.url,
+                                cacheKey = job.cacheKey,
+                                state = NativeCacheState.NOT_CACHED,
+                                cachedBytes = 0L,
+                                totalBytes = meta.totalLength.takeIf { it > 0L },
+                                completedSegments = 0L,
+                                totalSegments = if (meta.totalLength > 0L) 1L else null,
+                                activeThreads = 0L,
+                                bytesPerSecond = 0.0,
+                            )
+                        )
+                        return
+                    }
+
+                    if (!job.cancelled.get() &&
+                        (job.preloadBytes == null || job.preloadBytes <= 0L) &&
+                        written > 0L &&
+                        (meta.totalLength <= 0L || written >= meta.totalLength)
+                    ) {
+                        val finalMeta = meta.copy(
+                            totalLength = written,
+                            chunkSize = written,
+                            chunkCount = 1,
+                            updatedAtMs = System.currentTimeMillis(),
+                        )
+                        CacheEntryMeta.writeTo(partDir, finalMeta)
+                        store.finalizeChunk(partDir, 0, written)
+                        store.tryPromoteIfComplete(job.cacheDir, job.cacheKey, ::hasActiveChunkWriter)
+                        eviction.evictIfNeeded(job.cacheDir, config, ::hasActiveChunkWriter)
+                        emitProgress(
+                            CacheProgressData(
+                                url = job.url,
+                                cacheKey = job.cacheKey,
+                                state = NativeCacheState.COMPLETE,
+                                cachedBytes = written,
+                                totalBytes = written,
+                                completedSegments = 1L,
+                                totalSegments = 1L,
+                                activeThreads = 0L,
+                                bytesPerSecond = 0.0,
+                            )
+                        )
+                        return
+                    }
+
+                    eviction.evictIfNeeded(job.cacheDir, config, ::hasActiveChunkWriter)
+                    emitProgress(
+                        CacheProgressData(
+                            url = job.url,
+                            cacheKey = job.cacheKey,
+                            state = if (written > 0L) NativeCacheState.PARTIAL else NativeCacheState.NOT_CACHED,
+                            cachedBytes = written,
+                            totalBytes = meta.totalLength.takeIf { it > 0L },
+                            completedSegments = 0L,
+                            totalSegments = if (meta.totalLength > 0L) 1L else null,
+                            activeThreads = 0L,
+                            bytesPerSecond = 0.0,
+                        )
+                    )
+                    return
+                } catch (t: Throwable) {
+                    lastErrorMsg = t.message ?: t.javaClass.simpleName
+                    if (!job.cancelled.get() && HttpRangeUtils.isRetryableError(t) && attempt < config.maxRetryCount) {
+                        attempt++
+                        sleepBackoff(config.retryBaseDelayMs, attempt)
+                        continue
+                    }
+                    eviction.evictIfNeeded(job.cacheDir, config, ::hasActiveChunkWriter)
+                    emitProgress(
+                        CacheProgressData(
+                            url = job.url,
+                            cacheKey = job.cacheKey,
+                            state = if (written > 0L) NativeCacheState.PARTIAL else NativeCacheState.NOT_CACHED,
+                            cachedBytes = written,
+                            totalBytes = meta.totalLength.takeIf { it > 0L },
+                            completedSegments = 0L,
+                            totalSegments = if (meta.totalLength > 0L) 1L else null,
+                            activeThreads = 0L,
+                            bytesPerSecond = 0.0,
+                            errorMessage = if (job.cancelled.get()) null else lastErrorMsg,
+                        )
+                    )
+                    return
+                } finally {
+                    if (conn != null) {
+                        job.singleConnections.remove(conn)
+                        try {
+                            conn.disconnect()
+                        } catch (_: Throwable) {
                         }
                     }
                 }
-                raf.fd.sync()
             }
-
-            if (exceededLimit) {
-                store.removeCacheByKey(job.cacheDir, job.cacheKey)
-                return
-            }
-
-            if (!job.cancelled.get() &&
-                (job.preloadBytes == null || job.preloadBytes <= 0L) &&
-                written > 0L &&
-                (meta.totalLength <= 0L || written >= meta.totalLength)
-            ) {
-                val finalMeta = meta.copy(
-                    totalLength = written,
-                    chunkSize = written,
-                    chunkCount = 1,
-                    updatedAtMs = System.currentTimeMillis(),
+            eviction.evictIfNeeded(job.cacheDir, config, ::hasActiveChunkWriter)
+            emitProgress(
+                CacheProgressData(
+                    url = job.url,
+                    cacheKey = job.cacheKey,
+                    state = if (written > 0L) NativeCacheState.PARTIAL else NativeCacheState.NOT_CACHED,
+                    cachedBytes = written,
+                    totalBytes = meta.totalLength.takeIf { it > 0L },
+                    completedSegments = 0L,
+                    totalSegments = if (meta.totalLength > 0L) 1L else null,
+                    activeThreads = 0L,
+                    bytesPerSecond = 0.0,
                 )
-                CacheEntryMeta.writeTo(partDir, finalMeta)
-                store.finalizeChunk(partDir, 0, written)
-                store.tryPromoteIfComplete(job.cacheDir, job.cacheKey, ::hasActiveChunkWriter)
-                eviction.evictIfNeeded(job.cacheDir, config, ::hasActiveChunkWriter)
-                emitProgress(
-                    CacheProgressData(
-                        url = job.url,
-                        cacheKey = job.cacheKey,
-                        state = NativeCacheState.COMPLETE,
-                        cachedBytes = written,
-                        totalBytes = written,
-                        completedSegments = 1L,
-                        totalSegments = 1L,
-                        activeThreads = 0L,
-                        bytesPerSecond = 0.0,
-                    )
-                )
-            }
-        } catch (_: Throwable) {
+            )
         } finally {
             job.activeWorkers.decrementAndGet()
-            if (conn != null) {
-                job.singleConnections.remove(conn)
-                try {
-                    conn.disconnect()
-                } catch (_: Throwable) {
-                }
-            }
         }
     }
 
@@ -1150,7 +1248,63 @@ internal class SegmentedDownloadScheduler(
     }
 
     /**
-     * 取消指定 [cacheKey] 对应的全部进行中分片任务及预加载任务。
+     * 仅取消指定 [cacheKey] 归属在线播放的前瞻分片（`!isPrecacheOwned`），绝不影响独立后台预加载。
+     *
+     * Cancels only playback-owned (`!isPrecacheOwned`) chunks for [cacheKey], leaving standalone precaches intact.
+     *
+     * @param cacheKey 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+     */
+    fun cancelPlaybackPrefetches(cacheKey: String) {
+        playbackWindows.remove(cacheKey)
+        val map = activeChunks[cacheKey] ?: return
+        for ((idx, task) in map.entries.toList()) {
+            if (!task.isPrecacheOwned) {
+                if (map.remove(idx, task)) {
+                    task.cancel()
+                }
+            }
+        }
+        if (map.isEmpty()) {
+            activeChunks.remove(cacheKey, map)
+        }
+    }
+
+    /**
+     * 仅取消指定 [cacheKey] 的排队/活跃预加载任务及 `isPrecacheOwned == true` 分片（不中断在线播放）。
+     *
+     * Cancels only precache jobs and `isPrecacheOwned` chunk workers for [cacheKey],
+     * preserving active playback chunks.
+     *
+     * @param cacheKey 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+     */
+    fun cancelPrecacheTasks(cacheKey: String) {
+        val map = activeChunks[cacheKey]
+        if (map != null) {
+            for ((idx, task) in map.entries.toList()) {
+                if (task.isPrecacheOwned) {
+                    if (map.remove(idx, task)) {
+                        task.cancel()
+                    }
+                }
+            }
+            if (map.isEmpty()) {
+                activeChunks.remove(cacheKey, map)
+            }
+        }
+        activePrecaches[cacheKey]?.cancel()
+        val iter = pendingPrecaches.iterator()
+        while (iter.hasNext()) {
+            val job = iter.next()
+            if (job.cacheKey == cacheKey) {
+                job.cancel()
+                iter.remove()
+                job.onDone()
+            }
+        }
+    }
+
+    /**
+     * 取消指定 [cacheKey] 对应的全部进行中分片任务及预加载任务（用于删除缓存与销毁）。
      *
      * Cancels all active chunk workers and pending/active precache jobs for [cacheKey].
      *
@@ -1172,9 +1326,10 @@ internal class SegmentedDownloadScheduler(
     }
 
     /**
-     * 取消全部活跃与排队中的预加载任务。
+     * 取消全部活跃与排队中的预加载任务（仅取消 `isPrecacheOwned == true` 分片，保留正在播放的分片）。
      *
-     * Cancels all active and queued background precache tasks.
+     * Cancels all active and queued background precache tasks and `isPrecacheOwned` chunks,
+     * preserving active playback chunks.
      */
     fun cancelAllPrecaches() {
         while (true) {
@@ -1184,7 +1339,19 @@ internal class SegmentedDownloadScheduler(
         }
         for ((key, job) in activePrecaches.entries.toList()) {
             job.cancel()
-            activeChunks.remove(key)?.values?.forEach { it.cancel() }
+            val map = activeChunks[key]
+            if (map != null) {
+                for ((idx, task) in map.entries.toList()) {
+                    if (task.isPrecacheOwned) {
+                        if (map.remove(idx, task)) {
+                            task.cancel()
+                        }
+                    }
+                }
+                if (map.isEmpty()) {
+                    activeChunks.remove(key, map)
+                }
+            }
         }
     }
 

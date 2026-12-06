@@ -183,8 +183,14 @@ internal class ChunkedMediaDataSource(
         val cacheKey = currentCacheKey ?: return C.RESULT_END_OF_INPUT
         val url = currentUrl ?: return C.RESULT_END_OF_INPUT
 
-        // Check if full file was promoted mid-stream.
-        val promoted = store.findCompleteFile(cacheDir, cacheKey)
+        // Check if full file was promoted mid-stream (honoring TTL & pin status).
+        val cfg = configProvider()
+        val promoted = store.findCompleteFile(
+            cacheDir = cacheDir,
+            cacheKey = cacheKey,
+            maxCacheAgeMs = cfg.maxCacheAgeMs,
+            isPinned = pinRegistry::isPinned,
+        )
         if (promoted != null) {
             closeChunkRaf()
             val raf = RandomAccessFile(promoted, "r")

@@ -21,10 +21,37 @@ final class OrientationPlugin: NSObject, OrientationHostApi {
     }()
 
     private var flutterApi: OrientationFlutterApi?
-    private var isListening = false
-    private var lastEmittedOrientation: DevicePhysicalOrientation = .unknown
+    private let stateLock = NSLock()
+    private var _isListening = false
+    private var _lastEmittedOrientation: DevicePhysicalOrientation = .unknown
     private var pendingOrientation: DevicePhysicalOrientation?
     private var debounceWorkItem: DispatchWorkItem?
+
+    private var isListening: Bool {
+        get {
+            stateLock.lock()
+            defer { stateLock.unlock() }
+            return _isListening
+        }
+        set {
+            stateLock.lock()
+            _isListening = newValue
+            stateLock.unlock()
+        }
+    }
+
+    private var lastEmittedOrientation: DevicePhysicalOrientation {
+        get {
+            stateLock.lock()
+            defer { stateLock.unlock() }
+            return _lastEmittedOrientation
+        }
+        set {
+            stateLock.lock()
+            _lastEmittedOrientation = newValue
+            stateLock.unlock()
+        }
+    }
 
     /// 滞回死区半角（度）：防止躺卧观看时在 45°/135° 临界线附近频繁抖动。
     /// Hysteresis half-range degrees preventing jitter near 45°/135° boundaries.

@@ -34,6 +34,26 @@ class CacheIntegrityMismatchException implements Exception {
   String toString() => 'CacheIntegrityMismatchException: $message';
 }
 
+/// 外部单写者认领分片的租约句柄（例如本机代理冷启动流式写入 `0.chk.part` 时持有）。
+///
+/// Opaque lease handle returned by [SegmentedDownloadScheduler.claimExternalChunk]
+/// to guarantee single-writer mutual exclusion for externally written chunks.
+class ExternalChunkLease {
+  final _ActiveChunkTask _task;
+
+  ExternalChunkLease._(this._task);
+
+  /// 关联的 40 位 SHA-1 缓存键。
+  ///
+  /// Associated 40-character SHA-1 cache key.
+  String get cacheKey => _task.cacheKey;
+
+  /// 认领的分片索引。
+  ///
+  /// Claimed zero-based chunk index.
+  int get chunkIndex => _task.chunkIndex;
+}
+
 /// 单个活跃分片下载任务句柄（用于实时尾部可读唤醒与取消控制）。
 ///
 /// Active chunk download task handle supporting live-tail wakeup notifications and cancellation.
@@ -49,6 +69,9 @@ class _ActiveChunkTask {
 
   /// 是否为前瞻/预加载低优先级分片。Whether this task is a prefetch worker.
   final bool isPrefetch;
+
+  /// 是否归属后台预加载任务（用于隔离播放取消与预加载取消）。Whether owned by background precache.
+  final bool isPrecacheOwned;
 
   /// 当前已写入字节数。Bytes written so far.
   int writtenBytes;
@@ -76,6 +99,7 @@ class _ActiveChunkTask {
     required this.chunkIndex,
     required this.expectedLength,
     required this.isPrefetch,
+    this.isPrecacheOwned = false,
     required this.writtenBytes,
   });
 
@@ -238,6 +262,68 @@ class SegmentedDownloadScheduler {
     return _activePrecaches.containsKey(cacheKey);
   }
 
+  /// 为外部单写者（如冷启动代理）原子认领指定分片的写入占位；若已被占用则返回 `null`。
+  ///
+  /// Atomically claims single-writer ownership of [chunkIndex] for [cacheKey] in `_activeChunks`.
+  /// Returns `null` if another worker or external writer already owns this chunk.
+  ///
+  /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+  /// - [chunkIndex]：目标分片索引。Zero-based chunk index.
+  /// - [expectedLength]：分片期望精确字节长度。Expected exact chunk length in bytes.
+  ///
+  /// 返回值 / Returns：认领成功返回 [ExternalChunkLease]，已被占用返回 `null`。
+  /// An [ExternalChunkLease] if claimed, or `null` if already occupied.
+  ExternalChunkLease? claimExternalChunk(String cacheKey, int chunkIndex, int expectedLength) {
+    if (expectedLength <= 0) return null;
+    final keyMap = _activeChunks.putIfAbsent(cacheKey, () => <int, _ActiveChunkTask>{});
+    if (keyMap.containsKey(chunkIndex)) {
+      return null;
+    }
+    final task = _ActiveChunkTask(
+      cacheKey: cacheKey,
+      chunkIndex: chunkIndex,
+      expectedLength: expectedLength,
+      isPrefetch: false,
+      isPrecacheOwned: false,
+      writtenBytes: 0,
+    );
+    keyMap[chunkIndex] = task;
+    return ExternalChunkLease._(task);
+  }
+
+  /// 通知所有等待外部认领分片的读取协程：已有新字节落盘至 [writtenBytes]。
+  ///
+  /// Updates flushed byte progress on [lease] and wakes all readers waiting on this chunk.
+  ///
+  /// - [lease]：由 [claimExternalChunk] 返回的租约句柄。Active external chunk lease.
+  /// - [writtenBytes]：当前累计已落盘字节数。Cumulative flushed byte count.
+  void notifyExternalChunkProgress(ExternalChunkLease lease, int writtenBytes) {
+    lease._task.writtenBytes = writtenBytes;
+    lease._task.notifyWaiters();
+  }
+
+  /// 释放外部认领分片的单写者占位并唤醒所有等待者（必须在 `finally` 中调用）。
+  ///
+  /// Releases single-writer ownership held by [lease] and wakes all waiting readers.
+  ///
+  /// - [lease]：由 [claimExternalChunk] 返回的租约句柄。Active external chunk lease.
+  /// - [failed]：写入是否异常失败。Whether the external write failed.
+  /// - [error]：可选失败异常对象。Optional failure error object.
+  void releaseExternalChunk(ExternalChunkLease lease, {bool failed = false, Object? error}) {
+    final task = lease._task;
+    final map = _activeChunks[task.cacheKey];
+    if (map != null && identical(map[task.chunkIndex], task)) {
+      map.remove(task.chunkIndex);
+      if (map.isEmpty) {
+        _activeChunks.remove(task.cacheKey);
+      }
+    }
+    task.isFailed = failed;
+    task.error = error;
+    task.isDone = true;
+    task.notifyWaiters();
+  }
+
   /// 通过 `GET Range: bytes=0-0` 探测上游元数据，并在内容一致性冲突时自动重置 `.part` 目录。
   ///
   /// Probes upstream metadata via `GET Range: bytes=0-0` (avoiding `HEAD` 403s on
@@ -313,7 +399,7 @@ class SegmentedDownloadScheduler {
             newLastModified: lastModified,
             newTotalLength: totalLength > 0 ? totalLength : null,
           )) {
-        cancelPlaybackChunks(cacheKey);
+        cancelChunkWorkers(cacheKey);
         await store.resetPartDir(cacheDir, cacheKey);
         final fresh = CacheEntryMetadata(
           url: url,
@@ -400,7 +486,9 @@ class SegmentedDownloadScheduler {
         final activeMap = _activeChunks[cacheKey];
         if (activeMap != null) {
           for (final entry in List<MapEntry<int, _ActiveChunkTask>>.of(activeMap.entries)) {
-            if (entry.value.isPrefetch && (entry.key < cursorChunk || entry.key > windowEnd)) {
+            if (entry.value.isPrefetch &&
+                !entry.value.isPrecacheOwned &&
+                (entry.key < cursorChunk || entry.key > windowEnd)) {
               entry.value.cancel();
               activeMap.remove(entry.key);
             }
@@ -1162,6 +1250,7 @@ class SegmentedDownloadScheduler {
             chunkIndex: chunkIdx,
             expectedLength: chunkExpected,
             isPrefetch: true,
+            isPrecacheOwned: true,
             writtenBytes: 0,
           );
           keyMap[chunkIdx] = task;
@@ -1209,7 +1298,7 @@ class SegmentedDownloadScheduler {
 
       if (integrityMismatch && !job.cancelled) {
         integrityRetries++;
-        cancelPlaybackChunks(job.cacheKey);
+        cancelChunkWorkers(job.cacheKey);
         await store.resetPartDir(job.cacheDir, job.cacheKey);
         continue;
       }
@@ -1252,127 +1341,214 @@ class SegmentedDownloadScheduler {
     if (uri == null) return;
 
     final partDir = await store.ensureV2PartDir(job.cacheDir, job.cacheKey);
-    final client = HttpClient()..connectionTimeout = config.connectTimeout;
-    job.singleClients.add(client);
-    job.activeWorkers++;
-
-    RandomAccessFile? raf;
     final singleFile = ChunkedDiskStore.chunkPartFile(partDir, 0);
     final startedAtMs = DateTime.now().millisecondsSinceEpoch;
     var written = 0;
+    var attempt = 0;
+    String? lastErrorMsg;
+    job.activeWorkers++;
+
+    void emitTerminal({required VideoCacheState state, String? errorMessage}) {
+      final total = meta.totalLength > 0 ? meta.totalLength : null;
+      final progress = VideoCacheStatus.computeProgress(
+        state: state,
+        cachedBytes: written,
+        totalBytes: total,
+      );
+      _emitProgress(
+        VideoCacheProgress(
+          url: job.url,
+          cacheKey: job.cacheKey,
+          state: state,
+          cachedBytes: written,
+          totalBytes: total,
+          completedSegments: state == VideoCacheState.complete ? 1 : 0,
+          totalSegments: total != null ? 1 : null,
+          progress: progress,
+          activeThreads: 0,
+          bytesPerSecond: 0,
+          errorMessage: errorMessage,
+        ),
+      );
+    }
 
     try {
-      final req = await client.getUrl(uri);
-      HttpRangeUtils.applyHeaders(
-        req,
-        defaultHeaders: config.defaultHeaders,
-        sourceHeaders: job.headers,
-      );
-      final res = await req.close().timeout(config.readTimeout);
-      if (res.statusCode != HttpStatus.ok && res.statusCode != HttpStatus.partialContent) {
-        await res.drain<void>();
-        return;
-      }
-
-      final effectiveCap = (job.preloadBytes != null && job.preloadBytes! > 0)
-          ? min(job.preloadBytes!, config.maxSingleFileBytes)
-          : config.maxSingleFileBytes;
-      raf = await singleFile.open(mode: FileMode.writeOnly);
-
-      var exceededLimit = false;
-      var lastEmitMs = 0;
-      await for (final chunk in res.timeout(config.readTimeout)) {
-        if (job.cancelled) break;
-        if (written + chunk.length > config.maxSingleFileBytes) {
-          exceededLimit = true;
-          break;
-        }
-        final remaining = effectiveCap - written;
-        if (remaining <= 0) break;
-        final slice = chunk.length <= remaining ? chunk : chunk.sublist(0, remaining);
-        await raf.writeFrom(slice);
-        written += slice.length;
-
-        final nowMs = DateTime.now().millisecondsSinceEpoch;
-        if (nowMs - lastEmitMs >= 150) {
-          lastEmitMs = nowMs;
-          final elapsedSec = max(0.05, (nowMs - startedAtMs) / 1000.0);
-          _emitProgress(
-            VideoCacheProgress(
-              url: job.url,
-              cacheKey: job.cacheKey,
-              state: VideoCacheState.downloading,
-              cachedBytes: written,
-              totalBytes: meta.totalLength > 0 ? meta.totalLength : null,
-              completedSegments: 0,
-              totalSegments: meta.totalLength > 0 ? 1 : null,
-              progress: meta.totalLength > 0 ? (written / meta.totalLength).clamp(0.0, 1.0) : 0.0,
-              activeThreads: 1,
-              bytesPerSecond: written / elapsedSec,
-            ),
+      while (!job.cancelled) {
+        final client = HttpClient()..connectionTimeout = config.connectTimeout;
+        job.singleClients.add(client);
+        RandomAccessFile? raf;
+        written = 0;
+        var exceededLimit = false;
+        try {
+          final req = await client.getUrl(uri);
+          HttpRangeUtils.applyHeaders(
+            req,
+            defaultHeaders: config.defaultHeaders,
+            sourceHeaders: job.headers,
           );
+          final res = await req.close().timeout(config.readTimeout);
+          if (res.statusCode != HttpStatus.ok && res.statusCode != HttpStatus.partialContent) {
+            await res.drain<void>();
+            lastErrorMsg = 'HTTP ${res.statusCode}';
+            if (HttpRangeUtils.isRetryableStatusCode(res.statusCode) &&
+                attempt < config.maxRetryCount) {
+              attempt++;
+              await Future<void>.delayed(
+                HttpRangeUtils.computeBackoffDelay(config.retryBaseDelay, attempt),
+              );
+              continue;
+            }
+            await eviction.evictIfNeeded(
+              job.cacheDir,
+              configProvider(),
+              hasActiveWriter: (key) => _hasActiveChunkWriters(key),
+            );
+            emitTerminal(state: VideoCacheState.notCached, errorMessage: lastErrorMsg);
+            return;
+          }
+
+          final effectiveCap = (job.preloadBytes != null && job.preloadBytes! > 0)
+              ? min(job.preloadBytes!, config.maxSingleFileBytes)
+              : config.maxSingleFileBytes;
+          raf = await singleFile.open(mode: FileMode.writeOnly);
+
+          var lastEmitMs = 0;
+          await for (final chunk in res.timeout(config.readTimeout)) {
+            if (job.cancelled) break;
+            if (written + chunk.length > config.maxSingleFileBytes) {
+              exceededLimit = true;
+              break;
+            }
+            final remaining = effectiveCap - written;
+            if (remaining <= 0) break;
+            final slice = chunk.length <= remaining ? chunk : chunk.sublist(0, remaining);
+            await raf.writeFrom(slice);
+            written += slice.length;
+
+            final nowMs = DateTime.now().millisecondsSinceEpoch;
+            if (nowMs - lastEmitMs >= 150) {
+              lastEmitMs = nowMs;
+              final elapsedSec = max(0.05, (nowMs - startedAtMs) / 1000.0);
+              _emitProgress(
+                VideoCacheProgress(
+                  url: job.url,
+                  cacheKey: job.cacheKey,
+                  state: VideoCacheState.downloading,
+                  cachedBytes: written,
+                  totalBytes: meta.totalLength > 0 ? meta.totalLength : null,
+                  completedSegments: 0,
+                  totalSegments: meta.totalLength > 0 ? 1 : null,
+                  progress:
+                      meta.totalLength > 0 ? (written / meta.totalLength).clamp(0.0, 1.0) : 0.0,
+                  activeThreads: 1,
+                  bytesPerSecond: written / elapsedSec,
+                ),
+              );
+            }
+
+            if (job.preloadBytes != null && job.preloadBytes! > 0 && written >= job.preloadBytes!) {
+              break;
+            }
+          }
+
+          await raf.flush();
+          await raf.close();
+          raf = null;
+
+          if (exceededLimit) {
+            await store.removeCacheByKey(job.cacheDir, job.cacheKey);
+            emitTerminal(state: VideoCacheState.notCached);
+            return;
+          }
+
+          if (!job.cancelled &&
+              (job.preloadBytes == null || job.preloadBytes! <= 0) &&
+              written > 0 &&
+              (meta.totalLength <= 0 || written >= meta.totalLength)) {
+            final finalMeta = meta.copyWith(
+              totalLength: written,
+              chunkSize: written,
+              chunkCount: 1,
+              updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+            );
+            await finalMeta.writeTo(partDir);
+            await ChunkedDiskStore.finalizeChunk(partDir, 0, written);
+            await store.tryPromoteIfComplete(
+              cacheDir: job.cacheDir,
+              cacheKey: job.cacheKey,
+              hasActiveWriter: (key) => _hasActiveChunkWriters(key),
+            );
+            await eviction.evictIfNeeded(
+              job.cacheDir,
+              configProvider(),
+              hasActiveWriter: (key) => _hasActiveChunkWriters(key),
+            );
+            _emitProgress(
+              VideoCacheProgress(
+                url: job.url,
+                cacheKey: job.cacheKey,
+                state: VideoCacheState.complete,
+                cachedBytes: written,
+                totalBytes: written,
+                completedSegments: 1,
+                totalSegments: 1,
+                progress: 1.0,
+                activeThreads: 0,
+                bytesPerSecond: 0,
+              ),
+            );
+            return;
+          }
+
+          await eviction.evictIfNeeded(
+            job.cacheDir,
+            configProvider(),
+            hasActiveWriter: (key) => _hasActiveChunkWriters(key),
+          );
+          emitTerminal(
+            state: written > 0 ? VideoCacheState.partial : VideoCacheState.notCached,
+          );
+          return;
+        } catch (e) {
+          lastErrorMsg = e.toString();
+          if (!job.cancelled &&
+              HttpRangeUtils.isRetryableError(e) &&
+              attempt < config.maxRetryCount) {
+            attempt++;
+            await Future<void>.delayed(
+              HttpRangeUtils.computeBackoffDelay(config.retryBaseDelay, attempt),
+            );
+            continue;
+          }
+          await eviction.evictIfNeeded(
+            job.cacheDir,
+            configProvider(),
+            hasActiveWriter: (key) => _hasActiveChunkWriters(key),
+          );
+          emitTerminal(
+            state: written > 0 ? VideoCacheState.partial : VideoCacheState.notCached,
+            errorMessage: job.cancelled ? null : lastErrorMsg,
+          );
+          return;
+        } finally {
+          try {
+            await raf?.close();
+          } catch (_) {}
+          job.singleClients.remove(client);
+          client.close(force: true);
         }
-
-        if (job.preloadBytes != null && job.preloadBytes! > 0 && written >= job.preloadBytes!) {
-          break;
-        }
       }
 
-      await raf.flush();
-      await raf.close();
-      raf = null;
-
-      if (exceededLimit) {
-        await store.removeCacheByKey(job.cacheDir, job.cacheKey);
-        return;
-      }
-
-      if (!job.cancelled &&
-          (job.preloadBytes == null || job.preloadBytes! <= 0) &&
-          written > 0 &&
-          (meta.totalLength <= 0 || written >= meta.totalLength)) {
-        final finalMeta = meta.copyWith(
-          totalLength: written,
-          chunkSize: written,
-          chunkCount: 1,
-          updatedAtMs: DateTime.now().millisecondsSinceEpoch,
-        );
-        await finalMeta.writeTo(partDir);
-        await ChunkedDiskStore.finalizeChunk(partDir, 0, written);
-        await store.tryPromoteIfComplete(
-          cacheDir: job.cacheDir,
-          cacheKey: job.cacheKey,
-          hasActiveWriter: (key) => _hasActiveChunkWriters(key),
-        );
-        await eviction.evictIfNeeded(
-          job.cacheDir,
-          configProvider(),
-          hasActiveWriter: (key) => _hasActiveChunkWriters(key),
-        );
-        _emitProgress(
-          VideoCacheProgress(
-            url: job.url,
-            cacheKey: job.cacheKey,
-            state: VideoCacheState.complete,
-            cachedBytes: written,
-            totalBytes: written,
-            completedSegments: 1,
-            totalSegments: 1,
-            progress: 1.0,
-            activeThreads: 0,
-            bytesPerSecond: 0,
-          ),
-        );
-      }
-    } catch (_) {
-      // Quietly ignore background precache failures.
+      await eviction.evictIfNeeded(
+        job.cacheDir,
+        configProvider(),
+        hasActiveWriter: (key) => _hasActiveChunkWriters(key),
+      );
+      emitTerminal(
+        state: written > 0 ? VideoCacheState.partial : VideoCacheState.notCached,
+      );
     } finally {
-      try {
-        await raf?.close();
-      } catch (_) {}
       job.activeWorkers = max(0, job.activeWorkers - 1);
-      job.singleClients.remove(client);
-      client.close(force: true);
     }
   }
 
@@ -1381,12 +1557,12 @@ class SegmentedDownloadScheduler {
     return chunks != null && chunks.isNotEmpty;
   }
 
-  /// 仅取消指定 [cacheKey] 正在进行的在线播放分片任务（不中断独立的后台预加载队列）。
+  /// 仅取消指定 [cacheKey] 正在运行的全部活跃分片工作协程（不取消外层协调中的预加载任务）。
   ///
-  /// Cancels active playback chunk workers for [cacheKey] without cancelling standalone precaches.
+  /// Cancels all active chunk workers for [cacheKey] without cancelling the active precache job.
   ///
   /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
-  void cancelPlaybackChunks(String cacheKey) {
+  void cancelChunkWorkers(String cacheKey) {
     _playbackWindows.remove(cacheKey);
     final activeMap = _activeChunks.remove(cacheKey);
     if (activeMap != null) {
@@ -1396,7 +1572,61 @@ class SegmentedDownloadScheduler {
     }
   }
 
-  /// 取消指定 [cacheKey] 的全部进行中分片下载与预加载任务。
+  /// 仅取消指定 [cacheKey] 归属在线播放的分片任务（`!isPrecacheOwned`），绝不影响独立后台预加载。
+  ///
+  /// Cancels only playback-owned (`!isPrecacheOwned`) chunk workers for [cacheKey],
+  /// leaving standalone background precache tasks intact.
+  ///
+  /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+  void cancelPlaybackChunks(String cacheKey) {
+    _playbackWindows.remove(cacheKey);
+    final activeMap = _activeChunks[cacheKey];
+    if (activeMap == null) return;
+    for (final entry in List<MapEntry<int, _ActiveChunkTask>>.of(activeMap.entries)) {
+      if (!entry.value.isPrecacheOwned) {
+        activeMap.remove(entry.key);
+        entry.value.cancel();
+      }
+    }
+    if (activeMap.isEmpty) {
+      _activeChunks.remove(cacheKey);
+    }
+  }
+
+  /// 仅取消指定 [cacheKey] 的排队/活跃预加载任务及 `isPrecacheOwned == true` 分片（不中断在线播放）。
+  ///
+  /// Cancels only precache jobs and `isPrecacheOwned` chunk workers for [cacheKey],
+  /// preserving active playback chunks.
+  ///
+  /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+  void cancelPrecacheTasks(String cacheKey) {
+    final activeMap = _activeChunks[cacheKey];
+    if (activeMap != null) {
+      for (final entry in List<MapEntry<int, _ActiveChunkTask>>.of(activeMap.entries)) {
+        if (entry.value.isPrecacheOwned) {
+          activeMap.remove(entry.key);
+          entry.value.cancel();
+        }
+      }
+      if (activeMap.isEmpty) {
+        _activeChunks.remove(cacheKey);
+      }
+    }
+
+    final activeJob = _activePrecaches[cacheKey];
+    activeJob?.cancel();
+
+    _pendingPrecaches.removeWhere((job) {
+      if (job.cacheKey == cacheKey) {
+        job.cancel();
+        if (!job.completer.isCompleted) job.completer.complete();
+        return true;
+      }
+      return false;
+    });
+  }
+
+  /// 取消指定 [cacheKey] 的全部进行中分片下载与预加载任务（用于删除缓存与销毁）。
   ///
   /// Cancels all active chunk workers and pending/active precache jobs for [cacheKey].
   ///
@@ -1424,9 +1654,10 @@ class SegmentedDownloadScheduler {
     });
   }
 
-  /// 取消所有活跃及排队中的后台预加载任务。
+  /// 取消所有活跃及排队中的后台预加载任务（仅取消 `isPrecacheOwned == true` 分片，保留正在播放的分片）。
   ///
-  /// Cancels all active and queued background precache jobs.
+  /// Cancels all active and queued background precache jobs and `isPrecacheOwned` chunks,
+  /// preserving active playback chunks.
   void cancelAllPrecaches() {
     for (final job in List<_PrecacheJob>.of(_pendingPrecaches)) {
       job.cancel();
@@ -1436,10 +1667,16 @@ class SegmentedDownloadScheduler {
 
     for (final job in List<_PrecacheJob>.of(_activePrecaches.values)) {
       job.cancel();
-      final chunks = _activeChunks.remove(job.cacheKey);
+      final chunks = _activeChunks[job.cacheKey];
       if (chunks != null) {
-        for (final task in chunks.values) {
-          task.cancel();
+        for (final entry in List<MapEntry<int, _ActiveChunkTask>>.of(chunks.entries)) {
+          if (entry.value.isPrecacheOwned) {
+            chunks.remove(entry.key);
+            entry.value.cancel();
+          }
+        }
+        if (chunks.isEmpty) {
+          _activeChunks.remove(job.cacheKey);
         }
       }
     }

@@ -208,6 +208,10 @@ internal class ExoPlayerController(
                 message = "Player not initialized",
             )
             val cacheKey = request.cacheKey
+            val previousKey = currentCacheKey
+            if (!previousKey.isNullOrBlank() && previousKey != cacheKey) {
+                AndroidMediaCacheManager.cancelPlaybackPrefetches(previousKey)
+            }
 
             lastReportedDuration = -1L
             lastReportedBuffered = -1L
@@ -374,6 +378,7 @@ internal class ExoPlayerController(
      * Releases ExoPlayer, CastPlayer, polling callbacks, and view references.
      */
     fun release() {
+        AndroidMediaCacheManager.cancelPlaybackPrefetches(currentCacheKey)
         lastReportedDuration = -1L
         lastReportedBuffered = -1L
         stopPositionPolling()

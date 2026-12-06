@@ -54,10 +54,12 @@ abstract final class WebMediaProbeService {
     if (url.isEmpty || count <= 0) return const [];
 
     final video = html.HTMLVideoElement()
-      ..crossOrigin = 'anonymous'
       ..muted = true
-      ..preload = 'auto'
-      ..src = url;
+      ..preload = 'auto';
+    if (!url.startsWith('blob:') && !url.startsWith('data:')) {
+      video.crossOrigin = 'anonymous';
+    }
+    video.src = url;
     try {
       try {
         await video.onLoadedMetadata.first.timeout(const Duration(seconds: 15));
@@ -126,10 +128,12 @@ abstract final class WebMediaProbeService {
     if (url.isEmpty) return null;
 
     final video = html.HTMLVideoElement()
-      ..crossOrigin = 'anonymous'
       ..muted = true
-      ..preload = 'metadata'
-      ..src = url;
+      ..preload = 'metadata';
+    if (!url.startsWith('blob:') && !url.startsWith('data:')) {
+      video.crossOrigin = 'anonymous';
+    }
+    video.src = url;
     try {
       await video.onLoadedMetadata.first.timeout(Duration(milliseconds: timeoutMs));
     } catch (_) {

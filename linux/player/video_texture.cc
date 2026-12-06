@@ -51,13 +51,21 @@ static void video_texture_dispose(GObject* obj) {
   g_free(self->front_buffer);
   self->front_buffer = nullptr;
   self->front_size = 0;
+  self->width = 0;
+  self->height = 0;
   g_mutex_unlock(&self->mutex);
-  g_mutex_clear(&self->mutex);
   G_OBJECT_CLASS(video_texture_parent_class)->dispose(obj);
+}
+
+static void video_texture_finalize(GObject* obj) {
+  VideoTexture* self = VIDEO_TEXTURE(obj);
+  g_mutex_clear(&self->mutex);
+  G_OBJECT_CLASS(video_texture_parent_class)->finalize(obj);
 }
 
 static void video_texture_class_init(VideoTextureClass* klass) {
   G_OBJECT_CLASS(klass)->dispose = video_texture_dispose;
+  G_OBJECT_CLASS(klass)->finalize = video_texture_finalize;
   FL_PIXEL_BUFFER_TEXTURE_CLASS(klass)->copy_pixels = video_texture_copy_pixels_cb;
 }
 

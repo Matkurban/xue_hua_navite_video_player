@@ -684,10 +684,6 @@ class LocalVideoCacheProxyServer {
           (totalLength <= 0 || totalLength <= config.maxSingleFileBytes) &&
           (upRes.statusCode == HttpStatus.ok || upRes.statusCode == HttpStatus.partialContent);
 
-      if (canCache && totalLength > 0) {
-        await meta.writeTo(partDir);
-      }
-
       final useSegmented =
           canCache &&
           HttpRangeUtils.shouldUseSegmentedDownload(
@@ -700,6 +696,9 @@ class LocalVideoCacheProxyServer {
           : 0;
 
       if (useSegmented && writeStartOffset != 0) {
+        if (totalLength > 0 && await CacheEntryMetadata.readFrom(partDir) == null) {
+          await meta.writeTo(partDir);
+        }
         client.close(force: true);
         leaveProxyKeyOnce();
         await _serveSegmentedPlayback(
@@ -709,6 +708,34 @@ class LocalVideoCacheProxyServer {
           meta: meta,
         );
         return;
+      }
+
+      ExternalChunkLease? chunk0Lease;
+      if (useSegmented) {
+        chunk0Lease = scheduler.claimExternalChunk(
+          source.cacheKey,
+          0,
+          meta.expectedChunkLength(0),
+        );
+        if (chunk0Lease == null) {
+          // Another concurrent request or precache already owns chunk 0; delegate cleanly.
+          if (totalLength > 0 && await CacheEntryMetadata.readFrom(partDir) == null) {
+            await meta.writeTo(partDir);
+          }
+          client.close(force: true);
+          leaveProxyKeyOnce();
+          await _serveSegmentedPlayback(
+            request: request,
+            cacheDir: cacheDir,
+            source: source,
+            meta: meta,
+          );
+          return;
+        }
+      }
+
+      if (canCache && totalLength > 0) {
+        await meta.writeTo(partDir);
       }
 
       response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
@@ -744,6 +771,10 @@ class LocalVideoCacheProxyServer {
         if (requestedStart >= totalLength || clampedEnd < requestedStart) {
           response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
           response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$totalLength');
+          if (chunk0Lease != null) {
+            scheduler.releaseExternalChunk(chunk0Lease);
+            chunk0Lease = null;
+          }
           await upRes.drain<void>();
           await response.close();
           return;
@@ -773,6 +804,7 @@ class LocalVideoCacheProxyServer {
       }
 
       if (useSegmented) {
+        final lease = chunk0Lease!;
         final reqEndExclusive = requestedEndInclusive != null
             ? min(totalLength, requestedEndInclusive + 1)
             : totalLength;
@@ -788,25 +820,42 @@ class LocalVideoCacheProxyServer {
             cursorByte: meta.chunkStartOffset(1),
           );
         }
-        targetSliceFile = ChunkedDiskStore.chunkPartFile(partDir, 0);
-        raf = await targetSliceFile.open(mode: FileMode.writeOnly);
         var written0 = 0;
-        await for (final chunk in upRes) {
-          final remaining = coldStopAt - written0;
-          if (remaining <= 0) break;
-          final slice = chunk.length <= remaining ? chunk : chunk.sublist(0, remaining);
-          await raf.writeFrom(slice);
-          written0 += slice.length;
-          wroteBytes = true;
-          response.add(slice);
-          if (written0 >= coldStopAt) break;
-        }
-        await raf.flush();
-        await raf.close();
-        raf = null;
-        client.close(force: true);
-        if (written0 >= chunk0Len) {
-          await ChunkedDiskStore.finalizeChunk(partDir, 0, chunk0Len);
+        var chunk0Failed = false;
+        Object? chunk0Error;
+        try {
+          targetSliceFile = ChunkedDiskStore.chunkPartFile(partDir, 0);
+          raf = await targetSliceFile.open(mode: FileMode.writeOnly);
+          var sinceFlush = 0;
+          await for (final chunk in upRes) {
+            final remaining = coldStopAt - written0;
+            if (remaining <= 0) break;
+            final slice = chunk.length <= remaining ? chunk : chunk.sublist(0, remaining);
+            await raf.writeFrom(slice);
+            written0 += slice.length;
+            sinceFlush += slice.length;
+            wroteBytes = true;
+            response.add(slice);
+            if (sinceFlush >= 64 * 1024 || written0 >= coldStopAt) {
+              await raf.flush();
+              sinceFlush = 0;
+              scheduler.notifyExternalChunkProgress(lease, written0);
+            }
+            if (written0 >= coldStopAt) break;
+          }
+          await raf.flush();
+          await raf.close();
+          raf = null;
+          client.close(force: true);
+          if (written0 >= chunk0Len) {
+            await ChunkedDiskStore.finalizeChunk(partDir, 0, chunk0Len);
+          }
+        } catch (e) {
+          chunk0Failed = true;
+          chunk0Error = e;
+          rethrow;
+        } finally {
+          scheduler.releaseExternalChunk(lease, failed: chunk0Failed, error: chunk0Error);
         }
         await response.flush();
         leaveProxyKeyOnce();

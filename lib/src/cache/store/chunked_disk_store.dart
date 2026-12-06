@@ -503,6 +503,26 @@ class ChunkedDiskStore {
       }
     }
 
+    // Also account for non-segmented sparse `*.slice` files written by the small-file proxy path.
+    var sliceBytes = 0;
+    try {
+      await for (final entity in partDir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = CacheEvictionManager.basename(entity.path);
+        if (!name.endsWith('.slice')) continue;
+        try {
+          final len = await entity.length();
+          if (len > 0) sliceBytes += len;
+        } catch (_) {}
+      }
+    } catch (_) {}
+    if (sliceBytes > 0) {
+      cachedBytes += sliceBytes;
+      if (totalBytes != null && totalBytes > 0 && cachedBytes > totalBytes) {
+        cachedBytes = totalBytes;
+      }
+    }
+
     final stat = await partDir.stat();
     final state = isDownloading
         ? VideoCacheState.downloading

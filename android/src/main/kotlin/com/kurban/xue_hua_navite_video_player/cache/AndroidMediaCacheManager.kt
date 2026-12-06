@@ -242,15 +242,28 @@ internal object AndroidMediaCacheManager {
     }
 
     /**
-     * 取消指定 [cacheKey] 对应的进行中预加载任务。
+     * 取消指定 [cacheKey] 对应的进行中预加载任务（不中断正在播放的视频分片）。
      *
-     * Cancels an active or queued precache task for [cacheKey].
+     * Cancels an active or queued precache task for [cacheKey] without interrupting playback.
      *
      * @param cacheKey 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
      */
     fun cancelPrecache(cacheKey: String) {
         if (cacheKey.isNotBlank()) {
-            scheduler.cancelKeyTasks(cacheKey)
+            scheduler.cancelPrecacheTasks(cacheKey)
+        }
+    }
+
+    /**
+     * 仅取消指定 [cacheKey] 归属在线播放的前瞻预取分片（不影响独立的后台预加载任务）。
+     *
+     * Cancels only playback-owned prefetch chunks for [cacheKey], preserving standalone precaches.
+     *
+     * @param cacheKey 可选 40 位 SHA-1 缓存键。Optional 40-character SHA-1 cache key.
+     */
+    fun cancelPlaybackPrefetches(cacheKey: String?) {
+        if (!cacheKey.isNullOrBlank()) {
+            scheduler.cancelPlaybackPrefetches(cacheKey)
         }
     }
 
@@ -363,7 +376,9 @@ internal object AndroidMediaCacheManager {
      * @param cacheKey 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
      */
     fun removeCache(context: Context, cacheDir: String?, cacheKey: String) {
-        cancelPrecache(cacheKey)
+        if (cacheKey.isNotBlank()) {
+            scheduler.cancelKeyTasks(cacheKey)
+        }
         val dir = resolveCacheDir(context, cacheDir)
         diskStore.removeCacheByKey(dir, cacheKey)
         hlsStore.removeCache(context, dir, config.maxCacheBytes, cacheKey)

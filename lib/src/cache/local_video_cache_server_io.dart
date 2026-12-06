@@ -318,7 +318,7 @@ class LocalVideoCacheEngine {
   Future<void> cancelPrecache(NetworkVideoSource source) async {
     final rawId = VideoCacheKeyUtils.resolveRawIdentity(source, _config);
     final cacheKey = VideoCacheKeyUtils.computeSha1Key(rawId);
-    _scheduler.cancelKeyTasks(cacheKey);
+    _scheduler.cancelPrecacheTasks(cacheKey);
   }
 
   /// 取消全部活跃与排队中的后台预加载任务。

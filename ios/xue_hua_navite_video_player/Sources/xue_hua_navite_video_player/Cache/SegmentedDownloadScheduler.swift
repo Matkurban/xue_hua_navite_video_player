@@ -104,6 +104,7 @@ private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @u
     private var integrityMismatch = false
     private var terminalError: Error?
     private var cancelled = false
+    private var didSignal = false
     private weak var activeTask: URLSessionDataTask?
     private var session: URLSession?
 
@@ -174,11 +175,8 @@ private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @u
         opQueue.maxConcurrentOperationCount = 1
         let urlSession = URLSession(configuration: cfg, delegate: self, delegateQueue: opQueue)
         stateLock.lock()
-        let alreadyCancelled = cancelled
-        session = urlSession
-        stateLock.unlock()
-
-        if alreadyCancelled {
+        if cancelled {
+            stateLock.unlock()
             urlSession.invalidateAndCancel()
             return Result(
                 statusCode: 0,
@@ -189,11 +187,11 @@ private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @u
                 cancelled: true
             )
         }
-
+        session = urlSession
         let task = urlSession.dataTask(with: request)
-        stateLock.lock()
         activeTask = task
         stateLock.unlock()
+
         task.resume()
         semaphore.wait()
         urlSession.invalidateAndCancel()
@@ -211,9 +209,19 @@ private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @u
         )
     }
 
-    /// 立即取消正在进行的分片下载并断开底层 `URLSession`。
+    private func signalOnce() {
+        stateLock.lock()
+        let shouldSignal = !didSignal
+        didSignal = true
+        stateLock.unlock()
+        if shouldSignal {
+            semaphore.signal()
+        }
+    }
+
+    /// 立即取消正在进行的分片下载、断开底层 `URLSession` 并唤醒等待信号量。
     ///
-    /// Cancels the active chunk download and invalidates its `URLSession`.
+    /// Cancels the active chunk download, invalidates its `URLSession`, closes the file handle, and signals once.
     func cancel() {
         stateLock.lock()
         cancelled = true
@@ -222,6 +230,8 @@ private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @u
         stateLock.unlock()
         task?.cancel()
         sess?.invalidateAndCancel()
+        closeHandle()
+        signalOnce()
     }
 
     private func closeHandle() {
@@ -390,7 +400,7 @@ private final class StreamingChunkDownload: NSObject, URLSessionDataDelegate, @u
         }
         stateLock.unlock()
         closeHandle()
-        semaphore.signal()
+        signalOnce()
     }
 }
 
@@ -410,6 +420,7 @@ private final class SingleConnectionPrecacheDownload: NSObject, URLSessionDataDe
     private var statusCode: Int = 0
     private var exceededLimit = false
     private var cancelled = false
+    private var didSignal = false
     private var terminalError: Error?
     private weak var activeTask: URLSessionDataTask?
     private var session: URLSession?
@@ -496,9 +507,19 @@ private final class SingleConnectionPrecacheDownload: NSObject, URLSessionDataDe
         )
     }
 
-    /// 取消当前单连接下载。
+    private func signalOnce() {
+        lock.lock()
+        let shouldSignal = !didSignal
+        didSignal = true
+        lock.unlock()
+        if shouldSignal {
+            semaphore.signal()
+        }
+    }
+
+    /// 取消当前单连接下载并唤醒等待信号量。
     ///
-    /// Cancels the active single-connection download.
+    /// Cancels the active single-connection download, closes the file handle, and signals once.
     func cancel() {
         lock.lock()
         cancelled = true
@@ -507,6 +528,8 @@ private final class SingleConnectionPrecacheDownload: NSObject, URLSessionDataDe
         lock.unlock()
         task?.cancel()
         sess?.invalidateAndCancel()
+        closeHandle()
+        signalOnce()
     }
 
     private func closeHandle() {
@@ -622,7 +645,7 @@ private final class SingleConnectionPrecacheDownload: NSObject, URLSessionDataDe
         }
         lock.unlock()
         closeHandle()
-        semaphore.signal()
+        signalOnce()
     }
 }
 
@@ -2048,7 +2071,42 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
         for t in tasks { t.cancel() }
     }
 
-    /// 取消指定 `cacheKey` 对应的全部活跃分片下载与预加载任务。
+    /// 仅取消指定 `cacheKey` 的排队/活跃预加载任务及 `isPrecacheOwned == true` 分片（不中断在线播放）。
+    ///
+    /// Cancels only precache jobs and `isPrecacheOwned` chunk workers for `cacheKey`,
+    /// preserving active playback chunks.
+    ///
+    /// - Parameter cacheKey: 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+    func cancelPrecacheTasks(_ cacheKey: String) {
+        stateLock.lock()
+        var precacheTasks: [ActiveChunkTask] = []
+        if var map = activeChunks[cacheKey] {
+            for (idx, task) in map where task.isPrecacheOwned {
+                precacheTasks.append(task)
+                map.removeValue(forKey: idx)
+            }
+            activeChunks[cacheKey] = map.isEmpty ? nil : map
+        }
+        let activeJob = activePrecaches[cacheKey]
+        var removedPending: [PrecacheJob] = []
+        pendingPrecaches.removeAll { job in
+            if job.cacheKey == cacheKey {
+                removedPending.append(job)
+                return true
+            }
+            return false
+        }
+        stateLock.unlock()
+
+        for t in precacheTasks { t.cancel() }
+        activeJob?.cancel()
+        for job in removedPending {
+            job.cancel()
+            job.onDone()
+        }
+    }
+
+    /// 取消指定 `cacheKey` 对应的全部活跃分片下载与预加载任务（用于删除缓存与销毁）。
     ///
     /// Cancels all active chunk workers and pending/active precache jobs for `cacheKey`.
     ///
@@ -2076,9 +2134,10 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
         }
     }
 
-    /// 取消全部活跃与排队中的后台预加载任务。
+    /// 取消全部活跃与排队中的后台预加载任务（仅取消 `isPrecacheOwned == true` 分片，保留正在播放的分片）。
     ///
-    /// Cancels all active and queued background precache jobs.
+    /// Cancels all active and queued background precache jobs and `isPrecacheOwned` chunks,
+    /// preserving active playback chunks.
     func cancelAllPrecaches() {
         stateLock.lock()
         let pending = pendingPrecaches
@@ -2086,8 +2145,12 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
         let actives = Array(activePrecaches.values)
         var tasksToCancel: [ActiveChunkTask] = []
         for job in actives {
-            if let map = activeChunks.removeValue(forKey: job.cacheKey) {
-                tasksToCancel.append(contentsOf: map.values)
+            if var map = activeChunks[job.cacheKey] {
+                for (idx, task) in map where task.isPrecacheOwned {
+                    tasksToCancel.append(task)
+                    map.removeValue(forKey: idx)
+                }
+                activeChunks[job.cacheKey] = map.isEmpty ? nil : map
             }
         }
         stateLock.unlock()

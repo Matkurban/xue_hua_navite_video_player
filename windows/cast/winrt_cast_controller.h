@@ -126,7 +126,7 @@ class WinRtCastController {
 
   std::shared_ptr<std::atomic<bool>> alive_;
   HostCallbacks callbacks_;
-  std::unique_ptr<Impl> impl_;
+  std::shared_ptr<Impl> impl_;
 };
 
 }  // namespace xue_hua_navite_video_player

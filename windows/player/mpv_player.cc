@@ -55,19 +55,58 @@ bool EqualsIgnoreCase(const std::string& a, const char* b) {
   return true;
 }
 
+#if defined(_WIN32)
+std::wstring Utf8ToWide(const std::string& utf8) {
+  if (utf8.empty()) return {};
+  const int len = MultiByteToWideChar(
+      CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
+  if (len <= 0) return {};
+  std::wstring out(static_cast<size_t>(len), L'\0');
+  MultiByteToWideChar(
+      CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), out.data(), len);
+  return out;
+}
+
+std::string WideToUtf8(const std::wstring& wide) {
+  if (wide.empty()) return {};
+  const int len = WideCharToMultiByte(
+      CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
+  if (len <= 0) return {};
+  std::string out(static_cast<size_t>(len), '\0');
+  WideCharToMultiByte(
+      CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), out.data(), len, nullptr, nullptr);
+  return out;
+}
+#endif
+
+void RemoveFileUtf8(const std::string& path) {
+#if defined(_WIN32)
+  std::wstring wide = Utf8ToWide(path);
+  if (!wide.empty()) {
+    DeleteFileW(wide.c_str());
+  }
+#else
+  mpv_unlink(path.c_str());
+#endif
+}
+
 std::string TempFilePath(const char* suffix) {
 #if defined(_WIN32)
-  char tmp[MAX_PATH] = {0};
-  GetTempPathA(MAX_PATH, tmp);
-  char name[MAX_PATH] = {0};
-  if (GetTempFileNameA(tmp, "fcv", 0, name) == 0) {
+  wchar_t tmp_w[MAX_PATH] = {0};
+  if (GetTempPathW(MAX_PATH, tmp_w) == 0) {
     return {};
   }
-  std::string p(name);
-  auto pos = p.find_last_of('.');
-  if (pos != std::string::npos) p = p.substr(0, pos);
-  p += suffix;
-  return p;
+  wchar_t name_w[MAX_PATH] = {0};
+  if (GetTempFileNameW(tmp_w, L"fcv", 0, name_w) == 0) {
+    return {};
+  }
+  // Delete the 0-byte .tmp placeholder file created by GetTempFileNameW immediately.
+  DeleteFileW(name_w);
+  std::wstring p(name_w);
+  const auto pos = p.find_last_of(L'.');
+  if (pos != std::wstring::npos) p = p.substr(0, pos);
+  p += Utf8ToWide(suffix ? std::string(suffix) : std::string());
+  return WideToUtf8(p);
 #else
   char buf[] = "/tmp/fcv-XXXXXX";
   int fd = mkstemp(buf);
@@ -81,7 +120,13 @@ std::string TempFilePath(const char* suffix) {
 }
 
 bool ReadAllBytes(const std::string& path, std::vector<uint8_t>* out) {
+#if defined(_WIN32)
+  std::wstring wide = Utf8ToWide(path);
+  if (wide.empty()) return false;
+  std::ifstream in(wide, std::ios::binary);
+#else
   std::ifstream in(path, std::ios::binary);
+#endif
   if (!in.is_open()) return false;
   in.seekg(0, std::ios::end);
   std::streamsize n = in.tellg();
@@ -597,7 +642,7 @@ bool MpvPlayer::TakeSnapshot(std::vector<uint8_t>* out, std::string* error) {
     return false;
   }
   bool ok = ReadAllBytes(path, out);
-  mpv_unlink(path.c_str());
+  RemoveFileUtf8(path);
   if (!ok && error) *error = "failed to read snapshot file";
   return ok;
 }

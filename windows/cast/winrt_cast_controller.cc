@@ -59,7 +59,7 @@ WinRtCastController::WinRtCastController(
     HostCallbacks callbacks)
     : alive_(std::move(alive)),
       callbacks_(std::move(callbacks)),
-      impl_(std::make_unique<Impl>()) {}
+      impl_(std::make_shared<Impl>()) {}
 
 WinRtCastController::~WinRtCastController() {
   Dispose();
@@ -164,22 +164,24 @@ void WinRtCastController::ShowPicker() {
     using namespace winrt::Windows::Foundation;
 
     auto alive = alive_;
+    std::weak_ptr<Impl> weak_impl = impl_;
     if (!impl_->picker) {
       CastingDevicePicker picker;
       picker.Filter().SupportsVideo(true);
       impl_->selected_token = picker.CastingDeviceSelected(
-          [this, alive](const CastingDevicePicker&, const CastingDeviceSelectedEventArgs& args) {
-            if (!alive || !alive->load(std::memory_order_acquire)) return;
+          [this, alive, weak_impl](const CastingDevicePicker&, const CastingDeviceSelectedEventArgs& args) {
+            if (!alive || !alive->load(std::memory_order_acquire) || weak_impl.expired()) return;
             try {
               auto device = args.SelectedCastingDevice();
               if (!callbacks_.run_on_ui) return;
-              callbacks_.run_on_ui([this, alive, device]() {
-                if (!alive || !alive->load(std::memory_order_acquire) || !impl_) return;
+              callbacks_.run_on_ui([this, alive, weak_impl, device]() {
+                auto impl = weak_impl.lock();
+                if (!alive || !alive->load(std::memory_order_acquire) || !impl) return;
                 try {
                   std::string dev_name =
                       Utf8Utils::WideToUtf8(std::wstring(device.FriendlyName().c_str()));
                   if (dev_name.empty()) dev_name = "Windows Cast";
-                  impl_->device_name = dev_name;
+                  impl->device_name = dev_name;
                   EmitCastState(NativeCastState::kConnecting, dev_name);
 
                   bool was_playing = false;
@@ -189,13 +191,13 @@ void WinRtCastController::ShowPicker() {
                     was_playing = captured.first;
                     resume_ms = captured.second;
                   }
-                  impl_->last_position_ms = resume_ms;
+                  impl->last_position_ms = resume_ms;
 
-                  if (!impl_->media_player) {
-                    impl_->media_player = MediaPlayer();
-                    impl_->media_ended_token = impl_->media_player.MediaEnded(
-                        [this, alive](const MediaPlayer&, const IInspectable&) {
-                          if (!alive || !alive->load(std::memory_order_acquire)) return;
+                  if (!impl->media_player) {
+                    impl->media_player = MediaPlayer();
+                    impl->media_ended_token = impl->media_player.MediaEnded(
+                        [this, alive, weak_impl](const MediaPlayer&, const IInspectable&) {
+                          if (!alive || !alive->load(std::memory_order_acquire) || weak_impl.expired()) return;
                           if (callbacks_.emit_event) {
                             callbacks_.emit_event(
                                 MakeBoolEvent(NativePlayerEventType::kPlaying, false));
@@ -203,9 +205,9 @@ void WinRtCastController::ShowPicker() {
                                 PlayerEventData(NativePlayerEventType::kCompleted));
                           }
                         });
-                    impl_->media_state_token = impl_->media_player.CurrentStateChanged(
-                        [this, alive](const MediaPlayer& mp, const IInspectable&) {
-                          if (!alive || !alive->load(std::memory_order_acquire)) return;
+                    impl->media_state_token = impl->media_player.CurrentStateChanged(
+                        [this, alive, weak_impl](const MediaPlayer& mp, const IInspectable&) {
+                          if (!alive || !alive->load(std::memory_order_acquire) || weak_impl.expired()) return;
                           try {
                             auto state = mp.PlaybackSession().PlaybackState();
                             if (callbacks_.emit_event) {
@@ -226,52 +228,53 @@ void WinRtCastController::ShowPicker() {
                       callbacks_.target_media_url ? callbacks_.target_media_url() : "";
                   if (!target_url.empty()) {
                     Uri uri(Utf8Utils::Utf8ToWide(target_url));
-                    impl_->media_player.Source(MediaSource::CreateFromUri(uri));
+                    impl->media_player.Source(MediaSource::CreateFromUri(uri));
                     if (callbacks_.volume_and_speed) {
                       auto vs = callbacks_.volume_and_speed();
-                      impl_->media_player.Volume(vs.first);
-                      impl_->media_player.PlaybackSession().PlaybackRate(vs.second);
+                      impl->media_player.Volume(vs.first);
+                      impl->media_player.PlaybackSession().PlaybackRate(vs.second);
                     }
-                    impl_->media_player.PlaybackSession().Position(
+                    impl->media_player.PlaybackSession().Position(
                         std::chrono::milliseconds(resume_ms));
                     if (was_playing) {
-                      impl_->media_player.Play();
+                      impl->media_player.Play();
                     }
                   }
 
-                  if (impl_->connection && impl_->state_changed_token) {
-                    impl_->connection.StateChanged(impl_->state_changed_token);
-                    impl_->state_changed_token = {};
+                  if (impl->connection && impl->state_changed_token) {
+                    impl->connection.StateChanged(impl->state_changed_token);
+                    impl->state_changed_token = {};
                   }
                   auto conn = device.CreateCastingConnection();
-                  impl_->connection = conn;
-                  impl_->state_changed_token = conn.StateChanged(
-                      [this, alive](const CastingConnection& c, const IInspectable&) {
-                        if (!alive || !alive->load(std::memory_order_acquire)) return;
+                  impl->connection = conn;
+                  impl->state_changed_token = conn.StateChanged(
+                      [this, alive, weak_impl](const CastingConnection& c, const IInspectable&) {
+                        if (!alive || !alive->load(std::memory_order_acquire) || weak_impl.expired()) return;
                         try {
                           auto state = c.State();
                           if (!callbacks_.run_on_ui) return;
-                          callbacks_.run_on_ui([this, alive, state]() {
-                            if (!alive || !alive->load(std::memory_order_acquire) || !impl_) {
+                          callbacks_.run_on_ui([this, alive, weak_impl, state]() {
+                            auto locked_impl = weak_impl.lock();
+                            if (!alive || !alive->load(std::memory_order_acquire) || !locked_impl) {
                               return;
                             }
                             switch (state) {
                               case CastingConnectionState::Connected:
                               case CastingConnectionState::Rendering:
-                                impl_->is_casting = true;
-                                EmitCastState(NativeCastState::kConnected, impl_->device_name);
+                                locked_impl->is_casting = true;
+                                EmitCastState(NativeCastState::kConnected, locked_impl->device_name);
                                 break;
                               case CastingConnectionState::Connecting:
-                                EmitCastState(NativeCastState::kConnecting, impl_->device_name);
+                                EmitCastState(NativeCastState::kConnecting, locked_impl->device_name);
                                 break;
                               case CastingConnectionState::Disconnecting:
-                                EmitCastState(NativeCastState::kDisconnecting, impl_->device_name);
+                                EmitCastState(NativeCastState::kDisconnecting, locked_impl->device_name);
                                 break;
                               case CastingConnectionState::Disconnected:
-                                if (impl_->is_casting) {
-                                  impl_->is_casting = false;
+                                if (locked_impl->is_casting) {
+                                  locked_impl->is_casting = false;
                                   if (callbacks_.restore_local_paused_at) {
-                                    callbacks_.restore_local_paused_at(impl_->last_position_ms);
+                                    callbacks_.restore_local_paused_at(locked_impl->last_position_ms);
                                   }
                                   if (callbacks_.emit_event) {
                                     callbacks_.emit_event(
@@ -364,6 +367,11 @@ void WinRtCastController::Dispose() {
     }
   } catch (...) {
   }
+  impl_->picker = nullptr;
+  impl_->media_player = nullptr;
+  impl_->connection = nullptr;
+  impl_->device_name.clear();
+  impl_->last_position_ms = 0;
 }
 
 }  // namespace xue_hua_navite_video_player
