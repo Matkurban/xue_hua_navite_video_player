@@ -44,3 +44,4 @@ android_shots/
 **/*_objc_gen/*.o
 skills/system/
 .vscode/
+.zed/
