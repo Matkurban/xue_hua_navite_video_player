@@ -301,7 +301,11 @@ class LocalVideoCacheProxyServer {
     // Avoid an extra probe round-trip for small files or sequential cold starts,
     // while non-zero cold-start Seeks probe 1 byte first to avoid duplicate chunk downloads.
     final slices = await _listLocalSlices(partDir, meta);
-    if (meta == null && slices.isEmpty && request.method == 'GET' && !isSuffixRange && isZeroStart) {
+    if (meta == null &&
+        slices.isEmpty &&
+        request.method == 'GET' &&
+        !isSuffixRange &&
+        isZeroStart) {
       await _serveColdStartDirect(
         request: request,
         cacheDir: cacheDir,
@@ -656,7 +660,8 @@ class LocalVideoCacheProxyServer {
       if (totalLength <= 0 && upRes.statusCode == HttpStatus.ok && upRes.contentLength > 0) {
         totalLength = upRes.contentLength;
       }
-      final acceptRanges = (upRes.headers.value(HttpHeaders.acceptRangesHeader) ?? '').toLowerCase();
+      final acceptRanges = (upRes.headers.value(HttpHeaders.acceptRangesHeader) ?? '')
+          .toLowerCase();
       final supportsRange =
           upRes.statusCode == HttpStatus.partialContent || acceptRanges.contains('bytes');
       final rawCt = upRes.headers.value(HttpHeaders.contentTypeHeader);
@@ -712,11 +717,7 @@ class LocalVideoCacheProxyServer {
       }
 
       if (useSegmented) {
-        chunk0Lease = scheduler.claimExternalChunk(
-          source.cacheKey,
-          0,
-          meta.expectedChunkLength(0),
-        );
+        chunk0Lease = scheduler.claimExternalChunk(source.cacheKey, 0, meta.expectedChunkLength(0));
         if (chunk0Lease == null) {
           // Another concurrent request or precache already owns chunk 0; delegate cleanly.
           if (totalLength > 0 && await CacheEntryMetadata.readFrom(partDir) == null) {

@@ -9,14 +9,15 @@ import 'dart:typed_data' show Float64List, Int32List, Int64List;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:meta/meta.dart' show immutable, internal, protected, visibleForTesting;
+
 import './player_api.g.dart'
     if (dart.library.ffi) './player_api.native_interop.g.dart'
     as pigeon_native;
 
 Object? _extractReplyValueOrThrow(
-    List<Object?>? replyList,
-    String channelName, {
-    required bool isNullValid,
+  List<Object?>? replyList,
+  String channelName, {
+  required bool isNullValid,
 }) {
   if (replyList == null) {
     throw PlatformException(
@@ -38,7 +39,6 @@ Object? _extractReplyValueOrThrow(
   return replyList.firstOrNull;
 }
 
-
 List<Object?> wrapResponse({Object? result, PlatformException? error, bool empty = false}) {
   if (empty) {
     return <Object?>[];
@@ -48,6 +48,7 @@ List<Object?> wrapResponse({Object? result, PlatformException? error, bool empty
   }
   return <Object?>[error.code, error.message, error.details];
 }
+
 bool _deepEquals(Object? a, Object? b) {
   if (identical(a, b)) {
     return true;
@@ -60,8 +61,7 @@ bool _deepEquals(Object? a, Object? b) {
   }
   if (a is List && b is List) {
     return a.length == b.length &&
-        a.indexed
-            .every(((int, dynamic) item) => _deepEquals(item.$2, b[item.$1]));
+        a.indexed.every(((int, dynamic) item) => _deepEquals(item.$2, b[item.$1]));
   }
   if (a is Map && b is Map) {
     if (a.length != b.length) {
@@ -110,7 +110,6 @@ int _deepHash(Object? value) {
   return value.hashCode;
 }
 
-
 /// 画面宽高比适应模式枚举。
 ///
 /// Native video aspect-ratio scaling mode enum.
@@ -119,14 +118,16 @@ enum NativeAspectRatioMode {
   ///
   /// Scales video proportionally to fit inside the viewport (letterbox/pillarbox).
   fit,
+
   /// 保持宽高比填满整个容器（可能裁剪边缘）。
   ///
   /// Scales video proportionally to fill the viewport (cropping overflow).
   fill,
+
   /// 不保持宽高比直接拉伸至填满容器。
   ///
   /// Stretches video to match the viewport bounds without preserving aspect ratio.
-  stretch;
+  stretch,
 }
 
 /// 无线投屏会话状态枚举。
@@ -137,22 +138,26 @@ enum NativeCastState {
   ///
   /// Wireless casting is unavailable on the current platform or environment.
   unavailable,
+
   /// 投屏功能可用但尚未连接任何设备。
   ///
   /// Casting is available and currently disconnected.
   notConnected,
+
   /// 正在建立与远程投屏设备的连接。
   ///
   /// Connecting to a remote cast receiver.
   connecting,
+
   /// 已成功连接至远程投屏设备。
   ///
   /// Connected to a remote cast receiver.
   connected,
+
   /// 正在断开与远程投屏设备的连接。
   ///
   /// Disconnecting from a remote cast receiver.
-  disconnecting;
+  disconnecting,
 }
 
 /// 原生播放器事件类型枚举。
@@ -163,38 +168,46 @@ enum NativePlayerEventType {
   ///
   /// Current playback position update event (milliseconds).
   position,
+
   /// 当前已缓冲进度位置更新事件（毫秒）。
   ///
   /// Current buffered position update event (milliseconds).
   buffered,
+
   /// 媒体总时长解析完成事件（毫秒）。
   ///
   /// Total media duration resolved event (milliseconds).
   duration,
+
   /// 播放/暂停状态变更事件。
   ///
   /// Playing/paused state change event.
   playing,
+
   /// 缓冲加载状态变更事件。
   ///
   /// Buffering state change event.
   buffering,
+
   /// 播放错误事件。
   ///
   /// Playback error event.
   error,
+
   /// 媒体播放完成事件。
   ///
   /// Playback completion event.
   completed,
+
   /// 视频固有分辨率与旋转角度变更事件。
   ///
   /// Intrinsic video dimensions and rotation change event.
   videoSize,
+
   /// 无线投屏状态与设备名称变更事件。
   ///
   /// Wireless cast state and receiver name change event.
-  castState;
+  castState,
 }
 
 /// 原生磁盘缓存条目状态枚举。
@@ -205,18 +218,21 @@ enum NativeCacheState {
   ///
   /// No cached data exists on disk for this media entry.
   notCached,
+
   /// 磁盘中已存在部分分片缓存，尚未完整落盘且当前无活跃下载任务。
   ///
   /// One or more segments are cached on disk, not yet complete, and idle.
   partial,
+
   /// 正在活跃下载或后台预加载该媒体的分片数据。
   ///
   /// Actively downloading or precaching segments for this media entry.
   downloading,
+
   /// 该媒体已 100% 完整缓存并提升为可直接播放的本地文件。
   ///
   /// Media is 100% cached and promoted to a complete playable local file.
-  complete;
+  complete,
 }
 
 /// 打开媒体播放源的请求参数对象。
@@ -257,17 +273,12 @@ class OpenMediaRequest {
   bool? enableCache;
 
   List<Object?> _toList() {
-    return <Object?>[
-      url,
-      castUrl,
-      cacheKey,
-      headers,
-      enableCache,
-    ];
+    return <Object?>[url, castUrl, cacheKey, headers, enableCache];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static OpenMediaRequest decode(Object result) {
     result as List<Object?>;
@@ -289,7 +300,11 @@ class OpenMediaRequest {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(url, other.url) && _deepEquals(castUrl, other.castUrl) && _deepEquals(cacheKey, other.cacheKey) && _deepEquals(headers, other.headers) && _deepEquals(enableCache, other.enableCache);
+    return _deepEquals(url, other.url) &&
+        _deepEquals(castUrl, other.castUrl) &&
+        _deepEquals(cacheKey, other.cacheKey) &&
+        _deepEquals(headers, other.headers) &&
+        _deepEquals(enableCache, other.enableCache);
   }
 
   @override
@@ -306,12 +321,7 @@ class OpenMediaRequest {
 ///
 /// Request payload for probing media duration without starting playback.
 class DurationProbeRequest {
-  DurationProbeRequest({
-    required this.url,
-    required this.timeoutMs,
-    this.cacheKey,
-    this.headers,
-  });
+  DurationProbeRequest({required this.url, required this.timeoutMs, this.cacheKey, this.headers});
 
   /// 目标媒体地址。
   ///
@@ -334,16 +344,12 @@ class DurationProbeRequest {
   Map<String, String>? headers;
 
   List<Object?> _toList() {
-    return <Object?>[
-      url,
-      timeoutMs,
-      cacheKey,
-      headers,
-    ];
+    return <Object?>[url, timeoutMs, cacheKey, headers];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static DurationProbeRequest decode(Object result) {
     result as List<Object?>;
@@ -364,7 +370,10 @@ class DurationProbeRequest {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(url, other.url) && _deepEquals(timeoutMs, other.timeoutMs) && _deepEquals(cacheKey, other.cacheKey) && _deepEquals(headers, other.headers);
+    return _deepEquals(url, other.url) &&
+        _deepEquals(timeoutMs, other.timeoutMs) &&
+        _deepEquals(cacheKey, other.cacheKey) &&
+        _deepEquals(headers, other.headers);
   }
 
   @override
@@ -427,19 +436,12 @@ class CoverExtractRequest {
   Map<String, String>? headers;
 
   List<Object?> _toList() {
-    return <Object?>[
-      url,
-      count,
-      candidates,
-      minBrightness,
-      outputDir,
-      cacheKey,
-      headers,
-    ];
+    return <Object?>[url, count, candidates, minBrightness, outputDir, cacheKey, headers];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static CoverExtractRequest decode(Object result) {
     result as List<Object?>;
@@ -463,7 +465,13 @@ class CoverExtractRequest {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(url, other.url) && _deepEquals(count, other.count) && _deepEquals(candidates, other.candidates) && _deepEquals(minBrightness, other.minBrightness) && _deepEquals(outputDir, other.outputDir) && _deepEquals(cacheKey, other.cacheKey) && _deepEquals(headers, other.headers);
+    return _deepEquals(url, other.url) &&
+        _deepEquals(count, other.count) &&
+        _deepEquals(candidates, other.candidates) &&
+        _deepEquals(minBrightness, other.minBrightness) &&
+        _deepEquals(outputDir, other.outputDir) &&
+        _deepEquals(cacheKey, other.cacheKey) &&
+        _deepEquals(headers, other.headers);
   }
 
   @override
@@ -480,11 +488,7 @@ class CoverExtractRequest {
 ///
 /// Metadata and file location of a single extracted candidate cover frame.
 class CoverFrameData {
-  CoverFrameData({
-    required this.path,
-    required this.positionMs,
-    required this.brightness,
-  });
+  CoverFrameData({required this.path, required this.positionMs, required this.brightness});
 
   /// 封面图文件路径或 Data URI。
   ///
@@ -502,15 +506,12 @@ class CoverFrameData {
   double brightness;
 
   List<Object?> _toList() {
-    return <Object?>[
-      path,
-      positionMs,
-      brightness,
-    ];
+    return <Object?>[path, positionMs, brightness];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static CoverFrameData decode(Object result) {
     result as List<Object?>;
@@ -530,7 +531,9 @@ class CoverFrameData {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(path, other.path) && _deepEquals(positionMs, other.positionMs) && _deepEquals(brightness, other.brightness);
+    return _deepEquals(path, other.path) &&
+        _deepEquals(positionMs, other.positionMs) &&
+        _deepEquals(brightness, other.brightness);
   }
 
   @override
@@ -547,10 +550,7 @@ class CoverFrameData {
 ///
 /// Result payload returned by a video snapshot capture.
 class SnapshotData {
-  SnapshotData({
-    this.bytes,
-    this.dataUri,
-  });
+  SnapshotData({this.bytes, this.dataUri});
 
   /// PNG 编码的截图二进制字节。
   ///
@@ -563,21 +563,16 @@ class SnapshotData {
   String? dataUri;
 
   List<Object?> _toList() {
-    return <Object?>[
-      bytes,
-      dataUri,
-    ];
+    return <Object?>[bytes, dataUri];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static SnapshotData decode(Object result) {
     result as List<Object?>;
-    return SnapshotData(
-      bytes: result[0] as Uint8List?,
-      dataUri: result[1] as String?,
-    );
+    return SnapshotData(bytes: result[0] as Uint8List?, dataUri: result[1] as String?);
   }
 
   @override
@@ -734,7 +729,8 @@ class CacheConfigRequest {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static CacheConfigRequest decode(Object result) {
     result as List<Object?>;
@@ -768,7 +764,23 @@ class CacheConfigRequest {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(enabled, other.enabled) && _deepEquals(maxCacheBytes, other.maxCacheBytes) && _deepEquals(maxSingleFileBytes, other.maxSingleFileBytes) && _deepEquals(cacheDir, other.cacheDir) && _deepEquals(enableSegmentedDownload, other.enableSegmentedDownload) && _deepEquals(concurrentDownloadThreads, other.concurrentDownloadThreads) && _deepEquals(segmentSizeBytes, other.segmentSizeBytes) && _deepEquals(minSegmentedFileSizeBytes, other.minSegmentedFileSizeBytes) && _deepEquals(prefetchAheadSegments, other.prefetchAheadSegments) && _deepEquals(connectTimeoutMs, other.connectTimeoutMs) && _deepEquals(readTimeoutMs, other.readTimeoutMs) && _deepEquals(maxRetryCount, other.maxRetryCount) && _deepEquals(retryBaseDelayMs, other.retryBaseDelayMs) && _deepEquals(maxConcurrentPrecacheTasks, other.maxConcurrentPrecacheTasks) && _deepEquals(defaultHeaders, other.defaultHeaders) && _deepEquals(maxCacheAgeMs, other.maxCacheAgeMs) && _deepEquals(validateContentIntegrity, other.validateContentIntegrity);
+    return _deepEquals(enabled, other.enabled) &&
+        _deepEquals(maxCacheBytes, other.maxCacheBytes) &&
+        _deepEquals(maxSingleFileBytes, other.maxSingleFileBytes) &&
+        _deepEquals(cacheDir, other.cacheDir) &&
+        _deepEquals(enableSegmentedDownload, other.enableSegmentedDownload) &&
+        _deepEquals(concurrentDownloadThreads, other.concurrentDownloadThreads) &&
+        _deepEquals(segmentSizeBytes, other.segmentSizeBytes) &&
+        _deepEquals(minSegmentedFileSizeBytes, other.minSegmentedFileSizeBytes) &&
+        _deepEquals(prefetchAheadSegments, other.prefetchAheadSegments) &&
+        _deepEquals(connectTimeoutMs, other.connectTimeoutMs) &&
+        _deepEquals(readTimeoutMs, other.readTimeoutMs) &&
+        _deepEquals(maxRetryCount, other.maxRetryCount) &&
+        _deepEquals(retryBaseDelayMs, other.retryBaseDelayMs) &&
+        _deepEquals(maxConcurrentPrecacheTasks, other.maxConcurrentPrecacheTasks) &&
+        _deepEquals(defaultHeaders, other.defaultHeaders) &&
+        _deepEquals(maxCacheAgeMs, other.maxCacheAgeMs) &&
+        _deepEquals(validateContentIntegrity, other.validateContentIntegrity);
   }
 
   @override
@@ -850,7 +862,8 @@ class PrecacheRequest {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static PrecacheRequest decode(Object result) {
     result as List<Object?>;
@@ -875,7 +888,14 @@ class PrecacheRequest {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(url, other.url) && _deepEquals(cacheKey, other.cacheKey) && _deepEquals(cacheDir, other.cacheDir) && _deepEquals(headers, other.headers) && _deepEquals(preloadBytes, other.preloadBytes) && _deepEquals(maxSingleFileBytes, other.maxSingleFileBytes) && _deepEquals(maxCacheBytes, other.maxCacheBytes) && _deepEquals(forceEnable, other.forceEnable);
+    return _deepEquals(url, other.url) &&
+        _deepEquals(cacheKey, other.cacheKey) &&
+        _deepEquals(cacheDir, other.cacheDir) &&
+        _deepEquals(headers, other.headers) &&
+        _deepEquals(preloadBytes, other.preloadBytes) &&
+        _deepEquals(maxSingleFileBytes, other.maxSingleFileBytes) &&
+        _deepEquals(maxCacheBytes, other.maxCacheBytes) &&
+        _deepEquals(forceEnable, other.forceEnable);
   }
 
   @override
@@ -892,11 +912,7 @@ class PrecacheRequest {
 ///
 /// Request payload identifying a single cache entry for query or removal.
 class CacheEntryRequest {
-  CacheEntryRequest({
-    required this.url,
-    this.cacheKey,
-    this.cacheDir,
-  });
+  CacheEntryRequest({required this.url, this.cacheKey, this.cacheDir});
 
   /// 媒体原始 URL。
   ///
@@ -914,15 +930,12 @@ class CacheEntryRequest {
   String? cacheDir;
 
   List<Object?> _toList() {
-    return <Object?>[
-      url,
-      cacheKey,
-      cacheDir,
-    ];
+    return <Object?>[url, cacheKey, cacheDir];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static CacheEntryRequest decode(Object result) {
     result as List<Object?>;
@@ -942,7 +955,9 @@ class CacheEntryRequest {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(url, other.url) && _deepEquals(cacheKey, other.cacheKey) && _deepEquals(cacheDir, other.cacheDir);
+    return _deepEquals(url, other.url) &&
+        _deepEquals(cacheKey, other.cacheKey) &&
+        _deepEquals(cacheDir, other.cacheDir);
   }
 
   @override
@@ -1017,7 +1032,8 @@ class CacheStatusData {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static CacheStatusData decode(Object result) {
     result as List<Object?>;
@@ -1041,7 +1057,13 @@ class CacheStatusData {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(cacheKey, other.cacheKey) && _deepEquals(state, other.state) && _deepEquals(cachedBytes, other.cachedBytes) && _deepEquals(totalBytes, other.totalBytes) && _deepEquals(completedSegments, other.completedSegments) && _deepEquals(totalSegments, other.totalSegments) && _deepEquals(lastModifiedMs, other.lastModifiedMs);
+    return _deepEquals(cacheKey, other.cacheKey) &&
+        _deepEquals(state, other.state) &&
+        _deepEquals(cachedBytes, other.cachedBytes) &&
+        _deepEquals(totalBytes, other.totalBytes) &&
+        _deepEquals(completedSegments, other.completedSegments) &&
+        _deepEquals(totalSegments, other.totalSegments) &&
+        _deepEquals(lastModifiedMs, other.lastModifiedMs);
   }
 
   @override
@@ -1137,7 +1159,8 @@ class CacheProgressData {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static CacheProgressData decode(Object result) {
     result as List<Object?>;
@@ -1164,7 +1187,16 @@ class CacheProgressData {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(url, other.url) && _deepEquals(cacheKey, other.cacheKey) && _deepEquals(state, other.state) && _deepEquals(cachedBytes, other.cachedBytes) && _deepEquals(totalBytes, other.totalBytes) && _deepEquals(completedSegments, other.completedSegments) && _deepEquals(totalSegments, other.totalSegments) && _deepEquals(activeThreads, other.activeThreads) && _deepEquals(bytesPerSecond, other.bytesPerSecond) && _deepEquals(errorMessage, other.errorMessage);
+    return _deepEquals(url, other.url) &&
+        _deepEquals(cacheKey, other.cacheKey) &&
+        _deepEquals(state, other.state) &&
+        _deepEquals(cachedBytes, other.cachedBytes) &&
+        _deepEquals(totalBytes, other.totalBytes) &&
+        _deepEquals(completedSegments, other.completedSegments) &&
+        _deepEquals(totalSegments, other.totalSegments) &&
+        _deepEquals(activeThreads, other.activeThreads) &&
+        _deepEquals(bytesPerSecond, other.bytesPerSecond) &&
+        _deepEquals(errorMessage, other.errorMessage);
   }
 
   @override
@@ -1253,7 +1285,8 @@ class PlayerEventData {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static PlayerEventData decode(Object result) {
     result as List<Object?>;
@@ -1279,7 +1312,15 @@ class PlayerEventData {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(kind, other.kind) && _deepEquals(intValue, other.intValue) && _deepEquals(boolValue, other.boolValue) && _deepEquals(message, other.message) && _deepEquals(width, other.width) && _deepEquals(height, other.height) && _deepEquals(rotationDegrees, other.rotationDegrees) && _deepEquals(castState, other.castState) && _deepEquals(castDeviceName, other.castDeviceName);
+    return _deepEquals(kind, other.kind) &&
+        _deepEquals(intValue, other.intValue) &&
+        _deepEquals(boolValue, other.boolValue) &&
+        _deepEquals(message, other.message) &&
+        _deepEquals(width, other.width) &&
+        _deepEquals(height, other.height) &&
+        _deepEquals(rotationDegrees, other.rotationDegrees) &&
+        _deepEquals(castState, other.castState) &&
+        _deepEquals(castDeviceName, other.castDeviceName);
   }
 
   @override
@@ -1292,7 +1333,6 @@ class PlayerEventData {
   }
 }
 
-
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
   @override
@@ -1300,49 +1340,49 @@ class _PigeonCodec extends StandardMessageCodec {
     if (value is int) {
       buffer.putUint8(4);
       buffer.putInt64(value);
-    }    else if (value is NativeAspectRatioMode) {
+    } else if (value is NativeAspectRatioMode) {
       buffer.putUint8(129);
       writeValue(buffer, value.index);
-    }    else if (value is NativeCastState) {
+    } else if (value is NativeCastState) {
       buffer.putUint8(130);
       writeValue(buffer, value.index);
-    }    else if (value is NativePlayerEventType) {
+    } else if (value is NativePlayerEventType) {
       buffer.putUint8(131);
       writeValue(buffer, value.index);
-    }    else if (value is NativeCacheState) {
+    } else if (value is NativeCacheState) {
       buffer.putUint8(132);
       writeValue(buffer, value.index);
-    }    else if (value is OpenMediaRequest) {
+    } else if (value is OpenMediaRequest) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    }    else if (value is DurationProbeRequest) {
+    } else if (value is DurationProbeRequest) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    }    else if (value is CoverExtractRequest) {
+    } else if (value is CoverExtractRequest) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
-    }    else if (value is CoverFrameData) {
+    } else if (value is CoverFrameData) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
-    }    else if (value is SnapshotData) {
+    } else if (value is SnapshotData) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
-    }    else if (value is CacheConfigRequest) {
+    } else if (value is CacheConfigRequest) {
       buffer.putUint8(138);
       writeValue(buffer, value.encode());
-    }    else if (value is PrecacheRequest) {
+    } else if (value is PrecacheRequest) {
       buffer.putUint8(139);
       writeValue(buffer, value.encode());
-    }    else if (value is CacheEntryRequest) {
+    } else if (value is CacheEntryRequest) {
       buffer.putUint8(140);
       writeValue(buffer, value.encode());
-    }    else if (value is CacheStatusData) {
+    } else if (value is CacheStatusData) {
       buffer.putUint8(141);
       writeValue(buffer, value.encode());
-    }    else if (value is CacheProgressData) {
+    } else if (value is CacheProgressData) {
       buffer.putUint8(142);
       writeValue(buffer, value.encode());
-    }    else if (value is PlayerEventData) {
+    } else if (value is PlayerEventData) {
       buffer.putUint8(143);
       writeValue(buffer, value.encode());
     } else {
@@ -1405,7 +1445,6 @@ PlayerHostApiForNativeInterop? pigeon_getInstance_PlayerHostApi({
     'Native Interop is not supported on this platform. Use PlayerHostApi instead.',
   );
 }
-
 
 abstract class PlayerHostApiForNativeInterop {
   /// Returns instance of PlayerHostApiForNativeInterop with specified [channelName] if one has been registered.
@@ -1482,14 +1521,14 @@ class PlayerHostApi {
   /// available for dependency injection. If it is left null, the default
   /// BinaryMessenger will be used which routes to the host platform.
   PlayerHostApi({
-      BinaryMessenger? binaryMessenger, 
-      String messageChannelSuffix = '', 
-      PlayerHostApiForNativeInterop? nativeInteropApi,
-  })
-      : pigeonVar_binaryMessenger = binaryMessenger,
-        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '',
-  _nativeInteropApi = nativeInteropApi;
-
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+    PlayerHostApiForNativeInterop? nativeInteropApi,
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '',
+       _nativeInteropApi = nativeInteropApi;
 
   /// Creates an instance of [PlayerHostApi] that requests an instance of
   /// [PlayerHostApiForNativeInterop] from the host platform with a matching instance name
@@ -1507,8 +1546,8 @@ class PlayerHostApi {
     }
     final PlayerHostApiForNativeInterop? nativeInteropApi =
         PlayerHostApiForNativeInterop.getInstance(
-      channelName: messageChannelSuffix.isEmpty ? defaultInstanceName : messageChannelSuffix,
-    );
+          channelName: messageChannelSuffix.isEmpty ? defaultInstanceName : messageChannelSuffix,
+        );
     if (nativeInteropApi == null) {
       throw ArgumentError(
         'No PlayerHostApi instance with ${messageChannelSuffix.isEmpty ? 'no ' : ''}instance name ${messageChannelSuffix.isNotEmpty ? '"$messageChannelSuffix" ' : ''}found.',
@@ -1535,7 +1574,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.create();
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.create$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.create$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1544,11 +1584,10 @@ class PlayerHostApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as int;
   }
 
@@ -1559,7 +1598,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.open(request);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.open$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.open$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1567,12 +1607,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[request]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 开始或恢复播放。
@@ -1582,7 +1617,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.play();
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.play$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.play$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1590,12 +1626,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 暂停播放。
@@ -1605,7 +1636,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.pause();
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.pause$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.pause$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1613,12 +1645,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 跳转至指定时间位置 [positionMs]（毫秒）。
@@ -1628,7 +1655,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.seek(positionMs);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.seek$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.seek$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1636,12 +1664,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[positionMs]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 设置播放音量 [volume]（`0.0..1.0`）。
@@ -1651,7 +1674,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.setVolume(volume);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.setVolume$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.setVolume$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1659,12 +1683,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[volume]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 设置播放倍速 [speed]。
@@ -1674,7 +1693,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.setSpeed(speed);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.setSpeed$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.setSpeed$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1682,12 +1702,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[speed]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 设置视频画面宽高比适应模式 [mode]。
@@ -1697,7 +1712,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.setAspectRatioMode(mode);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.setAspectRatioMode$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.setAspectRatioMode$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1705,12 +1721,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[mode]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 上报 Flutter 视频视图尺寸与像素比（供桌面纹理渲染适配）。
@@ -1720,20 +1731,20 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.setVideoViewSize(width, height, devicePixelRatio);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.setVideoViewSize$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.setVideoViewSize$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[width, height, devicePixelRatio]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[
+      width,
+      height,
+      devicePixelRatio,
+    ]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 唤起系统原生无线投屏选择器。
@@ -1743,7 +1754,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.showCastPicker();
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.showCastPicker$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.showCastPicker$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1751,12 +1763,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 停止无线投屏并恢复本地播放。
@@ -1766,7 +1773,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.stopCasting();
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.stopCasting$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.stopCasting$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1774,12 +1782,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 释放底层原生播放器资源。
@@ -1789,7 +1792,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.dispose();
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.dispose$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.dispose$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1797,12 +1801,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 读取当前屏幕亮度（`0.0..1.0`）。
@@ -1812,7 +1811,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.getBrightness();
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.getBrightness$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.getBrightness$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1821,11 +1821,10 @@ class PlayerHostApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as double;
   }
 
@@ -1836,7 +1835,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.setBrightness(value);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.setBrightness$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.setBrightness$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1844,12 +1844,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[value]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 切换原生桌面窗口全屏状态 [value]。
@@ -1859,7 +1854,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.setWindowFullscreen(value);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.setWindowFullscreen$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.setWindowFullscreen$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1867,12 +1863,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[value]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 截取当前视频画面帧，返回 [SnapshotData]（失败返回 `null`）。
@@ -1882,7 +1873,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.takeSnapshot();
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.takeSnapshot$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.takeSnapshot$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1891,11 +1883,10 @@ class PlayerHostApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
     return pigeonVar_replyValue as SnapshotData?;
   }
 
@@ -1906,7 +1897,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.getDuration(request);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.getDuration$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.getDuration$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1915,11 +1907,10 @@ class PlayerHostApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[request]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
     return pigeonVar_replyValue as int?;
   }
 
@@ -1930,7 +1921,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.extractCovers(request);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.extractCovers$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.extractCovers$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1939,11 +1931,10 @@ class PlayerHostApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[request]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return (pigeonVar_replyValue! as List<Object?>).cast<CoverFrameData>();
   }
 
@@ -1954,7 +1945,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.configureCache(request);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.configureCache$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.configureCache$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1962,12 +1954,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[request]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 启动后台预缓存任务 [request]。
@@ -1977,7 +1964,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.precache(request);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.precache$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.precache$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1985,12 +1973,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[request]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 取消指定 [cacheKey] 对应的进行中预缓存任务。
@@ -2000,7 +1983,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.cancelPrecache(cacheKey);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.cancelPrecache$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.cancelPrecache$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2008,12 +1992,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[cacheKey]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 取消全部活跃与排队中的后台预缓存任务。
@@ -2023,7 +2002,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.cancelAllPrecaches();
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.cancelAllPrecaches$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.cancelAllPrecaches$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2031,12 +2011,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 查询 [request] 对应的媒体是否已完成 100% 本地缓存。
@@ -2046,7 +2021,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.isCached(request);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.isCached$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.isCached$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2055,11 +2031,10 @@ class PlayerHostApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[request]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as bool;
   }
 
@@ -2070,7 +2045,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.getCacheStatus(request);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.getCacheStatus$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.getCacheStatus$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2079,11 +2055,10 @@ class PlayerHostApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[request]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as CacheStatusData;
   }
 
@@ -2094,7 +2069,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.getCacheSize(cacheDir);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.getCacheSize$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.getCacheSize$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2103,11 +2079,10 @@ class PlayerHostApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[cacheDir]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as int;
   }
 
@@ -2118,7 +2093,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.removeCache(request);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.removeCache$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.removeCache$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2126,12 +2102,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[request]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 清空指定缓存目录 [cacheDir] 下的所有非活跃缓存。
@@ -2141,7 +2112,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.clearCache(cacheDir);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.clearCache$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.clearCache$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2149,12 +2121,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[cacheDir]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 清理所有超过 TTL（`maxCacheAge`）且未被固定的过期缓存，返回释放的字节总数。
@@ -2164,7 +2131,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.clearExpiredCache(cacheDir);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.clearExpiredCache$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.clearExpiredCache$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2173,11 +2141,10 @@ class PlayerHostApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[cacheDir]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as int;
   }
 
@@ -2188,7 +2155,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.pinCacheKey(cacheKey);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.pinCacheKey$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.pinCacheKey$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2196,12 +2164,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[cacheKey]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
   /// 引用计数减一，归零后解除 [cacheKey] 的 LRU 淘汰保护。
@@ -2211,7 +2174,8 @@ class PlayerHostApi {
     if (_nativeInteropApi != null) {
       return _nativeInteropApi.unpinCacheKey(cacheKey);
     }
-    final pigeonVar_channelName = 'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.unpinCacheKey$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerHostApi.unpinCacheKey$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -2219,12 +2183,7 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[cacheKey]);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-    _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 }
 
@@ -2239,20 +2198,14 @@ PlayerFlutterApi pigeon_register_PlayerFlutterApi(
 }
 
 @internal
-void pigeon_unregister_PlayerFlutterApi(
-  PlayerFlutterApi api, {
-  String name = defaultInstanceName,
-}) {
+void pigeon_unregister_PlayerFlutterApi(PlayerFlutterApi api, {String name = defaultInstanceName}) {
   throw UnsupportedError(
     'Native Interop is not supported on this platform. Use PlayerFlutterApi.setUp instead.',
   );
 }
 
 @internal
-void pigeon_set_up_PlayerFlutterApi(
-  PlayerFlutterApi? api, {
-  String name = defaultInstanceName,
-}) {
+void pigeon_set_up_PlayerFlutterApi(PlayerFlutterApi? api, {String name = defaultInstanceName}) {
   throw UnsupportedError(
     'Native Interop is not supported on this platform. Use PlayerFlutterApi.setUp instead.',
   );
@@ -2266,27 +2219,16 @@ final class PlayerFlutterApiRegistrar {
   /// The registration is tied to this isolate's engine, so native code looking
   /// up the instance for that engine receives [api]. Unlike [PlayerFlutterApi.setUp],
   /// this does not replace earlier registrations from this isolate.
-  PlayerFlutterApi register(
-    PlayerFlutterApi api, {
-    String name = defaultInstanceName,
-  }) => pigeon_native.pigeon_register_PlayerFlutterApi(
-    api,
-    name: name,
-  );
+  PlayerFlutterApi register(PlayerFlutterApi api, {String name = defaultInstanceName}) =>
+      pigeon_native.pigeon_register_PlayerFlutterApi(api, name: name);
 
   /// Removes [api], registered from this isolate under [name] (or the default
   /// instance when [name] is omitted), leaving other registrations in place.
   ///
   /// Instances are matched by identity. Does nothing if [api] is not registered.
-  void unregister(
-    PlayerFlutterApi api, {
-    String name = defaultInstanceName,
-  }) => pigeon_native.pigeon_unregister_PlayerFlutterApi(
-    api,
-    name: name,
-  );
+  void unregister(PlayerFlutterApi api, {String name = defaultInstanceName}) =>
+      pigeon_native.pigeon_unregister_PlayerFlutterApi(api, name: name);
 }
-
 
 /// 原生宿主向 Flutter 主动推送事件与预缓存进度的 Pigeon 回调接口。
 ///
@@ -2310,11 +2252,11 @@ abstract class PlayerFlutterApi {
   /// Dispatches a real-time background precache [progress] update to Flutter.
   Future<void> onCacheProgress(CacheProgressData progress);
 
-  static void setUp(PlayerFlutterApi? api, {
+  static void setUp(
+    PlayerFlutterApi? api, {
     BinaryMessenger? binaryMessenger,
     String messageChannelSuffix = '',
-  }) 
-{
+  }) {
     if (!kIsWeb) {
       pigeon_native.pigeon_set_up_PlayerFlutterApi(
         api,
@@ -2324,8 +2266,10 @@ abstract class PlayerFlutterApi {
     messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerFlutterApi.onPlayerEvent$messageChannelSuffix', pigeonChannelCodec,
-          binaryMessenger: binaryMessenger);
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerFlutterApi.onPlayerEvent$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
       } else {
@@ -2337,16 +2281,20 @@ abstract class PlayerFlutterApi {
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);
-          }          catch (e) {
-            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
           }
         });
       }
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerFlutterApi.onWindowFullscreen$messageChannelSuffix', pigeonChannelCodec,
-          binaryMessenger: binaryMessenger);
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerFlutterApi.onWindowFullscreen$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
       } else {
@@ -2358,16 +2306,20 @@ abstract class PlayerFlutterApi {
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);
-          }          catch (e) {
-            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
           }
         });
       }
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerFlutterApi.onCacheProgress$messageChannelSuffix', pigeonChannelCodec,
-          binaryMessenger: binaryMessenger);
+        'dev.flutter.pigeon.xue_hua_navite_video_player.PlayerFlutterApi.onCacheProgress$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
       } else {
@@ -2379,8 +2331,10 @@ abstract class PlayerFlutterApi {
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);
-          }          catch (e) {
-            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
           }
         });
       }
@@ -2389,9 +2343,7 @@ abstract class PlayerFlutterApi {
 
   /// Registers [api] for Native Interop callers under [name], or the default
   /// instance when [name] is omitted or empty, and returns [api].
-  static PlayerFlutterApi implement(PlayerFlutterApi api, {
-    String name = defaultInstanceName,
-  }) {
+  static PlayerFlutterApi implement(PlayerFlutterApi api, {String name = defaultInstanceName}) {
     return PlayerFlutterApiRegistrar().register(
       api,
       name: name.isEmpty ? defaultInstanceName : name,

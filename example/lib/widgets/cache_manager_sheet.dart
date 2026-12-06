@@ -57,17 +57,16 @@ class _CacheManagerSheetState extends State<CacheManagerSheet> {
   @override
   void initState() {
     super.initState();
-    _progressSub = XueHuaNaviteVideoPlayer.instance.precacheProgressStream.listen(
-      (progress) {
-        final next = Map<String, VideoCacheProgress>.of(_liveProgress.value);
-        next[progress.url] = progress;
-        _liveProgress.value = next;
-        if (progress.state == VideoCacheState.complete ||
-            progress.errorMessage != null) {
-          unawaited(_reload());
-        }
-      },
-    );
+    _progressSub = XueHuaNaviteVideoPlayer.instance.precacheProgressStream
+        .listen((progress) {
+          final next = Map<String, VideoCacheProgress>.of(_liveProgress.value);
+          next[progress.url] = progress;
+          _liveProgress.value = next;
+          if (progress.state == VideoCacheState.complete ||
+              progress.errorMessage != null) {
+            unawaited(_reload());
+          }
+        });
     unawaited(_reload());
   }
 
@@ -195,176 +194,179 @@ class _CacheManagerSheetState extends State<CacheManagerSheet> {
         child: SignalBuilder(
           builder: (context) {
             final cacheBytes = _cacheBytes.value;
-          final statuses = _statuses.value;
-          final liveProgress = _liveProgress.value;
-          final segmented = _segmentedEnabled.value;
-          final threads = _threadCount.value;
-          final segSize = _segmentSizeBytes.value;
-          final hint = _statusHint.value;
+            final statuses = _statuses.value;
+            final liveProgress = _liveProgress.value;
+            final segmented = _segmentedEnabled.value;
+            final threads = _threadCount.value;
+            final segSize = _segmentSizeBytes.value;
+            final hint = _statusHint.value;
 
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          'v3.0 多线程分片磁盘缓存',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        Text(
-                          '当前占用：${formatBytes(cacheBytes)}（边播边存 · 断点续传 · 二次秒开）',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: <Widget>[
-                  OutlinedButton.icon(
-                    onPressed: _cancelAllPrecaches,
-                    icon: const Icon(Icons.stop_circle_outlined, size: 16),
-                    label: const Text('取消全部预缓存'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _clearExpired,
-                    icon: const Icon(Icons.auto_delete_outlined, size: 16),
-                    label: const Text('清理过期'),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: cacheBytes > 0 ? _clearAll : null,
-                    icon: const Icon(Icons.delete_sweep_outlined, size: 16),
-                    label: const Text('清空缓存'),
-                  ),
-                ],
-              ),
-              if (hint != null) ...<Widget>[
-                const SizedBox(height: 6),
-                Text(
-                  hint,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ),
-              ],
-              const Divider(height: 16),
-              SwitchListTile.adaptive(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('启用多线程分片下载'),
-                subtitle: const Text('关闭后降级为单连接顺序流下载'),
-                value: segmented,
-                onChanged: (v) => _applyCacheConfig(segmented: v),
-              ),
-              if (segmented) ...<Widget>[
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
                 Row(
                   children: <Widget>[
-                    Text(
-                      '并发线程：',
-                      style: Theme.of(context).textTheme.labelMedium,
-                    ),
-                    const SizedBox(width: 8),
                     Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: _threadOptions.map((n) {
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ChoiceChip(
-                                label: Text('$n'),
-                                selected: threads == n,
-                                onSelected: (_) =>
-                                    _applyCacheConfig(threads: n),
-                              ),
-                            );
-                          }).toList(),
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            'v3.0 多线程分片磁盘缓存',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          Text(
+                            '当前占用：${formatBytes(cacheBytes)}（边播边存 · 断点续传 · 二次秒开）',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                Row(
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
                   children: <Widget>[
-                    Text(
-                      '分片大小：',
-                      style: Theme.of(context).textTheme.labelMedium,
+                    OutlinedButton.icon(
+                      onPressed: _cancelAllPrecaches,
+                      icon: const Icon(Icons.stop_circle_outlined, size: 16),
+                      label: const Text('取消全部预缓存'),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: _segmentSizeOptions.map((bytes) {
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ChoiceChip(
-                                label: Text(_formatSegmentSize(bytes)),
-                                selected: segSize == bytes,
-                                onSelected: (_) =>
-                                    _applyCacheConfig(segmentBytes: bytes),
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ),
+                    OutlinedButton.icon(
+                      onPressed: _clearExpired,
+                      icon: const Icon(Icons.auto_delete_outlined, size: 16),
+                      label: const Text('清理过期'),
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: cacheBytes > 0 ? _clearAll : null,
+                      icon: const Icon(Icons.delete_sweep_outlined, size: 16),
+                      label: const Text('清空缓存'),
                     ),
                   ],
                 ),
-              ],
-              const Divider(height: 16),
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: networkDemoPlaylist.length,
-                  itemBuilder: (context, index) {
-                    final item = networkDemoPlaylist[index];
-                    final status = statuses[item.url];
-                    final progress = liveProgress[item.url];
-                    final effectiveState = progress?.state == VideoCacheState.downloading
-                        ? VideoCacheState.downloading
-                        : (status?.state ?? VideoCacheState.notCached);
-                    final isDownloading =
-                        effectiveState == VideoCacheState.downloading;
-                    final isComplete =
-                        effectiveState == VideoCacheState.complete;
-                    final ratio = progress?.progress ?? status?.progress;
-
-                    return _CacheEntryTile(
-                      title: item.title,
-                      state: effectiveState,
-                      ratio: ratio,
-                      speedLabel: isDownloading && progress != null
-                          ? '${_formatSpeed(progress.bytesPerSecond)} · ${progress.activeThreads} 线程'
-                          : null,
-                      bytesLabel: status != null && status.cachedBytes > 0
-                          ? (status.totalBytes != null
-                                ? '${formatBytes(status.cachedBytes)} / ${formatBytes(status.totalBytes!)}'
-                                : formatBytes(status.cachedBytes))
-                          : null,
-                      onPrecache: () => _precacheItem(item),
-                      onCancel: () => _cancelItem(item),
-                      onRemove: isComplete ||
-                              effectiveState == VideoCacheState.partial
-                          ? () => _removeItem(item)
-                          : null,
-                    );
-                  },
+                if (hint != null) ...<Widget>[
+                  const SizedBox(height: 6),
+                  Text(
+                    hint,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                ],
+                const Divider(height: 16),
+                SwitchListTile.adaptive(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('启用多线程分片下载'),
+                  subtitle: const Text('关闭后降级为单连接顺序流下载'),
+                  value: segmented,
+                  onChanged: (v) => _applyCacheConfig(segmented: v),
                 ),
-              ),
-            ],
-          );
-        }),
+                if (segmented) ...<Widget>[
+                  Row(
+                    children: <Widget>[
+                      Text(
+                        '并发线程：',
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: _threadOptions.map((n) {
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ChoiceChip(
+                                  label: Text('$n'),
+                                  selected: threads == n,
+                                  onSelected: (_) =>
+                                      _applyCacheConfig(threads: n),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: <Widget>[
+                      Text(
+                        '分片大小：',
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: _segmentSizeOptions.map((bytes) {
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ChoiceChip(
+                                  label: Text(_formatSegmentSize(bytes)),
+                                  selected: segSize == bytes,
+                                  onSelected: (_) =>
+                                      _applyCacheConfig(segmentBytes: bytes),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const Divider(height: 16),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: networkDemoPlaylist.length,
+                    itemBuilder: (context, index) {
+                      final item = networkDemoPlaylist[index];
+                      final status = statuses[item.url];
+                      final progress = liveProgress[item.url];
+                      final effectiveState =
+                          progress?.state == VideoCacheState.downloading
+                          ? VideoCacheState.downloading
+                          : (status?.state ?? VideoCacheState.notCached);
+                      final isDownloading =
+                          effectiveState == VideoCacheState.downloading;
+                      final isComplete =
+                          effectiveState == VideoCacheState.complete;
+                      final ratio = progress?.progress ?? status?.progress;
+
+                      return _CacheEntryTile(
+                        title: item.title,
+                        state: effectiveState,
+                        ratio: ratio,
+                        speedLabel: isDownloading && progress != null
+                            ? '${_formatSpeed(progress.bytesPerSecond)} · ${progress.activeThreads} 线程'
+                            : null,
+                        bytesLabel: status != null && status.cachedBytes > 0
+                            ? (status.totalBytes != null
+                                  ? '${formatBytes(status.cachedBytes)} / ${formatBytes(status.totalBytes!)}'
+                                  : formatBytes(status.cachedBytes))
+                            : null,
+                        onPrecache: () => _precacheItem(item),
+                        onCancel: () => _cancelItem(item),
+                        onRemove:
+                            isComplete ||
+                                effectiveState == VideoCacheState.partial
+                            ? () => _removeItem(item)
+                            : null,
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -446,10 +448,7 @@ class _CacheEntryTile extends StatelessWidget {
                     ),
                     if (speedLabel != null || bytesLabel != null)
                       Text(
-                        <String>[
-                          ?bytesLabel,
-                          ?speedLabel,
-                        ].join(' · '),
+                        <String>[?bytesLabel, ?speedLabel].join(' · '),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                   ],
@@ -477,10 +476,7 @@ class _CacheEntryTile extends StatelessWidget {
                         icon: const Icon(Icons.delete_outline, size: 18),
                         onPressed: onRemove,
                       ),
-                    TextButton(
-                      onPressed: onPrecache,
-                      child: const Text('预缓存'),
-                    ),
+                    TextButton(onPressed: onPrecache, child: const Text('预缓存')),
                   ],
                 ),
             ],

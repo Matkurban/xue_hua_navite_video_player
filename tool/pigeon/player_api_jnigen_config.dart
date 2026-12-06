@@ -3,6 +3,7 @@
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:io';
+
 import 'package:jnigen/jnigen.dart';
 
 void main() async {
@@ -30,20 +31,15 @@ void main() async {
         'com.kurban.xue_hua_navite_video_player.NativePlayerEventType',
         'com.kurban.xue_hua_navite_video_player.NativeCacheState',
       ],
-      androidSdk: AndroidSdk(
-        addGradleDeps: true,
-        androidExample: Uri.directory('./example'),
-      ),
+      androidSdk: AndroidSdk(addGradleDeps: true, androidExample: Uri.directory('./example')),
       backend: SummarizerBackend.asm,
       classPath: [Uri.directory('build/app/tmp/kotlin-classes/release')],
-
     ),
     output: Output(
       dart: DartOutput(
         path: Uri.file('lib/src/pigeon/player_api.g.jni.dart'),
         structure: OutputStructure.singleFile,
       ),
-
     ),
   );
   await generator.generate();

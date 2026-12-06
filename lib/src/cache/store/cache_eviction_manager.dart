@@ -244,7 +244,12 @@ class CacheEvictionManager {
             }
             totalBytes += size;
             candidates.add(
-              _EvictCandidate(key: key, entity: entity, byteSize: size, lastModified: stat.modified),
+              _EvictCandidate(
+                key: key,
+                entity: entity,
+                byteSize: size,
+                lastModified: stat.modified,
+              ),
             );
           }
         } catch (_) {}

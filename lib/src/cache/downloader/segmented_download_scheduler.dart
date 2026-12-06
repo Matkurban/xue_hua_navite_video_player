@@ -602,7 +602,8 @@ class SegmentedDownloadScheduler {
       }
 
       // Ensure a worker is running for this chunk.
-      final task = _activeChunks[cacheKey]?[chunkIndex] ??
+      final task =
+          _activeChunks[cacheKey]?[chunkIndex] ??
           _ensureChunkScheduled(
             cacheDir: cacheDir,
             cacheKey: cacheKey,
@@ -1214,11 +1215,7 @@ class SegmentedDownloadScheduler {
       var downloadedSinceStart = 0;
       var lastEmitMs = 0;
 
-      void maybeEmit({
-        required VideoCacheState state,
-        bool force = false,
-        String? errorMessage,
-      }) {
+      void maybeEmit({required VideoCacheState state, bool force = false, String? errorMessage}) {
         final nowMs = DateTime.now().millisecondsSinceEpoch;
         if (!force && nowMs - lastEmitMs < 150) return;
         lastEmitMs = nowMs;
@@ -1478,8 +1475,9 @@ class SegmentedDownloadScheduler {
                   totalBytes: meta.totalLength > 0 ? meta.totalLength : null,
                   completedSegments: 0,
                   totalSegments: meta.totalLength > 0 ? 1 : null,
-                  progress:
-                      meta.totalLength > 0 ? (written / meta.totalLength).clamp(0.0, 1.0) : 0.0,
+                  progress: meta.totalLength > 0
+                      ? (written / meta.totalLength).clamp(0.0, 1.0)
+                      : 0.0,
                   activeThreads: 1,
                   bytesPerSecond: written / elapsedSec,
                 ),
@@ -1545,9 +1543,7 @@ class SegmentedDownloadScheduler {
             configProvider(),
             hasActiveWriter: (key) => _hasActiveChunkWriters(key),
           );
-          emitTerminal(
-            state: written > 0 ? VideoCacheState.partial : VideoCacheState.notCached,
-          );
+          emitTerminal(state: written > 0 ? VideoCacheState.partial : VideoCacheState.notCached);
           return;
         } catch (e) {
           try {
@@ -1588,9 +1584,7 @@ class SegmentedDownloadScheduler {
         configProvider(),
         hasActiveWriter: (key) => _hasActiveChunkWriters(key),
       );
-      emitTerminal(
-        state: written > 0 ? VideoCacheState.partial : VideoCacheState.notCached,
-      );
+      emitTerminal(state: written > 0 ? VideoCacheState.partial : VideoCacheState.notCached);
     } finally {
       job.activeWorkers = max(0, job.activeWorkers - 1);
     }
@@ -1737,9 +1731,7 @@ class SegmentedDownloadScheduler {
     }
     _playbackWindows.clear();
     if (_inFlightWorkers.isNotEmpty) {
-      await Future.wait<void>(
-        List<Future<void>>.of(_inFlightWorkers),
-      ).catchError((_) => <void>[]);
+      await Future.wait<void>(List<Future<void>>.of(_inFlightWorkers)).catchError((_) => <void>[]);
     }
     if (!_progressController.isClosed) {
       await _progressController.close();

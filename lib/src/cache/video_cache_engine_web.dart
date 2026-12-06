@@ -257,7 +257,8 @@ class PlatformVideoCacheEngine {
 
   static final Random _jitterRng = Random();
 
-  static bool _isRetryableStatus(int status) => status == 408 || status == 429 || (status >= 500 && status < 600);
+  static bool _isRetryableStatus(int status) =>
+      status == 408 || status == 429 || (status >= 500 && status < 600);
 
   Duration _computeBackoff(int attempt) {
     final baseMs = _config.retryBaseDelay.inMilliseconds;

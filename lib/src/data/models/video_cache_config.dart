@@ -229,10 +229,7 @@ class VideoCacheConfig {
        ),
        assert(minSegmentedFileSizeBytes >= 0, 'minSegmentedFileSizeBytes must be >= 0'),
        assert(prefetchAheadSegments >= 0, 'prefetchAheadSegments must be >= 0'),
-       assert(
-         connectTimeout > Duration.zero,
-         'connectTimeout must be > Duration.zero',
-       ),
+       assert(connectTimeout > Duration.zero, 'connectTimeout must be > Duration.zero'),
        assert(readTimeout > Duration.zero, 'readTimeout must be > Duration.zero'),
        assert(maxRetryCount >= 0, 'maxRetryCount must be >= 0'),
        assert(retryBaseDelay >= Duration.zero, 'retryBaseDelay must be >= Duration.zero'),
@@ -387,9 +384,7 @@ class VideoCacheConfig {
     maxConcurrentPrecacheTasks,
     defaultHeaders == null
         ? null
-        : Object.hashAllUnordered(
-            defaultHeaders!.entries.map((e) => Object.hash(e.key, e.value)),
-          ),
+        : Object.hashAllUnordered(defaultHeaders!.entries.map((e) => Object.hash(e.key, e.value))),
     maxCacheAge,
     validateContentIntegrity,
   );

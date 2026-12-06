@@ -652,8 +652,9 @@ class PlatformVideoCacheEngine {
     final cachedBytes = data.cachedBytes < 0 ? 0 : data.cachedBytes;
     final totalBytes = (data.totalBytes != null && data.totalBytes! > 0) ? data.totalBytes : null;
     final completedSegments = data.completedSegments < 0 ? 0 : data.completedSegments;
-    final totalSegments =
-        (data.totalSegments != null && data.totalSegments! > 0) ? data.totalSegments : null;
+    final totalSegments = (data.totalSegments != null && data.totalSegments! > 0)
+        ? data.totalSegments
+        : null;
     final progress = VideoCacheStatus.computeProgress(
       state: state,
       cachedBytes: cachedBytes,
@@ -679,8 +680,9 @@ class PlatformVideoCacheEngine {
     final cachedBytes = data.cachedBytes < 0 ? 0 : data.cachedBytes;
     final totalBytes = (data.totalBytes != null && data.totalBytes! > 0) ? data.totalBytes : null;
     final completedSegments = data.completedSegments < 0 ? 0 : data.completedSegments;
-    final totalSegments =
-        (data.totalSegments != null && data.totalSegments! > 0) ? data.totalSegments : null;
+    final totalSegments = (data.totalSegments != null && data.totalSegments! > 0)
+        ? data.totalSegments
+        : null;
     final progress = VideoCacheStatus.computeProgress(
       state: state,
       cachedBytes: cachedBytes,
