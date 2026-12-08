@@ -114,12 +114,12 @@ internal class CacheEvictionManager(
         if (totalBytes <= maxBytes) return
 
         candidates.sortBy { it.lastModifiedMs }
-        for (item in candidates) {
+        for ((key, file, byteSize) in candidates) {
             if (totalBytes <= maxBytes) break
-            if (pinRegistry.isPinned(item.key)) continue
-            if (hasActiveWriter(item.key)) continue
-            if (deleteRecursivelySafe(item.file)) {
-                totalBytes -= item.byteSize
+            if (pinRegistry.isPinned(key)) continue
+            if (hasActiveWriter(key)) continue
+            if (deleteRecursivelySafe(file)) {
+                totalBytes -= byteSize
             }
         }
     }
@@ -159,8 +159,7 @@ internal class CacheEvictionManager(
             maxCacheAgeMs: Long?,
             nowMs: Long = System.currentTimeMillis(),
         ): Boolean {
-            if (maxCacheAgeMs == null || maxCacheAgeMs <= 0L) return false
-            return nowMs - lastModifiedMs > maxCacheAgeMs
+            return !(maxCacheAgeMs == null || maxCacheAgeMs <= 0L) && nowMs - lastModifiedMs > maxCacheAgeMs
         }
 
         /**

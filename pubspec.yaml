@@ -1,6 +1,6 @@
 name: xue_hua_navite_video_player
 description: "A cross-platform Flutter audio/video player plugin powered by native players (ExoPlayer, AVPlayer, mpv)."
-version: 3.0.0
+version: 3.0.1
 homepage: https://github.com/Matkurban
 repository: https://github.com/Matkurban/xue_hua_navite_video_player
 topics:
@@ -24,8 +24,8 @@ dependencies:
   path_provider: ^2.1.6
   signals_flutter: ^7.1.0
   chat_context_menu: ^4.2.0
-  cupertino_ui: ^1.1.7
-  material_ui: ^1.12.0
+  cupertino_ui: ^1.1.8
+  material_ui: ^1.13.0
   ffi: ^2.2.0
   code_assets: ^2.2.0
   hooks: ^2.2.0

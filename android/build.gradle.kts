@@ -39,10 +39,10 @@ android {
 
     sourceSets {
         getByName("main") {
-            java.srcDirs("src/main/kotlin")
+            java.directories.add("src/main/kotlin")
         }
         getByName("test") {
-            java.srcDirs("src/test/kotlin")
+            java.directories.add("src/test/kotlin")
         }
     }
 
@@ -82,14 +82,14 @@ dependencies {
     implementation("androidx.media3:media3-common:1.11.1")
     implementation("androidx.media3:media3-ui:1.11.1")
     implementation("androidx.media3:media3-cast:1.11.1")
-    implementation("androidx.mediarouter:mediarouter:1.8.1")
+    implementation("androidx.mediarouter:mediarouter:1.9.0")
     // Chooser/controller dialogs extend AppCompat types, but mediarouter publishes
     // appcompat as runtime-only. A direct dependency is required to compile show().
     implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("com.google.android.gms:play-services-cast-framework:23.0.0")
-    implementation("androidx.lifecycle:lifecycle-common:2.11.0")
+    implementation("androidx.lifecycle:lifecycle-common:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("org.jetbrains.kotlin:kotlin-test")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
-    testImplementation("org.mockito:mockito-core:5.24.0")
+    testImplementation("org.mockito:mockito-core:5.25.0")
 }

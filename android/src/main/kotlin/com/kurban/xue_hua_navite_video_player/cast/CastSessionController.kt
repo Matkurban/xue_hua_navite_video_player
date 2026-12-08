@@ -5,7 +5,9 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.cast.CastPlayer
+import androidx.media3.cast.RemoteCastPlayer
 import androidx.media3.cast.SessionAvailabilityListener
+import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -34,15 +36,15 @@ import java.util.concurrent.ExecutorService
 @UnstableApi
 internal class CastSessionController(
     private val onCastStateChanged: (NativeCastState, String?) -> Unit,
-    private val onSessionAvailable: (CastPlayer) -> Unit,
-    private val onSessionUnavailable: (CastPlayer?) -> Unit,
+    private val onSessionAvailable: (RemoteCastPlayer) -> Unit,
+    private val onSessionUnavailable: (RemoteCastPlayer?) -> Unit,
     private val castPlayerListener: Player.Listener,
 ) {
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private var castContext: CastContext? = null
 
     /** 当前活跃的 Media3 [CastPlayer] 实例。Active Media3 [CastPlayer] instance. */
-    var castPlayer: CastPlayer? = null
+    var castPlayer: RemoteCastPlayer? = null
         private set
 
     /**
@@ -51,7 +53,7 @@ internal class CastSessionController(
      * Whether a remote Google Cast session is currently connected.
      */
     val isCastSessionAvailable: Boolean
-        get() = castPlayer?.isCastSessionAvailable == true
+        get() = castPlayer?.deviceInfo?.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE
 
     /**
      * 异步初始化 [CastContext] 并绑定投屏会话监听器。
@@ -78,7 +80,7 @@ internal class CastSessionController(
                             sessionManagerListener,
                             CastSession::class.java,
                         )
-                        val cp = CastPlayer(ctx)
+                        val cp = RemoteCastPlayer.Builder(context).build()
                         cp.addListener(castPlayerListener)
                         cp.setSessionAvailabilityListener(sessionAvailabilityListener)
                         castPlayer = cp

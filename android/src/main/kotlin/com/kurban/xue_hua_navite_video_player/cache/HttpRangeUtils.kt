@@ -68,7 +68,8 @@ internal object HttpRangeUtils {
      * @return 40 位十六进制 SHA-1 缓存键。40-char SHA-1 key.
      */
     fun sha1Hex(rawIdentity: String): String {
-        val digest = MessageDigest.getInstance("SHA-1").digest(rawIdentity.toByteArray(Charsets.UTF_8))
+        val digest =
+            MessageDigest.getInstance("SHA-1").digest(rawIdentity.toByteArray(Charsets.UTF_8))
         val sb = StringBuilder(digest.size * 2)
         for (b in digest) {
             sb.append(String.format(Locale.US, "%02x", b))
@@ -193,7 +194,7 @@ internal object HttpRangeUtils {
         if (dash <= 0 || dash >= rangePart.length - 1) return null
         val start = rangePart.substring(0, dash).trim().toLongOrNull() ?: return null
         val endInc = rangePart.substring(dash + 1).trim().toLongOrNull() ?: return null
-        if (start < 0L || endInc < start) return null
+        if (start !in 0L..endInc) return null
         val total = if (totalPart == "*") -1L else (totalPart.toLongOrNull() ?: -1L)
         return ParsedContentRange(start, endInc, total)
     }
@@ -310,7 +311,6 @@ internal object HttpRangeUtils {
         if (!supportsRange) return false
         if (totalLength <= 0L || totalLength > config.maxSingleFileBytes) return false
         val span = effectiveSpanBytes ?: totalLength
-        if (span < config.minSegmentedFileSizeBytes) return false
-        return span > config.segmentSizeBytes
+        return span >= config.minSegmentedFileSizeBytes && span > config.segmentSizeBytes
     }
 }

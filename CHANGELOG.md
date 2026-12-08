@@ -1,3 +1,8 @@
+## 3.0.1
+
+- update dependencies and optimize android video cache implementation
+- update `cupertino_ui` and `material_ui` to the latest version
+
 ## 3.0.0
 
 - **Six-Platform Multi-Threaded Segmented Video Caching Engine (Schema v2)**:

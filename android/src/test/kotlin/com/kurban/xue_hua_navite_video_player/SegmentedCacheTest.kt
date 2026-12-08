@@ -75,7 +75,10 @@ internal class SegmentedCacheTest {
         val legacyTmp = File(tempDir, "$key.mp4.tmp.99999")
         legacyTmp.writeBytes(ByteArray(128) { 2 })
 
-        assertNull(store.findCompleteFile(tempDir, key), "Temp files must never be matched as complete videos")
+        assertNull(
+            store.findCompleteFile(tempDir, key),
+            "Temp files must never be matched as complete videos"
+        )
 
         val realFile = File(tempDir, "$key.mp4")
         realFile.writeBytes(ByteArray(256) { 3 })
@@ -196,7 +199,10 @@ internal class SegmentedCacheTest {
             )
             assertTrue(doneLatch.await(15, TimeUnit.SECONDS), "Precache timed out")
 
-            assertTrue(maxConcurrent.get() >= 2, "Expected >= 2 concurrent segment requests, got ${maxConcurrent.get()}")
+            assertTrue(
+                maxConcurrent.get() >= 2,
+                "Expected >= 2 concurrent segment requests, got ${maxConcurrent.get()}"
+            )
             val complete = store.findCompleteFile(tempDir, key)
             assertNotNull(complete, "Expected complete promoted file")
             assertContentEquals(payload, complete.readBytes())
@@ -656,7 +662,10 @@ internal class SegmentedCacheTest {
             scheduler.cancelPrecacheTasks(keyA)
             scheduler.cancelAllPrecaches()
             val ready = scheduler.waitForChunkData(tempDir, keyA, urlA, null, metaA, 0, 0L)
-            assertNotNull(ready, "Playback chunk must survive cancelPrecacheTasks/cancelAllPrecaches")
+            assertNotNull(
+                ready,
+                "Playback chunk must survive cancelPrecacheTasks/cancelAllPrecaches"
+            )
             assertTrue(ready.second > 0L)
 
             // 2. Start precache on keyB; cancelPlaybackPrefetches must NOT cancel precache-owned chunks.
@@ -671,7 +680,10 @@ internal class SegmentedCacheTest {
             )
             Thread.sleep(40)
             scheduler.cancelPlaybackPrefetches(keyB)
-            assertTrue(precacheDone.await(15, TimeUnit.SECONDS), "Precache must survive cancelPlaybackPrefetches")
+            assertTrue(
+                precacheDone.await(15, TimeUnit.SECONDS),
+                "Precache must survive cancelPlaybackPrefetches"
+            )
             val completeB = store.findCompleteFile(tempDir, keyB)
             assertNotNull(completeB, "Precache file must complete after cancelPlaybackPrefetches")
             assertContentEquals(payload, completeB.readBytes())
@@ -719,14 +731,16 @@ internal class SegmentedCacheTest {
                             }
                             val out = s.getOutputStream()
                             if (!hasRange && path == "/single_retry.mp4" && retryAttempts.incrementAndGet() == 1) {
-                                val resp = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                val resp =
+                                    "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                                 out.write(resp.toByteArray(Charsets.US_ASCII))
                                 out.flush()
                                 return@execute
                             }
                             if (!hasRange && path == "/single_fail.mp4") {
                                 failAttempts.incrementAndGet()
-                                val resp = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                val resp =
+                                    "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                                 out.write(resp.toByteArray(Charsets.US_ASCII))
                                 out.flush()
                                 return@execute
@@ -760,7 +774,8 @@ internal class SegmentedCacheTest {
                 maxRetryCount = 2,
                 retryBaseDelayMs = 20L,
             )
-            val progressList = java.util.Collections.synchronizedList(mutableListOf<CacheProgressData>())
+            val progressList =
+                java.util.Collections.synchronizedList(mutableListOf<CacheProgressData>())
             val scheduler = SegmentedDownloadScheduler(
                 store = store,
                 eviction = eviction,
@@ -783,7 +798,10 @@ internal class SegmentedCacheTest {
             assertTrue(latch1.await(15, TimeUnit.SECONDS))
             assertEquals(2, retryAttempts.get(), "Expected 1 retry after initial 503")
             val retryEvents = progressList.filter { it.cacheKey == keyRetry }
-            assertTrue(retryEvents.isNotEmpty(), "Expected terminal progress event for partial single-connection precache")
+            assertTrue(
+                retryEvents.isNotEmpty(),
+                "Expected terminal progress event for partial single-connection precache"
+            )
             assertEquals(NativeCacheState.PARTIAL, retryEvents.last().state)
             assertEquals(16L * 1024L, retryEvents.last().cachedBytes)
             assertNull(retryEvents.last().errorMessage)

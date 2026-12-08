@@ -417,7 +417,8 @@ class XueHuaNaviteVideoPlayerPlugin :
     override suspend fun precache(request: PrecacheRequest) {
         val appContext = flutterPluginBinding?.applicationContext ?: return
         if (request.url.isBlank()) return
-        val cacheKey = request.cacheKey?.takeIf { it.isNotBlank() } ?: HttpRangeUtils.sha1Hex(request.url)
+        val cacheKey =
+            request.cacheKey?.takeIf { it.isNotBlank() } ?: HttpRangeUtils.sha1Hex(request.url)
         suspendCancellableCoroutine { cont ->
             val resumed = AtomicBoolean(false)
             AndroidMediaCacheManager.precache(appContext, request) {

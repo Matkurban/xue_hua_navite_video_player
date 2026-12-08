@@ -154,11 +154,11 @@ internal class XueHuaNaviteVideoPlayerPluginTest {
     @Test
     fun runOffMainThread_dispatchesToWorkerEvenUnderDispatchersIOContext() = runTest {
         val plugin = XueHuaNaviteVideoPlayerPlugin()
-        val callerThreadId = Thread.currentThread().id
+        val callerThreadId = Thread.currentThread().threadId()
         val (ioCallerId, workerThreadId) = kotlinx.coroutines.withContext(Dispatchers.IO) {
-            val currentId = Thread.currentThread().id
+            val currentId = Thread.currentThread().threadId()
             plugin.runOffMainThread {
-                Pair(currentId, Thread.currentThread().id)
+                Pair(currentId, Thread.currentThread().threadId())
             }
         }
         assertTrue(workerThreadId != callerThreadId)

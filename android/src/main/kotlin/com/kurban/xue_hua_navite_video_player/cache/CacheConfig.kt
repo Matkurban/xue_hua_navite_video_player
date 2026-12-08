@@ -103,7 +103,8 @@ internal data class CacheConfig(
                 maxSingleFileBytes = request.maxSingleFileBytes.coerceAtLeast(0L),
                 cacheDir = request.cacheDir?.takeIf { it.isNotBlank() },
                 enableSegmentedDownload = request.enableSegmentedDownload,
-                concurrentDownloadThreads = request.concurrentDownloadThreads.toInt().coerceIn(1, 16),
+                concurrentDownloadThreads = request.concurrentDownloadThreads.toInt()
+                    .coerceIn(1, 16),
                 segmentSizeBytes = request.segmentSizeBytes.coerceAtLeast(MIN_SEGMENT_SIZE_BYTES),
                 minSegmentedFileSizeBytes = request.minSegmentedFileSizeBytes.coerceAtLeast(0L),
                 prefetchAheadSegments = request.prefetchAheadSegments.toInt().coerceAtLeast(0),
@@ -111,7 +112,8 @@ internal data class CacheConfig(
                 readTimeoutMs = request.readTimeoutMs.toInt().coerceAtLeast(1_000),
                 maxRetryCount = request.maxRetryCount.toInt().coerceAtLeast(0),
                 retryBaseDelayMs = request.retryBaseDelayMs.coerceAtLeast(0L),
-                maxConcurrentPrecacheTasks = request.maxConcurrentPrecacheTasks.toInt().coerceAtLeast(1),
+                maxConcurrentPrecacheTasks = request.maxConcurrentPrecacheTasks.toInt()
+                    .coerceAtLeast(1),
                 defaultHeaders = request.defaultHeaders?.takeIf { it.isNotEmpty() },
                 maxCacheAgeMs = request.maxCacheAgeMs?.takeIf { it > 0L },
                 validateContentIntegrity = request.validateContentIntegrity,

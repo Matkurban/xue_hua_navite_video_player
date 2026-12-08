@@ -68,13 +68,20 @@ internal class SegmentedDownloadScheduler(
     ) {
         private val waitLock = ReentrantLock()
         private val updatedCondition = waitLock.newCondition()
-        @Volatile var writtenBytes: Long = 0L
-        @Volatile var isDone: Boolean = false
-        @Volatile var isCancelled: Boolean = false
-        @Volatile var isFailed: Boolean = false
-        @Volatile var error: Throwable? = null
-        @Volatile var connection: HttpURLConnection? = null
-        @Volatile var future: Future<*>? = null
+        @Volatile
+        var writtenBytes: Long = 0L
+        @Volatile
+        var isDone: Boolean = false
+        @Volatile
+        var isCancelled: Boolean = false
+        @Volatile
+        var isFailed: Boolean = false
+        @Volatile
+        var error: Throwable? = null
+        @Volatile
+        var connection: HttpURLConnection? = null
+        @Volatile
+        var future: Future<*>? = null
 
         /** 唤醒所有等待当前分片新写入字节的读取线程。Wakes all readers waiting on newly flushed bytes. */
         fun notifyWaiters() {
@@ -122,7 +129,7 @@ internal class SegmentedDownloadScheduler(
     ) {
         val cancelled = AtomicBoolean(false)
         val activeWorkers = AtomicInteger(0)
-        val singleConnections = ConcurrentHashMap.newKeySet<HttpURLConnection>()
+        val singleConnections: ConcurrentHashMap.KeySetView<HttpURLConnection, Boolean?> = ConcurrentHashMap.newKeySet()
 
         fun cancel() {
             cancelled.set(true)
@@ -155,8 +162,7 @@ internal class SegmentedDownloadScheduler(
      */
     fun hasActiveWriter(cacheKey: String): Boolean {
         val map = activeChunks[cacheKey]
-        if (map != null && map.isNotEmpty()) return true
-        return activePrecaches.containsKey(cacheKey)
+        return !map.isNullOrEmpty() || activePrecaches.containsKey(cacheKey)
     }
 
     /**
@@ -169,7 +175,7 @@ internal class SegmentedDownloadScheduler(
      */
     fun hasActiveChunkWriter(cacheKey: String): Boolean {
         val map = activeChunks[cacheKey]
-        return map != null && map.isNotEmpty()
+        return !map.isNullOrEmpty()
     }
 
     /**
@@ -219,7 +225,8 @@ internal class SegmentedDownloadScheduler(
                 if (cl > 0L) totalLength = cl
             }
             val acceptRanges = (conn.getHeaderField("Accept-Ranges") ?: "").lowercase()
-            val supportsRange = code == HttpURLConnection.HTTP_PARTIAL || acceptRanges.contains("bytes")
+            val supportsRange =
+                code == HttpURLConnection.HTTP_PARTIAL || acceptRanges.contains("bytes")
             val rawCt = conn.contentType
             val contentType = if (!rawCt.isNullOrBlank()) {
                 rawCt.substringBefore(';').trim()
@@ -254,7 +261,10 @@ internal class SegmentedDownloadScheduler(
                     url = url,
                     totalLength = totalLength,
                     chunkSize = config.segmentSizeBytes,
-                    chunkCount = CacheEntryMeta.computeChunkCount(totalLength, config.segmentSizeBytes),
+                    chunkCount = CacheEntryMeta.computeChunkCount(
+                        totalLength,
+                        config.segmentSizeBytes
+                    ),
                     contentType = contentType,
                     ext = ext,
                     etag = etag,
@@ -336,7 +346,7 @@ internal class SegmentedDownloadScheduler(
                 val map = activeChunks[cacheKey]
                 if (map != null) {
                     for ((idx, task) in map.entries.toList()) {
-                        if (task.isPrefetch && !task.isPrecacheOwned && (idx < cursorChunk || idx > windowEnd)) {
+                        if (task.isPrefetch && !task.isPrecacheOwned && (idx !in cursorChunk..windowEnd)) {
                             task.cancel()
                             map.remove(idx, task)
                         }
@@ -350,7 +360,15 @@ internal class SegmentedDownloadScheduler(
 
         val partDir = store.partDir(cacheDir, cacheKey)
         if (!store.isChunkComplete(partDir, cursorChunk, meta)) {
-            ensureChunkScheduled(cacheDir, cacheKey, url, headers, meta, cursorChunk, isPrefetch = false)
+            ensureChunkScheduled(
+                cacheDir,
+                cacheKey,
+                url,
+                headers,
+                meta,
+                cursorChunk,
+                isPrefetch = false
+            )
         }
 
         for (idx in (cursorChunk + 1)..windowEnd) {
@@ -403,7 +421,15 @@ internal class SegmentedDownloadScheduler(
             }
 
             val task = activeChunks[cacheKey]?.get(chunkIndex)
-                ?: ensureChunkScheduled(cacheDir, cacheKey, url, headers, meta, chunkIndex, isPrefetch = false)
+                ?: ensureChunkScheduled(
+                    cacheDir,
+                    cacheKey,
+                    url,
+                    headers,
+                    meta,
+                    chunkIndex,
+                    isPrefetch = false
+                )
                 ?: run {
                     if (complete.isFile && complete.length() > localOffset) {
                         return Pair(complete, complete.length())
@@ -489,7 +515,15 @@ internal class SegmentedDownloadScheduler(
                             if (activeChunks[cacheKey]?.containsKey(idx) == true) continue
                             val activeCount = activeChunks[cacheKey]?.size ?: 0
                             if (activeCount >= maxThreads) break
-                            ensureChunkScheduled(cacheDir, cacheKey, url, headers, meta, idx, isPrefetch = true)
+                            ensureChunkScheduled(
+                                cacheDir,
+                                cacheKey,
+                                url,
+                                headers,
+                                meta,
+                                idx,
+                                isPrefetch = true
+                            )
                         }
                     }
                     if (!hasActiveWriter(cacheKey)) {
@@ -535,11 +569,7 @@ internal class SegmentedDownloadScheduler(
             val resumeOffset = if (partFile.isFile) partFile.length().coerceAtLeast(0L) else 0L
             if (resumeOffset >= effectiveTargetLen) {
                 task.writtenBytes = resumeOffset
-                return if (effectiveTargetLen == task.expectedLength) {
-                    store.finalizeChunk(partDir, task.chunkIndex, task.expectedLength)
-                } else {
-                    true
-                }
+                return effectiveTargetLen != task.expectedLength || store.finalizeChunk(partDir, task.chunkIndex, task.expectedLength)
             }
 
             val rangeStart = chunkStart + resumeOffset
@@ -573,7 +603,8 @@ internal class SegmentedDownloadScheduler(
                 if (config.validateContentIntegrity) {
                     val respEtag = conn.getHeaderField("ETag")
                     val respLm = conn.getHeaderField("Last-Modified")
-                    val parsedCr = HttpRangeUtils.parseContentRange(conn.getHeaderField("Content-Range"))
+                    val parsedCr =
+                        HttpRangeUtils.parseContentRange(conn.getHeaderField("Content-Range"))
                     val respTotal = parsedCr?.totalLength?.takeIf { it > 0L }
                         ?: if (code == HttpURLConnection.HTTP_OK && conn.contentLengthLong > 0L) {
                             conn.contentLengthLong
@@ -587,13 +618,15 @@ internal class SegmentedDownloadScheduler(
 
                 var skipLeading = 0L
                 if (code == HttpURLConnection.HTTP_PARTIAL) {
-                    val parsedCr = HttpRangeUtils.parseContentRange(conn.getHeaderField("Content-Range"))
+                    val parsedCr =
+                        HttpRangeUtils.parseContentRange(conn.getHeaderField("Content-Range"))
                     if (parsedCr != null && parsedCr.start != rangeStart) {
                         if (parsedCr.start < rangeStart) {
                             skipLeading = rangeStart - parsedCr.start
                         } else {
                             task.isFailed = true
-                            task.error = IOException("Content-Range start mismatch: ${parsedCr.start} != $rangeStart")
+                            task.error =
+                                IOException("Content-Range start mismatch: ${parsedCr.start} != $rangeStart")
                             return false
                         }
                     }
@@ -645,11 +678,7 @@ internal class SegmentedDownloadScheduler(
 
                 if (task.isCancelled) return false
                 if (written >= effectiveTargetLen) {
-                    return if (effectiveTargetLen == task.expectedLength) {
-                        store.finalizeChunk(partDir, task.chunkIndex, task.expectedLength)
-                    } else {
-                        true
-                    }
+                    return effectiveTargetLen != task.expectedLength || store.finalizeChunk(partDir, task.chunkIndex, task.expectedLength)
                 }
                 if (advancedThisAttempt > 0L) continue
                 if (attempt < config.maxRetryCount) {
@@ -850,11 +879,12 @@ internal class SegmentedDownloadScheduler(
 
             for (i in 0 until targetChunkCount) {
                 val expected = meta.expectedChunkLength(i)
-                val limit = if (i == targetChunkCount - 1 && effectiveEnd < meta.chunkEndExclusive(i)) {
-                    effectiveEnd - meta.chunkStartOffset(i)
-                } else {
-                    expected
-                }
+                val limit =
+                    if (i == targetChunkCount - 1 && effectiveEnd < meta.chunkEndExclusive(i)) {
+                        effectiveEnd - meta.chunkStartOffset(i)
+                    } else {
+                        expected
+                    }
                 if (store.isChunkComplete(partDir, i, meta)) {
                     completedSegments.incrementAndGet()
                     cachedBytes.addAndGet(expected)
@@ -871,7 +901,11 @@ internal class SegmentedDownloadScheduler(
             val downloadedSinceStart = AtomicLong(0L)
             val lastEmitMs = AtomicLong(0L)
 
-            fun maybeEmit(state: NativeCacheState, force: Boolean = false, errorMsg: String? = null) {
+            fun maybeEmit(
+                state: NativeCacheState,
+                force: Boolean = false,
+                errorMsg: String? = null
+            ) {
                 val now = System.currentTimeMillis()
                 if (!force && now - lastEmitMs.get() < 150L) return
                 lastEmitMs.set(now)
@@ -921,7 +955,8 @@ internal class SegmentedDownloadScheduler(
                                 expected
                             }
 
-                            val keyMap = activeChunks.computeIfAbsent(job.cacheKey) { ConcurrentHashMap() }
+                            val keyMap =
+                                activeChunks.computeIfAbsent(job.cacheKey) { ConcurrentHashMap() }
                             val existingTask = keyMap[chunkIdx]
                             if (existingTask != null) {
                                 val bytesBefore = store.existingChunkBytes(partDir, chunkIdx, meta)
@@ -929,7 +964,8 @@ internal class SegmentedDownloadScheduler(
                                     existingTask.waitForUpdate()
                                 }
                                 val bytesAfter = store.existingChunkBytes(partDir, chunkIdx, meta)
-                                val delta = max(0L, min(bytesAfter, limit) - min(bytesBefore, limit))
+                                val delta =
+                                    max(0L, min(bytesAfter, limit) - min(bytesBefore, limit))
                                 if (delta > 0L) {
                                     cachedBytes.addAndGet(delta)
                                     downloadedSinceStart.addAndGet(delta)
@@ -941,7 +977,13 @@ internal class SegmentedDownloadScheduler(
                                 continue
                             }
 
-                            val task = ActiveChunkTask(job.cacheKey, chunkIdx, expected, isPrefetch = true, isPrecacheOwned = true)
+                            val task = ActiveChunkTask(
+                                job.cacheKey,
+                                chunkIdx,
+                                expected,
+                                isPrefetch = true,
+                                isPrecacheOwned = true
+                            )
                             if (keyMap.putIfAbsent(chunkIdx, task) != null) continue
                             job.activeWorkers.incrementAndGet()
                             try {
@@ -994,7 +1036,8 @@ internal class SegmentedDownloadScheduler(
             }
 
             if (job.cancelled.get()) {
-                val st = if (cachedBytes.get() > 0L) NativeCacheState.PARTIAL else NativeCacheState.NOT_CACHED
+                val st =
+                    if (cachedBytes.get() > 0L) NativeCacheState.PARTIAL else NativeCacheState.NOT_CACHED
                 maybeEmit(st, force = true)
                 return
             }
@@ -1002,7 +1045,8 @@ internal class SegmentedDownloadScheduler(
             var promoted = false
             val finalError = failureMsg.get()
             if (effectiveEnd >= meta.totalLength && finalError == null) {
-                promoted = store.tryPromoteIfComplete(job.cacheDir, job.cacheKey, ::hasActiveChunkWriter)
+                promoted =
+                    store.tryPromoteIfComplete(job.cacheDir, job.cacheKey, ::hasActiveChunkWriter)
             }
             eviction.evictIfNeeded(job.cacheDir, effectiveConfig, ::hasActiveChunkWriter)
             val finalState = when {
@@ -1027,7 +1071,7 @@ internal class SegmentedDownloadScheduler(
         val startedAtMs = System.currentTimeMillis()
         var written = 0L
         var attempt = 0
-        var lastErrorMsg: String? = null
+        var lastErrorMsg: String?
 
         try {
             while (!job.cancelled.get()) {
@@ -1150,7 +1194,11 @@ internal class SegmentedDownloadScheduler(
                         )
                         CacheEntryMeta.writeTo(partDir, finalMeta)
                         store.finalizeChunk(partDir, 0, written)
-                        store.tryPromoteIfComplete(job.cacheDir, job.cacheKey, ::hasActiveChunkWriter)
+                        store.tryPromoteIfComplete(
+                            job.cacheDir,
+                            job.cacheKey,
+                            ::hasActiveChunkWriter
+                        )
                         eviction.evictIfNeeded(job.cacheDir, config, ::hasActiveChunkWriter)
                         emitProgress(
                             CacheProgressData(

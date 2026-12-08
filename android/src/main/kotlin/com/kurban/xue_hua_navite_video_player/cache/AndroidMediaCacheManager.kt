@@ -71,7 +71,10 @@ internal object AndroidMediaCacheManager {
     fun resolveCacheDir(context: Context, overrideDirPath: String? = null): File {
         val path = overrideDirPath?.takeIf { it.isNotBlank() }
             ?: config.cacheDir?.takeIf { it.isNotBlank() }
-            ?: File(context.applicationContext.cacheDir, "xue_hua_navite_video_player/media_cache").absolutePath
+            ?: File(
+                context.applicationContext.cacheDir,
+                "xue_hua_navite_video_player/media_cache"
+            ).absolutePath
         val dir = File(path)
         if (!dir.exists()) dir.mkdirs()
         return dir
@@ -176,8 +179,8 @@ internal object AndroidMediaCacheManager {
             buildHttpDataSourceFactory(headers),
         )
         val useCache = (enableCacheOverride ?: cfg.enabled) &&
-            cfg.maxCacheBytes > 0L &&
-            cfg.maxSingleFileBytes > 0L
+                cfg.maxCacheBytes > 0L &&
+                cfg.maxSingleFileBytes > 0L
         if (!useCache) {
             return upstreamFactory
         }
@@ -216,7 +219,8 @@ internal object AndroidMediaCacheManager {
     ) {
         val cfg = config
         val effectiveEnabled = cfg.enabled || request.forceEnable
-        val effectiveSingleCap = request.maxSingleFileBytes.takeIf { it > 0L } ?: cfg.maxSingleFileBytes
+        val effectiveSingleCap =
+            request.maxSingleFileBytes.takeIf { it > 0L } ?: cfg.maxSingleFileBytes
         val effectiveMaxCache = request.maxCacheBytes.takeIf { it > 0L } ?: cfg.maxCacheBytes
         if (!effectiveEnabled || effectiveMaxCache <= 0L || effectiveSingleCap <= 0L) {
             onDone()
@@ -227,7 +231,8 @@ internal object AndroidMediaCacheManager {
             return
         }
 
-        val cacheKey = request.cacheKey?.takeIf { it.isNotBlank() } ?: HttpRangeUtils.sha1Hex(request.url)
+        val cacheKey =
+            request.cacheKey?.takeIf { it.isNotBlank() } ?: HttpRangeUtils.sha1Hex(request.url)
         val dir = resolveCacheDir(context, request.cacheDir)
         scheduler.enqueuePrecache(
             url = request.url,
@@ -289,11 +294,22 @@ internal object AndroidMediaCacheManager {
     fun isCached(context: Context, cacheDir: String?, cacheKey: String): Boolean {
         val dir = resolveCacheDir(context, cacheDir)
         val cfg = config
-        if (diskStore.findCompleteFile(dir, cacheKey, cfg.maxCacheAgeMs, pinRegistry::isPinned) != null) {
+        if (diskStore.findCompleteFile(
+                dir,
+                cacheKey,
+                cfg.maxCacheAgeMs,
+                pinRegistry::isPinned
+            ) != null
+        ) {
             return true
         }
         if (diskStore.tryPromoteIfComplete(dir, cacheKey, scheduler::hasActiveWriter)) {
-            return diskStore.findCompleteFile(dir, cacheKey, cfg.maxCacheAgeMs, pinRegistry::isPinned) != null
+            return diskStore.findCompleteFile(
+                dir,
+                cacheKey,
+                cfg.maxCacheAgeMs,
+                pinRegistry::isPinned
+            ) != null
         }
         return hlsStore.isCached(context, dir, cfg.maxCacheBytes, cacheKey)
     }
@@ -347,7 +363,12 @@ internal object AndroidMediaCacheManager {
     fun resolveCompleteCachedFile(context: Context, cacheKey: String?): File? {
         if (cacheKey.isNullOrBlank()) return null
         val dir = resolveCacheDir(context)
-        return diskStore.findCompleteFile(dir, cacheKey, config.maxCacheAgeMs, pinRegistry::isPinned)
+        return diskStore.findCompleteFile(
+            dir,
+            cacheKey,
+            config.maxCacheAgeMs,
+            pinRegistry::isPinned
+        )
     }
 
     /**
@@ -420,7 +441,8 @@ internal object AndroidMediaCacheManager {
         val cfg = config
         val maxAgeMs = cfg.maxCacheAgeMs ?: return 0L
         val dir = resolveCacheDir(context, cacheDir)
-        val progressiveFreed = evictionManager.clearExpiredCache(dir, cfg, scheduler::hasActiveWriter)
+        val progressiveFreed =
+            evictionManager.clearExpiredCache(dir, cfg, scheduler::hasActiveWriter)
         val hlsFreed = hlsStore.clearExpiredCache(context, dir, cfg.maxCacheBytes, maxAgeMs)
         return progressiveFreed + hlsFreed
     }

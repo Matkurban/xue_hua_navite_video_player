@@ -215,6 +215,7 @@ internal data class CacheEntryMeta(
             fun skipWs() {
                 while (i < len && raw[i].isWhitespace()) i++
             }
+
             fun readString(): String? {
                 if (i >= len || raw[i] != '"') return null
                 i++
@@ -237,6 +238,7 @@ internal data class CacheEntryMeta(
                                 sb.append(hex.toInt(16).toChar())
                                 i += 4
                             }
+
                             else -> return null
                         }
                     } else {
@@ -261,9 +263,18 @@ internal data class CacheEntryMeta(
                 if (i >= len) return null
                 val value: Any? = when (raw[i]) {
                     '"' -> readString() ?: return null
-                    't' -> if (raw.startsWith("true", i)) { i += 4; true } else return null
-                    'f' -> if (raw.startsWith("false", i)) { i += 5; false } else return null
-                    'n' -> if (raw.startsWith("null", i)) { i += 4; null } else return null
+                    't' -> if (raw.startsWith("true", i)) {
+                        i += 4; true
+                    } else return null
+
+                    'f' -> if (raw.startsWith("false", i)) {
+                        i += 5; false
+                    } else return null
+
+                    'n' -> if (raw.startsWith("null", i)) {
+                        i += 4; null
+                    } else return null
+
                     else -> {
                         val start = i
                         if (raw[i] == '-') i++

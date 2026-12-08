@@ -44,7 +44,8 @@ class OrientationPlugin : OrientationHostApi {
     private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
 
     private var isListening = false
-    private var lastEmittedOrientation: DevicePhysicalOrientation = DevicePhysicalOrientation.UNKNOWN
+    private var lastEmittedOrientation: DevicePhysicalOrientation =
+        DevicePhysicalOrientation.UNKNOWN
     private var pendingOrientation: DevicePhysicalOrientation? = null
     private var debounceRunnable: Runnable? = null
 
@@ -225,12 +226,15 @@ class OrientationPlugin : OrientationHostApi {
             DevicePhysicalOrientation.PORTRAIT_UP ->
                 if (angularDistance(angleDegrees, 0.0) <= RETAIN_HALF_RANGE_DEGREES) previous
                 else DevicePhysicalOrientation.UNKNOWN
+
             DevicePhysicalOrientation.LANDSCAPE_LEFT ->
                 if (angularDistance(angleDegrees, 270.0) <= RETAIN_HALF_RANGE_DEGREES) previous
                 else DevicePhysicalOrientation.UNKNOWN
+
             DevicePhysicalOrientation.LANDSCAPE_RIGHT ->
                 if (angularDistance(angleDegrees, 90.0) <= RETAIN_HALF_RANGE_DEGREES) previous
                 else DevicePhysicalOrientation.UNKNOWN
+
             DevicePhysicalOrientation.UNKNOWN -> DevicePhysicalOrientation.UNKNOWN
         }
     }

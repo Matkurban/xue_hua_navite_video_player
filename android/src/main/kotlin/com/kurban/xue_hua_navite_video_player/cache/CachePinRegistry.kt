@@ -64,29 +64,7 @@ internal class CachePinRegistry {
      * @return 已固定返回 `true`，否则返回 `false`。`true` if pinned; `false` otherwise.
      */
     fun isPinned(cacheKey: String?): Boolean {
-        if (cacheKey.isNullOrBlank()) return false
-        return (counts[cacheKey]?.get() ?: 0) > 0
+        return !cacheKey.isNullOrBlank() && (counts[cacheKey]?.get() ?: 0) > 0
     }
 
-    /**
-     * 获取 [cacheKey] 当前的引用计数值。
-     *
-     * Returns the current reference pin count for [cacheKey].
-     *
-     * @param cacheKey 40 位 SHA-1 缓存键。40-character SHA-1 cache key.
-     * @return 当前引用计数（未固定时为 `0`）。Current pin count (`0` if unpinned).
-     */
-    fun pinCount(cacheKey: String?): Int {
-        if (cacheKey.isNullOrBlank()) return 0
-        return counts[cacheKey]?.get() ?: 0
-    }
-
-    /**
-     * 清空全部引用计数记录（仅供测试重置使用）。
-     *
-     * Clears all pin counts (for test teardown).
-     */
-    fun clear() {
-        counts.clear()
-    }
 }

@@ -200,9 +200,10 @@ internal class HlsSimpleCacheStore(
             }
             return try {
                 if (!exoDir.exists()) exoDir.mkdirs()
-                val provider = dbProvider ?: StandaloneDatabaseProvider(context.applicationContext).also {
-                    dbProvider = it
-                }
+                val provider =
+                    dbProvider ?: StandaloneDatabaseProvider(context.applicationContext).also {
+                        dbProvider = it
+                    }
                 val evictor = DynamicLruCacheEvictor(maxCacheBytes, pinRegistry::isPinned)
                 val cache = SimpleCache(exoDir, evictor, provider)
                 val pair = Pair(cache, evictor)
@@ -232,7 +233,8 @@ internal class HlsSimpleCacheStore(
         upstreamFactory: DataSource.Factory,
         config: CacheConfig,
     ): DataSource.Factory {
-        val cache = getOrCreate(context, baseDir, config.maxCacheBytes)?.first ?: return upstreamFactory
+        val cache =
+            getOrCreate(context, baseDir, config.maxCacheBytes)?.first ?: return upstreamFactory
         val baseSinkFactory = CacheDataSink.Factory()
             .setCache(cache)
             .setFragmentSize(Long.MAX_VALUE)

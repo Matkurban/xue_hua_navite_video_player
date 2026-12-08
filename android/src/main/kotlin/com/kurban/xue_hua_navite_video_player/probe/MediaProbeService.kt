@@ -53,7 +53,8 @@ internal class MediaProbeService(
         headers: Map<String, String>? = null,
     ) {
         if (appContext != null && !cacheKey.isNullOrBlank()) {
-            val cachedFile = AndroidMediaCacheManager.resolveCompleteCachedFile(appContext, cacheKey)
+            val cachedFile =
+                AndroidMediaCacheManager.resolveCompleteCachedFile(appContext, cacheKey)
             if (cachedFile != null) {
                 retriever.setDataSource(cachedFile.absolutePath)
                 return

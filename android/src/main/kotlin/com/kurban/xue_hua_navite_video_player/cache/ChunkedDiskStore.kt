@@ -61,7 +61,12 @@ internal class ChunkedDiskStore {
         for (ext in HttpRangeUtils.KNOWN_MEDIA_EXTENSIONS) {
             val candidate = File(cacheDir, "$cacheKey$ext")
             if (candidate.isFile) {
-                validateCompleteCandidate(candidate, cacheKey, maxCacheAgeMs, isPinned)?.let { return it }
+                validateCompleteCandidate(
+                    candidate,
+                    cacheKey,
+                    maxCacheAgeMs,
+                    isPinned
+                )?.let { return it }
             }
         }
         val prefix = "$cacheKey."
@@ -453,9 +458,9 @@ internal class ChunkedDiskStore {
          */
         fun isNonCompleteArtifact(name: String): Boolean {
             return name.contains(".tmp") ||
-                name.contains(".promoting") ||
-                name.contains(".part") ||
-                name.contains(".json")
+                    name.contains(".promoting") ||
+                    name.contains(".part") ||
+                    name.contains(".json")
         }
     }
 }

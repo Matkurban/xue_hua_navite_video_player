@@ -205,8 +205,8 @@ internal class ChunkedMediaDataSource(
         }
 
         var integrityRetries = 0
-        var ready: Pair<File, Long>? = null
-        var localOffset = 0L
+        var ready: Pair<File, Long>?
+        var localOffset: Long
         while (true) {
             scheduler.schedulePlaybackWindow(
                 cacheDir = cacheDir,

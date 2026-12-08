@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.cast.CastPlayer
+import androidx.media3.cast.RemoteCastPlayer
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -58,7 +59,8 @@ internal class ExoPlayerController(
     private var isPollingPosition: Boolean = false
 
     private val exoPlayerListener: Player.Listener = createPlayerListener { exoPlayer }
-    private val castPlayerListener: Player.Listener = createPlayerListener { castController.castPlayer }
+    private val castPlayerListener: Player.Listener =
+        createPlayerListener { castController.castPlayer }
 
     private val castController: CastSessionController = CastSessionController(
         onCastStateChanged = { state, deviceName ->
@@ -151,7 +153,7 @@ internal class ExoPlayerController(
                     .setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
                     .build(),
-                /* handleAudioFocus= */ true,
+                true,
             )
             player.addListener(exoPlayerListener)
             exoPlayer = player
@@ -360,7 +362,8 @@ internal class ExoPlayerController(
      * @return 截图上下文快照 [SnapshotInput]。Captured [SnapshotInput].
      */
     suspend fun captureSnapshotInput(): SnapshotInput = withContext(Dispatchers.Main.immediate) {
-        val isRemoteCasting = activePlayer === castController.castPlayer && castController.castPlayer != null
+        val isRemoteCasting =
+            activePlayer === castController.castPlayer && castController.castPlayer != null
         val positionUs = ((activePlayer ?: exoPlayer)?.currentPosition ?: 0L) * 1000L
         val surface = if (isRemoteCasting) null else playerView?.videoSurfaceView
         SnapshotInput(
@@ -401,7 +404,7 @@ internal class ExoPlayerController(
         )
     }
 
-    private fun handleCastAvailable(remote: CastPlayer) {
+    private fun handleCastAvailable(remote: RemoteCastPlayer) {
         val local = exoPlayer
         val pos = (local?.currentPosition ?: 0L).coerceAtLeast(0L)
         val wasPlaying = local?.isPlaying == true
@@ -426,7 +429,7 @@ internal class ExoPlayerController(
         }
     }
 
-    private fun handleCastUnavailable(remote: CastPlayer?) {
+    private fun handleCastUnavailable(remote: RemoteCastPlayer?) {
         val local = exoPlayer
         val pos = (remote?.currentPosition ?: 0L).coerceAtLeast(0L)
         stopPositionPolling()
