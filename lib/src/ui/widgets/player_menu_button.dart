@@ -6,9 +6,9 @@ import '../style/player_icon_catalog.dart';
 import '../style/video_player_theme.dart';
 import 'player_icon_button.dart';
 
-/// 基于 [ChatContextMenuWrapper] 封装的播放器弹出菜单图标按钮（用于倍速、画面比例等菜单）。
+/// 基于 [ChatContextMenu.builder] 封装的播放器弹出菜单图标按钮（用于倍速、画面比例等菜单）。
 ///
-/// Thin [ChatContextMenuWrapper] icon button used by player chrome for popup menus.
+/// Thin [ChatContextMenu.builder] icon button used by player chrome for popup menus.
 class PlayerMenuButton extends StatelessWidget {
   /// 创建弹出菜单触发按钮。
   ///
@@ -54,13 +54,15 @@ class PlayerMenuButton extends StatelessWidget {
     final menuTitleStyle = style.menuItemTextStyle.copyWith(color: foreground);
     final base = Theme.of(context);
 
-    return ChatContextMenuWrapper(
-      topPadding: 0,
-      backgroundColor: style.menuBackgroundColor,
-      borderRadius: style.menuBorderRadius,
-      padding: EdgeInsets.zero,
-      spacing: 0,
-      horizontalMargin: 0,
+    return ChatContextMenu.builder(
+      style: ChatContextMenuStyle(
+        topPadding: 0,
+        backgroundColor: style.menuBackgroundColor,
+        borderRadius: style.menuBorderRadius,
+        padding: EdgeInsets.zero,
+        spacing: 0,
+        horizontalMargin: 0,
+      ),
       menuBuilder: (context, hideMenu) => Material(
         type: MaterialType.transparency,
         child: IntrinsicWidth(
@@ -92,7 +94,7 @@ class PlayerMenuButton extends StatelessWidget {
           ),
         ),
       ),
-      widgetBuilder: (context, showMenu, _) {
+      anchorBuilder: (context, showMenu, _) {
         return PlayerIconButton(
           compact: compact,
           onPressed: showMenu,

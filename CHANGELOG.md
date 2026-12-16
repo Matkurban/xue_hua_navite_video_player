@@ -1,3 +1,9 @@
+## 3.0.2
+
+- Adapt `PlayerMenuButton` to `chat_context_menu` `^5.0.0` by migrating from the removed `ChatContextMenuWrapper` to `ChatContextMenu.builder` with `ChatContextMenuStyle`.
+- Add widget test coverage for `PlayerMenuButton` across Material and Cupertino themes.
+- Sync iOS/macOS podspec and documentation version references to `3.0.2`.
+
 ## 3.0.1
 
 - update dependencies and optimize android video cache implementation

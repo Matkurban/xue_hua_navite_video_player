@@ -142,7 +142,7 @@ XueHuaNaviteVideoPlayer.instance
 
 ```yaml
 dependencies:
-  xue_hua_navite_video_player: ^3.0.0
+  xue_hua_navite_video_player: ^3.0.2
 ```
 
 然后执行：
