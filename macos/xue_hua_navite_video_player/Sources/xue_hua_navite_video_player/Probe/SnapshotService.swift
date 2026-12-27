@@ -41,63 +41,113 @@ final class SnapshotService: @unchecked Sendable {
             return (gen, genInstance)
         }
 
-        return try await withCheckedThrowingContinuation { continuation in
-            let gate = OneShotGate()
-            let selfBox = WeakBox(self)
-            let generatorId = ObjectIdentifier(generator)
-            generator.generateCGImagesAsynchronously(forTimes: [NSValue(time: playhead)]) {
-                _, cgImage, _, status, error in
-                guard gate.tryEnter() else { return }
-                let errorMessage = error?.localizedDescription
-                Task { @MainActor in
-                    guard let service = selfBox.value else {
-                        continuation.resume(
-                            throwing: PigeonError(
-                                code: "CANCELLED",
-                                message: "Snapshot service deallocated",
-                                details: nil
-                            )
-                        )
-                        return
+        let generatorId = ObjectIdentifier(generator)
+        if #available(iOS 16.0, macOS 13.0, *) {
+            let cgImage: CGImage
+            do {
+                (cgImage, _) = try await generator.image(at: playhead)
+            } catch {
+                let cancelled = await MainActor.run { () -> Bool in
+                    if activeGeneratorId == generatorId {
+                        activeGenerator = nil
+                        activeGeneratorId = nil
                     }
-                    if service.activeGeneratorId == generatorId {
-                        service.activeGenerator = nil
-                        service.activeGeneratorId = nil
-                    }
-                    guard generation == service.snapshotGeneration else {
-                        continuation.resume(
-                            throwing: PigeonError(
-                                code: "CANCELLED",
-                                message: "Snapshot superseded by dispose",
-                                details: nil
-                            )
-                        )
-                        return
-                    }
-                    guard status == .succeeded, let cgImage else {
-                        continuation.resume(
-                            throwing: PigeonError(
-                                code: "NO_FRAME",
-                                message: errorMessage ?? "Failed to capture frame",
-                                details: nil
-                            )
-                        )
-                        return
-                    }
-                    DispatchQueue.global(qos: .userInitiated).async {
-                        guard let data = ImageUtils.pngData(from: cgImage) else {
+                    return generation != snapshotGeneration
+                }
+                if cancelled {
+                    throw PigeonError(
+                        code: "CANCELLED",
+                        message: "Snapshot superseded by dispose",
+                        details: nil
+                    )
+                }
+                throw PigeonError(
+                    code: "NO_FRAME",
+                    message: error.localizedDescription,
+                    details: nil
+                )
+            }
+
+            let isValid = await MainActor.run { () -> Bool in
+                if activeGeneratorId == generatorId {
+                    activeGenerator = nil
+                    activeGeneratorId = nil
+                }
+                return generation == snapshotGeneration
+            }
+            guard isValid else {
+                throw PigeonError(
+                    code: "CANCELLED",
+                    message: "Snapshot superseded by dispose",
+                    details: nil
+                )
+            }
+            guard let data = ImageUtils.pngData(from: cgImage) else {
+                throw PigeonError(
+                    code: "ENCODE_FAIL",
+                    message: "Failed to encode PNG",
+                    details: nil
+                )
+            }
+            return SnapshotData(bytes: Array(data), dataUri: nil)
+        } else {
+            return try await withCheckedThrowingContinuation { continuation in
+                let gate = OneShotGate()
+                let selfBox = WeakBox(self)
+                generator.generateCGImagesAsynchronously(forTimes: [NSValue(time: playhead)]) {
+                    _, cgImage, _, status, error in
+                    guard gate.tryEnter() else { return }
+                    let errorMessage = error?.localizedDescription
+                    Task { @MainActor in
+                        guard let service = selfBox.value else {
                             continuation.resume(
                                 throwing: PigeonError(
-                                    code: "ENCODE_FAIL",
-                                    message: "Failed to encode PNG",
+                                    code: "CANCELLED",
+                                    message: "Snapshot service deallocated",
                                     details: nil
                                 )
                             )
                             return
                         }
-                        continuation.resume(
-                            returning: SnapshotData(bytes: Array(data), dataUri: nil)
-                        )
+                        if service.activeGeneratorId == generatorId {
+                            service.activeGenerator = nil
+                            service.activeGeneratorId = nil
+                        }
+                        guard generation == service.snapshotGeneration else {
+                            continuation.resume(
+                                throwing: PigeonError(
+                                    code: "CANCELLED",
+                                    message: "Snapshot superseded by dispose",
+                                    details: nil
+                                )
+                            )
+                            return
+                        }
+                        guard status == .succeeded, let cgImage else {
+                            continuation.resume(
+                                throwing: PigeonError(
+                                    code: "NO_FRAME",
+                                    message: errorMessage ?? "Failed to capture frame",
+                                    details: nil
+                                )
+                            )
+                            return
+                        }
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            guard let data = ImageUtils.pngData(from: cgImage) else {
+                                continuation.resume(
+                                    throwing: PigeonError(
+                                        code: "ENCODE_FAIL",
+                                        message: "Failed to encode PNG",
+                                        details: nil
+                                    )
+                                )
+                                return
+                            }
+                            continuation.resume(
+                                returning: SnapshotData(bytes: Array(data), dataUri: nil)
+                            )
+                        }
                     }
                 }
             }

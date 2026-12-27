@@ -16,9 +16,11 @@
   - Fixed `MimeDetector.detect` and `isCandidateLivePhotoContainer` returning `'application/octet-stream'` / `false` for local filesystem paths and `file://` identities containing `#`, `?`, `[`, `]`, or unescaped `%` characters, ensuring accurate `isAudio` detection and `LocalCastHttpServer` `Content-Type` headers.
 - **Desktop Native Player (`windows/player/mpv_player.cc` & `linux/player/mpv_player.cc`)**:
   - Fixed `MpvPlayer` retaining previous media dimensions across `Open()` / `MPV_EVENT_START_FILE` and emitting intermediate `newWidth × oldHeight` (or `0`-dimension) `videoSize` events before both `dwidth` and `dheight` were updated.
+- **Native SDK Deprecation Cleanup & Zero-Warning Hardening**:
+  - **Android (`minSdk = 24`, `compileSdk = 37`, JVM 17)**: Removed the obsolete `package` attribute from `android/src/main/AndroidManifest.xml` to eliminate AGP 9+ manifest warnings, migrated `OrientationPlugin` display rotation lookup to `ContextCompat.getDisplayOrDefault(activity).rotation` (removing the last `@Suppress("DEPRECATION")` in Android production & test Kotlin sources), and replaced `Thread.threadId()` / deprecated `Thread.getId()` in `XueHuaNaviteVideoPlayerPluginTest.kt` with direct `Thread.currentThread()` instance identity assertions compatible across JDK 17..25 and API 24..37.
+  - **iOS (`13.0+`) & macOS (`10.15+`)**: Migrated `HttpRangeUtils.sha1Hex` from deprecated `CommonCrypto` `CC_SHA1` to `CryptoKit` `Insecure.SHA1`, added modern async `AVAsset.load(.duration)` and `AVAssetImageGenerator.image(at:)` / `images(for:)` code paths on iOS 16+ / macOS 13+ in `MediaProbeService` and `SnapshotService`, migrated iOS `BrightnessController` to resolve `UIWindowScene.screen` instead of deprecated `UIScreen.main` on iOS 16+, and removed redundant `#available(iOS 13.0, macOS 10.15, *)` guards and legacy `FileHandle` calls below the minimum deployment floor.
 - **Tests & Tooling**:
-  - Fixed `java.lang.NoSuchMethodError: 'long java.lang.Thread.threadId()'` in `XueHuaNaviteVideoPlayerPluginTest.kt` on JDK 17 by using JDK 17 / API 24-compatible `Thread.currentThread().id`.
-  - Added comprehensive Dart, Flutter widget, cache proxy, and Android Kotlin JUnit regression tests covering all fixed defects.
+  - Added comprehensive Dart, Flutter widget, cache proxy, and Android Kotlin JUnit regression tests covering all fixed defects, and verified zero compiler warnings across Dart, Web (JS + Wasm), Android Kotlin/Lint, and Windows MSVC `/W4 /WX`.
 
 ## 3.0.2
 

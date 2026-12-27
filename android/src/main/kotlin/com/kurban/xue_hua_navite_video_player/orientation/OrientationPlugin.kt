@@ -4,11 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.hardware.SensorManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.OrientationEventListener
 import android.view.Surface
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -131,12 +131,7 @@ class OrientationPlugin : OrientationHostApi {
      */
     override suspend fun getCurrentOrientation(): DevicePhysicalOrientation {
         val act = activity ?: return DevicePhysicalOrientation.UNKNOWN
-        val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            act.display?.rotation ?: Surface.ROTATION_0
-        } else {
-            @Suppress("DEPRECATION")
-            act.windowManager.defaultDisplay.rotation
-        }
+        val rotation = ContextCompat.getDisplayOrDefault(act).rotation
         return when (rotation) {
             Surface.ROTATION_0 -> DevicePhysicalOrientation.PORTRAIT_UP
             Surface.ROTATION_90 -> DevicePhysicalOrientation.LANDSCAPE_LEFT

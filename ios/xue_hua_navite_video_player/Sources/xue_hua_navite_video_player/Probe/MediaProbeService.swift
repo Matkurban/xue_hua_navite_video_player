@@ -108,48 +108,75 @@ enum MediaProbeService {
         let upper = durationSeconds * 0.95
         let span = max(upper - lower, 0.1)
         let n = max(candidates, count)
-        var times: [NSValue] = []
-        times.reserveCapacity(n)
+        var cmTimes: [CMTime] = []
+        cmTimes.reserveCapacity(n)
         for i in 0..<n {
             let t = lower + span * (Double(i) + 0.5) / Double(n)
-            times.append(NSValue(time: CMTime(seconds: t, preferredTimescale: 600)))
+            cmTimes.append(CMTime(seconds: t, preferredTimescale: 600))
         }
-        guard !times.isEmpty else { return [] }
+        guard !cmTimes.isEmpty else { return [] }
 
-        return await withCheckedContinuation { continuation in
-            let lock = NSLock()
-            var remaining = times.count
+        if #available(iOS 16.0, macOS 13.0, *) {
             var frames: [CoverFrameData] = []
-            generator.generateCGImagesAsynchronously(forTimes: times) {
-                requestedTime, cgImage, _, status, _ in
-                var captured: CoverFrameData?
-                if status == .succeeded, let cg = cgImage {
+            for await result in generator.images(for: cmTimes) {
+                if case let .success(requestedTime, cg, _) = result {
                     let brightness = ImageUtils.averageBrightness(cgImage: cg)
                     if brightness >= minBrightness {
                         let ms = Int64(CMTimeGetSeconds(requestedTime) * 1000)
                         let name = "cover-\(abs(url.hashValue))-\(ms).png"
                         let outPath = (outputDir as NSString).appendingPathComponent(name)
                         if ImageUtils.writePNG(cgImage: cg, to: outPath) {
-                            captured = CoverFrameData(
-                                path: outPath,
-                                positionMs: ms,
-                                brightness: brightness
+                            frames.append(
+                                CoverFrameData(
+                                    path: outPath,
+                                    positionMs: ms,
+                                    brightness: brightness
+                                )
                             )
                         }
                     }
                 }
+            }
+            ImageUtils.trimCoverCache(in: outputDir)
+            let sorted = frames.sorted { $0.brightness > $1.brightness }
+            return Array(sorted.prefix(count))
+        } else {
+            let times = cmTimes.map { NSValue(time: $0) }
+            return await withCheckedContinuation { continuation in
+                let lock = NSLock()
+                var remaining = times.count
+                var frames: [CoverFrameData] = []
+                generator.generateCGImagesAsynchronously(forTimes: times) {
+                    requestedTime, cgImage, _, status, _ in
+                    var captured: CoverFrameData?
+                    if status == .succeeded, let cg = cgImage {
+                        let brightness = ImageUtils.averageBrightness(cgImage: cg)
+                        if brightness >= minBrightness {
+                            let ms = Int64(CMTimeGetSeconds(requestedTime) * 1000)
+                            let name = "cover-\(abs(url.hashValue))-\(ms).png"
+                            let outPath = (outputDir as NSString).appendingPathComponent(name)
+                            if ImageUtils.writePNG(cgImage: cg, to: outPath) {
+                                captured = CoverFrameData(
+                                    path: outPath,
+                                    positionMs: ms,
+                                    brightness: brightness
+                                )
+                            }
+                        }
+                    }
 
-                lock.lock()
-                if let captured { frames.append(captured) }
-                remaining -= 1
-                let done = (remaining == 0)
-                let snapshot = done ? frames : []
-                lock.unlock()
+                    lock.lock()
+                    if let captured { frames.append(captured) }
+                    remaining -= 1
+                    let done = (remaining == 0)
+                    let snapshot = done ? frames : []
+                    lock.unlock()
 
-                if done {
-                    ImageUtils.trimCoverCache(in: outputDir)
-                    let sorted = snapshot.sorted { $0.brightness > $1.brightness }
-                    continuation.resume(returning: Array(sorted.prefix(count)))
+                    if done {
+                        ImageUtils.trimCoverCache(in: outputDir)
+                        let sorted = snapshot.sorted { $0.brightness > $1.brightness }
+                        continuation.resume(returning: Array(sorted.prefix(count)))
+                    }
                 }
             }
         }
@@ -165,37 +192,55 @@ enum MediaProbeService {
     /// - Returns: 有效正时长（秒）或 `nil`。Positive duration in seconds or `nil`.
     static func loadDurationSeconds(asset: AVURLAsset, timeoutMs: Int) async -> Double? {
         let timeoutNs = UInt64(max(timeoutMs, 1)) * 1_000_000
-        return await withCheckedContinuation { continuation in
-            let gate = OneShotGate()
-            var timeoutTask: Task<Void, Never>?
-
-            func finish(with value: Double?) {
-                if gate.tryEnter() {
-                    timeoutTask?.cancel()
-                    continuation.resume(returning: value)
-                }
-            }
-
-            timeoutTask = Task {
+        if #available(iOS 16.0, macOS 13.0, *) {
+            let assetBox = WeakBox(asset)
+            let timeoutTask = Task {
                 try? await Task.sleep(nanoseconds: timeoutNs)
                 guard !Task.isCancelled else { return }
-                asset.cancelLoading()
-                finish(with: nil)
+                assetBox.value?.cancelLoading()
             }
+            defer { timeoutTask.cancel() }
+            guard let duration = try? await asset.load(.duration) else {
+                return nil
+            }
+            let seconds = CMTimeGetSeconds(duration)
+            guard seconds.isFinite, seconds > 0 else {
+                return nil
+            }
+            return seconds
+        } else {
+            return await withCheckedContinuation { continuation in
+                let gate = OneShotGate()
+                var timeoutTask: Task<Void, Never>?
 
-            asset.loadValuesAsynchronously(forKeys: ["duration"]) {
-                var error: NSError?
-                let status = asset.statusOfValue(forKey: "duration", error: &error)
-                guard status == .loaded else {
-                    finish(with: nil)
-                    return
+                func finish(with value: Double?) {
+                    if gate.tryEnter() {
+                        timeoutTask?.cancel()
+                        continuation.resume(returning: value)
+                    }
                 }
-                let seconds = CMTimeGetSeconds(asset.duration)
-                guard seconds.isFinite, seconds > 0 else {
+
+                timeoutTask = Task {
+                    try? await Task.sleep(nanoseconds: timeoutNs)
+                    guard !Task.isCancelled else { return }
+                    asset.cancelLoading()
                     finish(with: nil)
-                    return
                 }
-                finish(with: seconds)
+
+                asset.loadValuesAsynchronously(forKeys: ["duration"]) {
+                    var error: NSError?
+                    let status = asset.statusOfValue(forKey: "duration", error: &error)
+                    guard status == .loaded else {
+                        finish(with: nil)
+                        return
+                    }
+                    let seconds = CMTimeGetSeconds(asset.duration)
+                    guard seconds.isFinite, seconds > 0 else {
+                        finish(with: nil)
+                        return
+                    }
+                    finish(with: seconds)
+                }
             }
         }
     }

@@ -11,11 +11,7 @@ extension FileHandle {
     ///
     /// - Parameter offset: 目标字节偏移量。Target byte offset.
     func compatSeek(toOffset offset: UInt64) throws {
-        if #available(iOS 13.0, macOS 10.15, *) {
-            try seek(toOffset: offset)
-        } else {
-            seek(toFileOffset: offset)
-        }
+        try seek(toOffset: offset)
     }
 
     /// 安全定位至文件末尾并返回当前文件长度。
@@ -65,32 +61,20 @@ extension FileHandle {
     ///
     /// - Parameter offset: 目标截断字节长度。Target byte length.
     func compatTruncate(atOffset offset: UInt64) throws {
-        if #available(iOS 13.0, macOS 10.15, *) {
-            try truncate(atOffset: offset)
-        } else {
-            truncateFile(atOffset: offset)
-        }
+        try truncate(atOffset: offset)
     }
 
     /// 安全刷新文件缓冲区至磁盘。
     ///
     /// Safely synchronizes buffered writes to disk.
     func compatSynchronize() {
-        if #available(iOS 13.0, macOS 10.15, *) {
-            try? synchronize()
-        } else {
-            synchronizeFile()
-        }
+        try? synchronize()
     }
 
     /// 安全关闭文件句柄。
     ///
     /// Safely closes the file handle.
     func compatClose() {
-        if #available(iOS 13.0, macOS 10.15, *) {
-            try? close()
-        } else {
-            closeFile()
-        }
+        try? close()
     }
 }

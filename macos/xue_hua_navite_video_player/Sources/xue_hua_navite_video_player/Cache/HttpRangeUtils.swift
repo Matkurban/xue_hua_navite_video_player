@@ -1,12 +1,7 @@
-import CommonCrypto
+import CryptoKit
 import Foundation
 #if canImport(UniformTypeIdentifiers)
 import UniformTypeIdentifiers
-#endif
-#if canImport(MobileCoreServices)
-import MobileCoreServices
-#elseif canImport(CoreServices)
-import CoreServices
 #endif
 
 /// 解析后的 RFC 7233 `Content-Range` 响应头数据。
@@ -45,11 +40,7 @@ enum HttpRangeUtils {
     /// - Parameter input: 原始业务标识字符串。Raw cache identity string.
     /// - Returns: 40 位十六进制 SHA-1 字符串。40-character SHA-1 hex string.
     static func sha1Hex(_ input: String) -> String {
-        let data = Data(input.utf8)
-        var digest = [UInt8](repeating: 0, count: Int(CC_SHA1_DIGEST_LENGTH))
-        data.withUnsafeBytes { ptr in
-            _ = CC_SHA1(ptr.baseAddress, CC_LONG(data.count), &digest)
-        }
+        let digest = Insecure.SHA1.hash(data: Data(input.utf8))
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
@@ -146,16 +137,7 @@ enum HttpRangeUtils {
     ///   - name: 请求头名称。Header field name.
     /// - Returns: 响应头值，不存在返回 `nil`。Header value or `nil`.
     static func headerValue(in response: HTTPURLResponse, for name: String) -> String? {
-        if #available(iOS 13.0, macOS 10.15, *) {
-            return response.value(forHTTPHeaderField: name)
-        }
-        let lower = name.lowercased()
-        for (k, v) in response.allHeaderFields {
-            if let ks = k as? String, ks.lowercased() == lower {
-                return v as? String
-            }
-        }
-        return nil
+        response.value(forHTTPHeaderField: name)
     }
 
     /// 解析 `Content-Range` 响应头（如 `bytes 0-1023/987654`）。

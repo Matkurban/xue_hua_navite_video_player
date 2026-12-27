@@ -73,9 +73,7 @@ final class AirPlayController {
         let picker = routePickerView ?? AVRoutePickerView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
         picker.alpha = 0.01
         picker.isUserInteractionEnabled = false
-        if #available(iOS 13.0, *) {
-            picker.prioritizesVideoDevices = true
-        }
+        picker.prioritizesVideoDevices = true
         if picker.superview == nil, let hostWindow = Self.activeWindow() {
             hostWindow.addSubview(picker)
         }
