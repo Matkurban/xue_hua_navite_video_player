@@ -312,8 +312,11 @@ class ChunkedDiskStore {
   /// 返回值 / Returns：原子重命名成功返回 `true`，长度不符或失败返回 `false`。
   /// `true` if finalized atomically; `false` otherwise.
   static Future<bool> finalizeChunk(Directory partDir, int chunkIndex, int expectedLength) async {
+    final target = chunkFile(partDir, chunkIndex);
     final part = chunkPartFile(partDir, chunkIndex);
-    if (!await part.exists()) return false;
+    if (!await part.exists()) {
+      return await target.exists() && await target.length() == expectedLength;
+    }
     try {
       final len = await part.length();
       if (len < expectedLength) return false;
@@ -326,8 +329,22 @@ class ChunkedDiskStore {
           await raf.close();
         }
       }
-      await part.rename(chunkFile(partDir, chunkIndex).path);
-      return true;
+      for (var attempt = 0; attempt < 6; attempt++) {
+        try {
+          await part.rename(target.path);
+          return true;
+        } on FileSystemException {
+          if (await target.exists() && await target.length() == expectedLength) {
+            try {
+              if (await part.exists()) await part.delete();
+            } catch (_) {}
+            return true;
+          }
+          if (attempt == 5) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 12));
+        }
+      }
+      return false;
     } catch (_) {
       return false;
     }

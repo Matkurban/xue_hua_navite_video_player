@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:signals_flutter/signals_flutter.dart';
+import 'package:xue_hua_navite_video_player/src/bridge/video_player_host_bridge.dart';
+import 'package:xue_hua_navite_video_player/src/pigeon/player_api.g.dart';
 import 'package:xue_hua_navite_video_player/src/player/brightness_controller.dart';
 import 'package:xue_hua_navite_video_player/src/player/fullscreen_coordinator.dart';
 import 'package:xue_hua_navite_video_player/src/player/player_backend.dart';
@@ -241,6 +243,23 @@ void main() {
       expect(bundle, isNotNull);
       expect(bundle!.metadata.format, LivePhotoFormat.paired);
       expect(bundle.imageFile?.path, imgFile.path);
+      expect(bundle.imageFile?.mimeType, 'image/jpeg');
+      expect(bundle.nativeVideoUrl, Uri.file(movFile.path).toString());
+    });
+
+    test('auto-discovers sibling .MOV companion for local .HEIC image with image/heic mimeType', () async {
+      final imgFile = File('${tempDir.path}/IMG_3001.HEIC');
+      final movFile = File('${tempDir.path}/IMG_3001.MOV');
+      await imgFile.writeAsBytes(_kSamplePngBytes, flush: true);
+      await movFile.writeAsBytes(_buildMinimalMp4Bytes(majorBrand: 'qt  '), flush: true);
+
+      final bundle = await XueHuaNaviteVideoPlayer.instance.extractLivePhoto(
+        VideoSource.file(imgFile.path),
+      );
+      expect(bundle, isNotNull);
+      expect(bundle!.metadata.format, LivePhotoFormat.paired);
+      expect(bundle.imageFile?.path, imgFile.path);
+      expect(bundle.imageFile?.mimeType, 'image/heic');
       expect(bundle.nativeVideoUrl, Uri.file(movFile.path).toString());
     });
 
@@ -272,6 +291,7 @@ void main() {
       expect(bundle, isNotNull);
       expect(bundle!.metadata.format, LivePhotoFormat.paired);
       expect(bundle.imageFile?.path, imgFile.path);
+      expect(bundle.imageFile?.mimeType, 'image/heic');
       expect(bundle.nativeVideoUrl, Uri.file(movFile.path).toString());
     });
   });
@@ -590,6 +610,89 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
       await controller.dispose();
     });
+
+    testWidgets(
+      'LivePhotoPlayer extracts fallback PNG cover on non-Apple platforms for paired local .HEIC + .MOV',
+      (WidgetTester tester) async {
+        late Directory tempDir;
+        late File heicFile;
+        late File fallbackCoverFile;
+        await tester.runAsync(() async {
+          tempDir = await Directory.systemTemp.createTemp('xh_live_heic_fallback_');
+          heicFile = File('${tempDir.path}/IMG_8888.HEIC');
+          final movFile = File('${tempDir.path}/IMG_8888.MOV');
+          fallbackCoverFile = File('${tempDir.path}/extracted_cover.png');
+          await heicFile.writeAsBytes(
+            Uint8List.fromList(<int>[0, 0, 0, 16, 0x66, 0x74, 0x79, 0x70]),
+            flush: true,
+          );
+          await movFile.writeAsBytes(_buildMinimalMp4Bytes(majorBrand: 'qt  '), flush: true);
+          await fallbackCoverFile.writeAsBytes(_kSamplePngBytes, flush: true);
+        });
+
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (MethodCall call) async => tempDir.path,
+        );
+        final previousBridge = VideoPlayerHostBridge.instance;
+        final fakeCoverBridge = _FakeCoverExtractBridge(coverPath: fallbackCoverFile.path);
+        VideoPlayerHostBridge.instance = fakeCoverBridge;
+        addTearDown(() async {
+          debugDefaultTargetPlatformOverride = null;
+          VideoPlayerHostBridge.instance = previousBridge;
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(
+                const MethodChannel('plugins.flutter.io/path_provider'),
+                null,
+              );
+          await tester.runAsync(() async {
+            try {
+              if (await tempDir.exists()) {
+                await tempDir.delete(recursive: true);
+              }
+            } catch (_) {}
+          });
+        });
+
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        final backend = _FakePlayerBackend();
+        final controller = VideoPlayerController(
+          backend: backend,
+          fullscreen: _FakeFullscreen(),
+          brightness: _FakeBrightness(),
+        );
+        await controller.initialize();
+
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: SizedBox(
+                  width: 320,
+                  height: 240,
+                  child: LivePhotoPlayer(
+                    source: LivePhotoSource.single(VideoSource.file(heicFile.path)),
+                    controller: controller,
+                    playMode: LivePhotoPlayMode.tap,
+                    enableHapticFeedback: false,
+                  ),
+                ),
+              ),
+            ),
+          );
+          for (var i = 0; i < 25; i++) {
+            if (fakeCoverBridge.extractCoverCalls > 0) break;
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+        });
+        await tester.pump();
+
+        expect(fakeCoverBridge.extractCoverCalls, greaterThanOrEqualTo(1));
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        await controller.dispose();
+      },
+    );
   });
 }
 
@@ -713,4 +816,22 @@ class _FakeBrightness implements BrightnessController {
   Future<void> setBrightness(double v) async {
     value = v.clamp(0.0, 1.0);
   }
+}
+
+class _FakeCoverExtractBridge implements VideoPlayerHostBridge {
+  _FakeCoverExtractBridge({required this.coverPath});
+
+  final String coverPath;
+  int extractCoverCalls = 0;
+
+  @override
+  Future<List<CoverFrameData>> extractCovers(CoverExtractRequest request) async {
+    extractCoverCalls++;
+    return <CoverFrameData>[
+      CoverFrameData(path: coverPath, positionMs: 0, brightness: 0.5),
+    ];
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -132,7 +132,7 @@ See [CONTEXT.md](CONTEXT.md) for domain notes.
 
 ```yaml
 dependencies:
-  xue_hua_navite_video_player: ^3.0.2
+  xue_hua_navite_video_player: ^3.1.0
 ```
 
 ```bash

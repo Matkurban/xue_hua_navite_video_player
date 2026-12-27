@@ -33,7 +33,7 @@ class _WebCachedBlobEntry {
 class _WebPrecacheJob {
   final NetworkVideoSource source;
   final String cacheKey;
-  final int? preloadBytes;
+  int? preloadBytes;
   final Completer<void> completer = Completer<void>();
   final List<html.AbortController> controllers = <html.AbortController>[];
   bool cancelled = false;
@@ -185,6 +185,13 @@ class PlatformVideoCacheEngine {
     }
   }
 
+  /// 查询 [cacheKey] 当前是否处于活跃引用计数固定状态。
+  ///
+  /// Returns `true` if [cacheKey] currently holds a positive pin reference count.
+  ///
+  /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+  bool isPinned(String cacheKey) => _isPinned(cacheKey);
+
   bool _isPinned(String cacheKey) => (_pinCounts[cacheKey] ?? 0) > 0;
 
   /// 使用浏览器 `fetch` API 并发分片（或回退单连接）预下载 [source] 并存入内存 LRU `Blob` 缓存。
@@ -204,18 +211,26 @@ class PlatformVideoCacheEngine {
     final key = VideoCacheKeyUtils.computeSha1Key(
       VideoCacheKeyUtils.resolveRawIdentity(source, _config),
     );
+    final normalizedPreload = (preloadBytes != null && preloadBytes > 0) ? preloadBytes : null;
     final existing = _getValidEntry(key);
-    if (existing != null && existing.isComplete) {
+    if (existing != null &&
+        (existing.isComplete ||
+            (normalizedPreload != null && existing.byteLength >= normalizedPreload))) {
+      final state = existing.isComplete ? VideoCacheState.complete : VideoCacheState.partial;
       _emitProgress(
         VideoCacheProgress(
           url: source.url,
           cacheKey: key,
-          state: VideoCacheState.complete,
+          state: state,
           cachedBytes: existing.byteLength,
           totalBytes: existing.totalBytes,
-          completedSegments: 1,
+          completedSegments: existing.isComplete ? 1 : 0,
           totalSegments: 1,
-          progress: 1.0,
+          progress: existing.isComplete
+              ? 1.0
+              : (existing.totalBytes > 0
+                    ? (existing.byteLength / existing.totalBytes).clamp(0.0, 1.0)
+                    : 0.0),
           activeThreads: 0,
           bytesPerSecond: 0,
         ),
@@ -224,24 +239,68 @@ class PlatformVideoCacheEngine {
     }
 
     final active = _activeJobs[key];
-    if (active != null) return active.completer.future;
+    if (active != null &&
+        !active.cancelled &&
+        _preloadCoversRequest(active.preloadBytes, normalizedPreload)) {
+      return active.completer.future;
+    }
     for (final pending in _pendingJobs) {
-      if (pending.cacheKey == key) return pending.completer.future;
+      if (pending.cacheKey == key && !pending.cancelled) {
+        if (!_preloadCoversRequest(pending.preloadBytes, normalizedPreload)) {
+          pending.preloadBytes = _mergePreloadBytes(pending.preloadBytes, normalizedPreload);
+        }
+        return pending.completer.future;
+      }
     }
 
-    final job = _WebPrecacheJob(source: source, cacheKey: key, preloadBytes: preloadBytes);
+    final job = _WebPrecacheJob(source: source, cacheKey: key, preloadBytes: normalizedPreload);
     _pendingJobs.addLast(job);
     _pumpQueue();
     return job.completer.future;
   }
 
-  void _pumpQueue() {
-    while (_activeJobs.length < _config.maxConcurrentPrecacheTasks && _pendingJobs.isNotEmpty) {
-      final job = _pendingJobs.removeFirst();
+  static bool _preloadCoversRequest(int? existingPreload, int? requestedPreload) {
+    final existingCap = (existingPreload != null && existingPreload > 0) ? existingPreload : null;
+    final requestedCap = (requestedPreload != null && requestedPreload > 0)
+        ? requestedPreload
+        : null;
+    if (existingCap == null) return true;
+    if (requestedCap == null) return false;
+    return existingCap >= requestedCap;
+  }
+
+  static int? _mergePreloadBytes(int? a, int? b) {
+    final capA = (a != null && a > 0) ? a : null;
+    final capB = (b != null && b > 0) ? b : null;
+    if (capA == null || capB == null) return null;
+    return max(capA, capB);
+  }
+
+  _WebPrecacheJob? _takeNextRunnableJob() {
+    _pendingJobs.removeWhere((job) {
       if (job.cancelled) {
         if (!job.completer.isCompleted) job.completer.complete();
-        continue;
+        return true;
       }
+      return false;
+    });
+    _WebPrecacheJob? chosen;
+    for (final job in _pendingJobs) {
+      if (!_activeJobs.containsKey(job.cacheKey)) {
+        chosen = job;
+        break;
+      }
+    }
+    if (chosen != null) {
+      _pendingJobs.remove(chosen);
+    }
+    return chosen;
+  }
+
+  void _pumpQueue() {
+    while (_activeJobs.length < _config.maxConcurrentPrecacheTasks && _pendingJobs.isNotEmpty) {
+      final job = _takeNextRunnableJob();
+      if (job == null) break;
       _activeJobs[job.cacheKey] = job;
       unawaited(
         _runPrecacheJob(job).whenComplete(() {
@@ -834,6 +893,14 @@ class PlatformVideoCacheEngine {
 
   void _replaceEntry(String key, _WebCachedBlobEntry entry) {
     final old = _entries[key];
+    if (old != null &&
+        !entry.isComplete &&
+        (old.isComplete || old.byteLength > entry.byteLength)) {
+      if (entry.blobUrl != old.blobUrl) {
+        _revokeBestEffort(entry.blobUrl);
+      }
+      return;
+    }
     if (old != null && old.blobUrl != entry.blobUrl) {
       _revokeBestEffort(old.blobUrl);
     }

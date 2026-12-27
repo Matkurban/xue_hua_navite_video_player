@@ -96,7 +96,10 @@ class LivePhotoExtractor {
         final nativeVideoUrl = await video.resolveToNativeUrl();
         final imageUrl = await image.resolveToNativeUrl();
         return LivePhotoBundle(
-          imageFile: NaviteFile.fromLocation(imageUrl),
+          imageFile: NaviteFile.fromLocation(
+            imageUrl,
+            mimeType: _mimeFromPath(image.identity),
+          ),
           imageSource: image,
           videoSource: video,
           nativeVideoUrl: nativeVideoUrl,
@@ -142,7 +145,10 @@ class LivePhotoExtractor {
     }
     final imageUrl = nativeVideoUrl;
     final bundle = LivePhotoBundle(
-      imageFile: NaviteFile.fromLocation(imageUrl),
+      imageFile: NaviteFile.fromLocation(
+        imageUrl,
+        mimeType: _mimeFromPath(source.identity),
+      ),
       imageSource: source,
       videoSource: source,
       nativeVideoUrl: nativeVideoUrl,
@@ -186,7 +192,10 @@ class LivePhotoExtractor {
             final nativeVideoUrl = await vidSource.resolveToNativeUrl();
             final imageUrl = await imgSource.resolveToNativeUrl();
             return LivePhotoBundle(
-              imageFile: NaviteFile.fromLocation(imageUrl),
+              imageFile: NaviteFile.fromLocation(
+                imageUrl,
+                mimeType: _mimeFromPath(assetPath),
+              ),
               imageSource: imgSource,
               videoSource: vidSource,
               nativeVideoUrl: nativeVideoUrl,
@@ -201,9 +210,13 @@ class LivePhotoExtractor {
 
       case NetworkVideoSource(:final url, :final headers, :final enableCache):
         final cacheConfig = VideoCacheManager.instance.config;
+        final shouldCache =
+            (enableCache ?? cacheConfig.enabled) &&
+            cacheConfig.maxCacheBytes > 0 &&
+            cacheConfig.maxSingleFileBytes > 0;
         final rawId = VideoCacheKeyUtils.resolveRawIdentity(source, cacheConfig);
         final stableKey = 'net://$rawId';
-        if ((enableCache ?? cacheConfig.enabled) && _blobCache.containsKey(stableKey)) {
+        if (shouldCache && _blobCache.containsKey(stableKey)) {
           return _blobCache[stableKey];
         }
         final bytes = await _fetchBytesOnWeb(url, headers: headers);
@@ -213,6 +226,7 @@ class LivePhotoExtractor {
         return _bundleFromParsed(
           parsed,
           cacheKey: stableKey,
+          persistInCache: shouldCache,
           presentationTimestampOverride: presentationTimestampOverride,
         );
 
@@ -233,10 +247,13 @@ class LivePhotoExtractor {
   static LivePhotoBundle _bundleFromParsed(
     ParsedMotionPhotoBytes parsed, {
     required String cacheKey,
+    bool persistInCache = true,
     Duration? presentationTimestampOverride,
   }) {
-    final existing = _blobCache[cacheKey];
-    if (existing != null) return existing;
+    if (persistInCache) {
+      final existing = _blobCache[cacheKey];
+      if (existing != null) return existing;
+    }
 
     final imageBlobUrl = _createBlobUrl(parsed.imageBytes, parsed.imageMimeType);
     final videoBlobUrl = _createBlobUrl(parsed.videoBytes, parsed.videoMimeType);
@@ -265,8 +282,24 @@ class LivePhotoExtractor {
       nativeVideoUrl: videoBlobUrl,
       metadata: metadata,
     );
-    _blobCache[cacheKey] = bundle;
+    if (persistInCache) {
+      _blobCache[cacheKey] = bundle;
+    }
     return bundle;
+  }
+
+  static String _mimeFromPath(String path) {
+    final qIdx = path.indexOf('?');
+    final hIdx = path.indexOf('#');
+    var cut = path.length;
+    if (qIdx != -1 && qIdx < cut) cut = qIdx;
+    if (hIdx != -1 && hIdx < cut) cut = hIdx;
+    final lower = path.substring(0, cut).toLowerCase();
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.heic') || lower.endsWith('.heif')) return 'image/heic';
+    if (lower.endsWith('.avif')) return 'image/avif';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    return 'image/jpeg';
   }
 
   static String _createBlobUrl(Uint8List bytes, String mimeType) {

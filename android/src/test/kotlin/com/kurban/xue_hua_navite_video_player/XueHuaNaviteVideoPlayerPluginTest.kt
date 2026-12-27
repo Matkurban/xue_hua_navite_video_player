@@ -152,13 +152,14 @@ internal class XueHuaNaviteVideoPlayerPluginTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
     fun runOffMainThread_dispatchesToWorkerEvenUnderDispatchersIOContext() = runTest {
         val plugin = XueHuaNaviteVideoPlayerPlugin()
-        val callerThreadId = Thread.currentThread().threadId()
+        val callerThreadId = Thread.currentThread().id
         val (ioCallerId, workerThreadId) = kotlinx.coroutines.withContext(Dispatchers.IO) {
-            val currentId = Thread.currentThread().threadId()
+            val currentId = Thread.currentThread().id
             plugin.runOffMainThread {
-                Pair(currentId, Thread.currentThread().threadId())
+                Pair(currentId, Thread.currentThread().id)
             }
         }
         assertTrue(workerThreadId != callerThreadId)

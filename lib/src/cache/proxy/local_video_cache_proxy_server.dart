@@ -405,14 +405,27 @@ class LocalVideoCacheProxyServer {
       return;
     }
 
-    await _streamSegmentedRange(
-      response: response,
+    _enterActiveProxyKey(source.cacheKey);
+    try {
+      await _streamSegmentedRange(
+        response: response,
+        cacheDir: cacheDir,
+        source: source,
+        meta: meta,
+        startOffset: reqStart,
+        endExclusive: reqEndExclusive,
+      );
+    } finally {
+      _leaveActiveProxyKey(source.cacheKey);
+    }
+    final promoted = await store.tryPromoteIfComplete(
       cacheDir: cacheDir,
-      source: source,
-      meta: meta,
-      startOffset: reqStart,
-      endExclusive: reqEndExclusive,
+      cacheKey: source.cacheKey,
+      hasActiveWriter: _hasAnyWriter,
     );
+    if (promoted) {
+      await eviction.evictIfNeeded(cacheDir, configProvider(), hasActiveWriter: _hasAnyWriter);
+    }
     await response.close();
   }
 
@@ -427,6 +440,7 @@ class LocalVideoCacheProxyServer {
     var activeMeta = meta;
     var cursor = startOffset;
     var integrityRetries = 0;
+    var transientFsRetries = 0;
 
     while (cursor < endExclusive) {
       final complete = await ChunkedDiskStore.findCompleteFileInDir(cacheDir, source.cacheKey);
@@ -482,11 +496,31 @@ class LocalVideoCacheProxyServer {
       }
 
       final readEnd = min(localTargetEnd, ready.availableBytes);
-      await for (final data in ready.file.openRead(localStart, readEnd)) {
-        response.add(data);
+      var stepEmitted = 0;
+      try {
+        await for (final data in ready.file.openRead(localStart, readEnd)) {
+          response.add(data);
+          stepEmitted += data.length;
+        }
+      } on FileSystemException {
+        // Concurrent `.chk.part` -> `.chk` atomic rename or `.part` -> complete file promotion
+        // can race between `waitForChunkData` and `openRead`; advance by emitted bytes and retry.
+        cursor += stepEmitted;
+        if (stepEmitted > 0) {
+          transientFsRetries = 0;
+          await response.flush();
+          continue;
+        }
+        transientFsRetries++;
+        if (transientFsRetries <= 6) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+          continue;
+        }
+        break;
       }
+      transientFsRetries = 0;
       await response.flush();
-      cursor += (readEnd - localStart);
+      cursor += stepEmitted;
     }
   }
 
@@ -837,7 +871,7 @@ class LocalVideoCacheProxyServer {
             sinceFlush += slice.length;
             wroteBytes = true;
             response.add(slice);
-            if (sinceFlush >= 64 * 1024 || written0 >= coldStopAt) {
+            if (sinceFlush >= 64 * 1024 && written0 < coldStopAt) {
               await raf.flush();
               sinceFlush = 0;
               scheduler.notifyExternalChunkProgress(lease, written0);
@@ -861,21 +895,27 @@ class LocalVideoCacheProxyServer {
             await raf?.close();
           } catch (_) {}
           raf = null;
+          if (!chunk0Failed && written0 > 0) {
+            scheduler.notifyExternalChunkProgress(lease, written0);
+          }
           scheduler.releaseExternalChunk(lease, failed: chunk0Failed, error: chunk0Error);
           chunk0Lease = null;
         }
         await response.flush();
-        leaveProxyKeyOnce();
 
-        if (written0 < reqEndExclusive) {
-          await _streamSegmentedRange(
-            response: response,
-            cacheDir: cacheDir,
-            source: source,
-            meta: meta,
-            startOffset: written0,
-            endExclusive: reqEndExclusive,
-          );
+        try {
+          if (written0 < reqEndExclusive) {
+            await _streamSegmentedRange(
+              response: response,
+              cacheDir: cacheDir,
+              source: source,
+              meta: meta,
+              startOffset: written0,
+              endExclusive: reqEndExclusive,
+            );
+          }
+        } finally {
+          leaveProxyKeyOnce();
         }
         promoted = await store.tryPromoteIfComplete(
           cacheDir: cacheDir,

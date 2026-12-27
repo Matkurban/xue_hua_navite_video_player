@@ -745,15 +745,16 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
         let cacheKey: String
         let cacheDir: URL
         let headers: [String: String]?
-        let preloadBytes: Int64?
-        let maxSingleFileBytesOverride: Int64?
-        let maxCacheBytesOverride: Int64?
-        let onDone: () -> Void
+        var preloadBytes: Int64?
+        var maxSingleFileBytesOverride: Int64?
+        var maxCacheBytesOverride: Int64?
 
         private let lock = NSLock()
         private var _cancelled = false
         private var _activeWorkers = 0
         private var _singleDownload: SingleConnectionPrecacheDownload?
+        private var _completionCallbacks: [() -> Void]
+        private var _callbacksCompleted = false
 
         var isCancelled: Bool {
             lock.lock()
@@ -784,7 +785,30 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
             self.preloadBytes = preloadBytes
             self.maxSingleFileBytesOverride = maxSingleFileBytesOverride
             self.maxCacheBytesOverride = maxCacheBytesOverride
-            self.onDone = onDone
+            self._completionCallbacks = [onDone]
+        }
+
+        func addCompletionCallback(_ cb: @escaping () -> Void) -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            if _callbacksCompleted { return false }
+            _completionCallbacks.append(cb)
+            return true
+        }
+
+        func completeCallbacks() {
+            lock.lock()
+            if _callbacksCompleted {
+                lock.unlock()
+                return
+            }
+            _callbacksCompleted = true
+            let callbacks = _completionCallbacks
+            _completionCallbacks.removeAll()
+            lock.unlock()
+            for cb in callbacks {
+                cb()
+            }
         }
 
         func setSingleDownload(_ dl: SingleConnectionPrecacheDownload?) {
@@ -1528,20 +1552,37 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
             return
         }
 
+        let normalizedPreload: Int64? = (preloadBytes != nil && preloadBytes! > 0) ? preloadBytes : nil
         stateLock.lock()
-        let alreadyExists = activePrecaches[cacheKey] != nil
-            || pendingPrecaches.contains(where: { $0.cacheKey == cacheKey })
-        if alreadyExists {
-            stateLock.unlock()
-            onDone()
-            return
+        if let activeExisting = activePrecaches[cacheKey],
+           !activeExisting.isCancelled,
+           Self.preloadCoversRequest(existing: activeExisting.preloadBytes, requested: normalizedPreload) {
+            if activeExisting.addCompletionCallback(onDone) {
+                stateLock.unlock()
+                return
+            }
+        }
+        if let pendingExisting = pendingPrecaches.first(where: { $0.cacheKey == cacheKey && !$0.isCancelled }) {
+            if !Self.preloadCoversRequest(existing: pendingExisting.preloadBytes, requested: normalizedPreload) {
+                pendingExisting.preloadBytes = Self.mergePreloadBytes(pendingExisting.preloadBytes, normalizedPreload)
+            }
+            if let maxSingleFileBytesOverride {
+                pendingExisting.maxSingleFileBytesOverride = maxSingleFileBytesOverride
+            }
+            if let maxCacheBytesOverride {
+                pendingExisting.maxCacheBytesOverride = maxCacheBytesOverride
+            }
+            if pendingExisting.addCompletionCallback(onDone) {
+                stateLock.unlock()
+                return
+            }
         }
         let job = PrecacheJob(
             url: url,
             cacheKey: cacheKey,
             cacheDir: cacheDir,
             headers: headers,
-            preloadBytes: preloadBytes,
+            preloadBytes: normalizedPreload,
             maxSingleFileBytesOverride: maxSingleFileBytesOverride,
             maxCacheBytesOverride: maxCacheBytesOverride,
             onDone: onDone
@@ -1552,26 +1593,52 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
         pumpPrecacheQueue()
     }
 
+    private static func preloadCoversRequest(existing: Int64?, requested: Int64?) -> Bool {
+        let existingCap: Int64? = (existing != nil && existing! > 0) ? existing : nil
+        let requestedCap: Int64? = (requested != nil && requested! > 0) ? requested : nil
+        guard let existingCap else { return true }
+        guard let requestedCap else { return false }
+        return existingCap >= requestedCap
+    }
+
+    private static func mergePreloadBytes(_ a: Int64?, _ b: Int64?) -> Int64? {
+        let capA: Int64? = (a != nil && a! > 0) ? a : nil
+        let capB: Int64? = (b != nil && b! > 0) ? b : nil
+        guard let capA, let capB else { return nil }
+        return max(capA, capB)
+    }
+
     private func pumpPrecacheQueue() {
         let maxConcurrent = configProvider().maxConcurrentPrecacheTasks
         var toStart: [PrecacheJob] = []
+        var cancelledJobs: [PrecacheJob] = []
 
         stateLock.lock()
-        while activePrecaches.count < maxConcurrent && !pendingPrecaches.isEmpty {
-            let job = pendingPrecaches.removeFirst()
+        pendingPrecaches.removeAll { job in
             if job.isCancelled {
-                workerQueue.async { job.onDone() }
-                continue
+                cancelledJobs.append(job)
+                return true
             }
+            return false
+        }
+        while activePrecaches.count < maxConcurrent && !pendingPrecaches.isEmpty {
+            guard let idx = pendingPrecaches.firstIndex(where: { activePrecaches[$0.cacheKey] == nil }) else {
+                break
+            }
+            let job = pendingPrecaches.remove(at: idx)
             activePrecaches[job.cacheKey] = job
             toStart.append(job)
         }
         stateLock.unlock()
 
+        for cancelled in cancelledJobs {
+            workerQueue.async { cancelled.completeCallbacks() }
+        }
+
         for job in toStart {
             workerQueue.async { [weak self] in
                 guard let self else {
-                    job.onDone()
+                    job.completeCallbacks()
                     return
                 }
                 self.executePrecacheJob(job)
@@ -1580,7 +1647,7 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
                     self.activePrecaches.removeValue(forKey: job.cacheKey)
                 }
                 self.stateLock.unlock()
-                job.onDone()
+                job.completeCallbacks()
                 self.pumpPrecacheQueue()
             }
         }
@@ -2102,7 +2169,7 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
         activeJob?.cancel()
         for job in removedPending {
             job.cancel()
-            job.onDone()
+            job.completeCallbacks()
         }
     }
 
@@ -2130,7 +2197,7 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
         activeJob?.cancel()
         for job in removedPending {
             job.cancel()
-            job.onDone()
+            job.completeCallbacks()
         }
     }
 
@@ -2157,7 +2224,7 @@ final class SegmentedDownloadScheduler: @unchecked Sendable {
 
         for job in pending {
             job.cancel()
-            job.onDone()
+            job.completeCallbacks()
         }
         for job in actives { job.cancel() }
         for t in tasksToCancel { t.cancel() }

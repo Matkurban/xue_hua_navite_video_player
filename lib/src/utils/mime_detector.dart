@@ -45,17 +45,17 @@ class MimeDetector {
       return 'video/mp4';
     }
     if (url.startsWith('data:')) {
-      final semicolon = url.indexOf(';');
       final comma = url.indexOf(',');
-      final end = semicolon != -1 ? semicolon : comma;
+      if (comma == -1) return 'application/octet-stream';
+      final semicolon = url.indexOf(';');
+      final end = (semicolon != -1 && semicolon < comma) ? semicolon : comma;
       if (end > 5) {
         return url.substring(5, end);
       }
+      return 'application/octet-stream';
     }
-    final uri = Uri.tryParse(url);
-    if (uri == null) return 'application/octet-stream';
 
-    final path = uri.path.toLowerCase();
+    final path = _extractPathForExtension(url).toLowerCase();
     for (final entry in _extensionMap.entries) {
       if (path.endsWith(entry.key)) return entry.value;
     }
@@ -70,12 +70,40 @@ class MimeDetector {
   /// Returns `true` if [url] ends with an image or `.pvt` Live Photo bundle extension.
   static bool isCandidateLivePhotoContainer(String url) {
     if (url.startsWith('livephoto://')) return true;
-    final uri = Uri.tryParse(url);
-    final path = (uri?.path ?? url).toLowerCase();
+    final path = _extractPathForExtension(url).toLowerCase();
     for (final ext in _imageExtensions) {
       if (path.endsWith(ext)) return true;
     }
     return false;
+  }
+
+  static String _extractPathForExtension(String url) {
+    final lower = url.toLowerCase();
+    if (lower.startsWith('http://') ||
+        lower.startsWith('https://') ||
+        lower.startsWith('rtsp://') ||
+        lower.startsWith('rtmp://') ||
+        lower.startsWith('mms://') ||
+        lower.startsWith('blob:')) {
+      final uri = Uri.tryParse(url);
+      if (uri != null) return uri.path;
+      final q = url.indexOf('?');
+      final h = url.indexOf('#');
+      var cut = url.length;
+      if (q != -1 && q < cut) cut = q;
+      if (h != -1 && h < cut) cut = h;
+      return url.substring(0, cut);
+    }
+    if (lower.startsWith('file://')) {
+      if (!url.contains('#') && !url.contains('?')) {
+        final uri = Uri.tryParse(url);
+        if (uri != null && uri.path.isNotEmpty) {
+          return uri.path;
+        }
+      }
+      return url.substring('file://'.length);
+    }
+    return url;
   }
 
   /// 判断 [mimeType] 是否为视频类型（以 `'video/'` 开头）。

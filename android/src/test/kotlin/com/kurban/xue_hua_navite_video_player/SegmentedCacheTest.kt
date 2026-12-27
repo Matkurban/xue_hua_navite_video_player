@@ -834,4 +834,178 @@ internal class SegmentedCacheTest {
             acceptThread.join(1000)
         }
     }
+
+    @Test
+    fun concurrentEnqueuePrecacheWaitsForCompletionAndUpgradesPartialPreloadBytes() {
+        val payload = ByteArray(64 * 1024) { i -> ((i * 37 + 13) and 0xFF).toByte() }
+        val running = AtomicBoolean(true)
+        val serverSocket = ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"))
+        val pool = Executors.newCachedThreadPool()
+        val acceptThread = Thread {
+            while (running.get()) {
+                val socket = try {
+                    serverSocket.accept()
+                } catch (_: Throwable) {
+                    break
+                }
+                pool.execute {
+                    try {
+                        socket.use { s ->
+                            val reader = BufferedReader(InputStreamReader(s.getInputStream()))
+                            val requestLine = reader.readLine() ?: return@execute
+                            val method = requestLine.substringBefore(' ')
+                            var rangeHeader: String? = null
+                            while (true) {
+                                val line = reader.readLine() ?: break
+                                if (line.isEmpty()) break
+                                if (line.startsWith("Range:", ignoreCase = true)) {
+                                    rangeHeader = line.substringAfter(':').trim()
+                                }
+                            }
+                            val out = s.getOutputStream()
+                            if (rangeHeader != null && rangeHeader.startsWith("bytes=")) {
+                                val parts = rangeHeader.removePrefix("bytes=").split("-")
+                                val start = parts[0].toInt()
+                                val end = if (parts.size > 1 && parts[1].isNotEmpty()) {
+                                    parts[1].toInt().coerceAtMost(payload.size - 1)
+                                } else {
+                                    payload.size - 1
+                                }
+                                val len = end - start + 1
+                                val headers = buildString {
+                                    append("HTTP/1.1 206 Partial Content\r\n")
+                                    append("Accept-Ranges: bytes\r\n")
+                                    append("ETag: \"etag-concurrent\"\r\n")
+                                    append("Content-Type: video/mp4\r\n")
+                                    append("Content-Range: bytes $start-$end/${payload.size}\r\n")
+                                    append("Content-Length: $len\r\n")
+                                    append("Connection: close\r\n\r\n")
+                                }
+                                out.write(headers.toByteArray(Charsets.US_ASCII))
+                                if (method != "HEAD") {
+                                    var pos = start
+                                    while (pos <= end) {
+                                        val step = (pos + 4096).coerceAtMost(end + 1)
+                                        out.write(payload, pos, step - pos)
+                                        out.flush()
+                                        pos = step
+                                        Thread.sleep(15)
+                                    }
+                                }
+                            } else {
+                                val headers = buildString {
+                                    append("HTTP/1.1 200 OK\r\n")
+                                    append("Accept-Ranges: bytes\r\n")
+                                    append("ETag: \"etag-concurrent\"\r\n")
+                                    append("Content-Type: video/mp4\r\n")
+                                    append("Content-Length: ${payload.size}\r\n")
+                                    append("Connection: close\r\n\r\n")
+                                }
+                                out.write(headers.toByteArray(Charsets.US_ASCII))
+                                if (method != "HEAD") out.write(payload)
+                                out.flush()
+                            }
+                        }
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+
+        try {
+            val config = CacheConfig(
+                enabled = true,
+                maxCacheBytes = 10 * 1024 * 1024L,
+                maxSingleFileBytes = 5 * 1024 * 1024L,
+                enableSegmentedDownload = true,
+                concurrentDownloadThreads = 2,
+                segmentSizeBytes = 16L * 1024L,
+                minSegmentedFileSizeBytes = 32L * 1024L,
+                maxConcurrentPrecacheTasks = 1,
+            )
+            val scheduler = SegmentedDownloadScheduler(
+                store = store,
+                eviction = eviction,
+                configProvider = { config },
+            )
+
+            // 1. Concurrent full precache for the same key must wait until the file is promoted.
+            val urlA = "http://127.0.0.1:${serverSocket.localPort}/concurrent_same.mp4"
+            val keyA = HttpRangeUtils.sha1Hex(urlA)
+            val latchA1 = CountDownLatch(1)
+            val latchA2 = CountDownLatch(1)
+            val secondCallerSawCompleteFile = AtomicBoolean(false)
+
+            scheduler.enqueuePrecache(
+                url = urlA,
+                cacheKey = keyA,
+                cacheDir = tempDir,
+                headers = null,
+                preloadBytes = null,
+                onDone = { latchA1.countDown() },
+            )
+            scheduler.enqueuePrecache(
+                url = urlA,
+                cacheKey = keyA,
+                cacheDir = tempDir,
+                headers = null,
+                preloadBytes = null,
+                onDone = {
+                    secondCallerSawCompleteFile.set(store.findCompleteFile(tempDir, keyA) != null)
+                    latchA2.countDown()
+                },
+            )
+
+            assertTrue(latchA2.await(15, TimeUnit.SECONDS))
+            assertTrue(
+                secondCallerSawCompleteFile.get(),
+                "Second concurrent enqueuePrecache completed prematurely before complete file was promoted",
+            )
+            assertTrue(latchA1.await(15, TimeUnit.SECONDS))
+
+            // 2. Concurrent full precache while a partial preloadBytes precache is in-flight must upgrade to full file.
+            val urlB = "http://127.0.0.1:${serverSocket.localPort}/concurrent_upgrade.mp4"
+            val keyB = HttpRangeUtils.sha1Hex(urlB)
+            val latchBPartial = CountDownLatch(1)
+            val latchBFull = CountDownLatch(1)
+
+            scheduler.enqueuePrecache(
+                url = urlB,
+                cacheKey = keyB,
+                cacheDir = tempDir,
+                headers = null,
+                preloadBytes = 16L * 1024L,
+                onDone = { latchBPartial.countDown() },
+            )
+            Thread.sleep(20)
+            scheduler.enqueuePrecache(
+                url = urlB,
+                cacheKey = keyB,
+                cacheDir = tempDir,
+                headers = null,
+                preloadBytes = null,
+                onDone = { latchBFull.countDown() },
+            )
+
+            assertTrue(latchBPartial.await(15, TimeUnit.SECONDS))
+            assertTrue(latchBFull.await(15, TimeUnit.SECONDS))
+            val completeB = store.findCompleteFile(tempDir, keyB)
+            assertNotNull(
+                completeB,
+                "Full enqueuePrecache following in-flight partial precache must promote complete file",
+            )
+            assertContentEquals(payload, completeB.readBytes())
+        } finally {
+            running.set(false)
+            try {
+                serverSocket.close()
+            } catch (_: Throwable) {
+            }
+            pool.shutdownNow()
+            acceptThread.join(1000)
+        }
+    }
 }

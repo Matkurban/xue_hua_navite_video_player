@@ -74,6 +74,7 @@ class PlaybackSession {
   int _pinnedCacheEpoch = 0;
   double _volumeBeforeMute = 1.0;
   bool _fullscreenLandscape = true;
+  int _fullscreenEpoch = 0;
 
   /// After [seek], ignore native position events that are still far from the
   /// target so a stale pre-seek tick cannot overwrite the optimistic position.
@@ -320,11 +321,23 @@ class PlaybackSession {
       _releaseNativeSession();
       rethrow;
     }
-    if (_disposed) return;
+    if (_disposed) {
+      _eventSubscription?.cancel();
+      _eventSubscription = null;
+      _releaseNativeSession();
+      try {
+        await _backend.dispose();
+      } catch (_) {}
+      return;
+    }
     // Sync initial aspect mode to native.
     await _backend.setAspectRatioMode(aspectRatioMode.value);
+    if (_disposed) return;
     try {
-      brightness.value = await _brightness.current;
+      final currentBrightness = await _brightness.current;
+      if (!_disposed) {
+        brightness.value = currentBrightness;
+      }
     } catch (_) {}
   }
 
@@ -946,14 +959,24 @@ class PlaybackSession {
   /// fullscreen transitions to [_fullscreen]. See [VideoPlayerController.enterFullscreen].
   Future<void> enterFullscreen() async {
     if (_disposed || isFullscreen.value) return;
+    final int fsEpoch = ++_fullscreenEpoch;
     final bool landscape = videoAspectRatio.value > 1.0;
     _fullscreenLandscape = landscape;
     isLocked.value = false;
     isFullscreen.value = true;
     try {
-      brightness.value = await _brightness.current;
+      final currentBrightness = await _brightness.current;
+      if (!_disposed && isFullscreen.value && fsEpoch == _fullscreenEpoch) {
+        brightness.value = currentBrightness;
+      }
     } catch (_) {}
+    if (_disposed || !isFullscreen.value || fsEpoch != _fullscreenEpoch) return;
     await _fullscreen.enter(landscapeVideo: landscape);
+    if (_disposed || !isFullscreen.value || fsEpoch != _fullscreenEpoch) {
+      try {
+        await _fullscreen.exit();
+      } catch (_) {}
+    }
   }
 
   /// 退出全屏模式并重置锁定状态。
@@ -961,6 +984,7 @@ class PlaybackSession {
   /// Exits fullscreen mode and clears [isLocked].
   Future<void> exitFullscreen() async {
     if (_disposed || !isFullscreen.value) return;
+    _fullscreenEpoch++;
     isLocked.value = false;
     isFullscreen.value = false;
     await _fullscreen.exit();
@@ -1063,6 +1087,7 @@ class PlaybackSession {
   void _onExternalFullscreen(bool fullscreen) {
     if (_disposed) return;
     if (isFullscreen.value == fullscreen) return;
+    _fullscreenEpoch++;
     if (!fullscreen) {
       isLocked.value = false;
     }
@@ -1080,6 +1105,7 @@ class PlaybackSession {
     // fullscreen exit / backend teardown (Widget.dispose cannot await).
     _disposed = true;
     _openEpoch++;
+    _fullscreenEpoch++;
     _releasePinnedCacheKey();
     _releaseNativeSession();
     isLocked.value = false;

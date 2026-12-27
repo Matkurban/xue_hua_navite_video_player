@@ -284,6 +284,10 @@ void MpvPlayer::Open(const std::string& url,
   if (!mpv_) return;
   ApplyHttpHeaders(mpv_, headers);
   eof_emitted_.store(false, std::memory_order_relaxed);
+  video_w_.store(0, std::memory_order_relaxed);
+  video_h_.store(0, std::memory_order_relaxed);
+  src_w_.store(0, std::memory_order_relaxed);
+  src_h_.store(0, std::memory_order_relaxed);
   const char* cmd[] = {"loadfile", url.c_str(), "replace", nullptr};
   mpv_command_async(mpv_, 0, cmd);
 }
@@ -401,6 +405,12 @@ void MpvPlayer::HandleMpvEvent(mpv_event* ev) {
     case MPV_EVENT_FILE_LOADED:
     case MPV_EVENT_START_FILE:
     case MPV_EVENT_PLAYBACK_RESTART: {
+      if (ev->event_id == MPV_EVENT_START_FILE) {
+        video_w_.store(0, std::memory_order_relaxed);
+        video_h_.store(0, std::memory_order_relaxed);
+        src_w_.store(0, std::memory_order_relaxed);
+        src_h_.store(0, std::memory_order_relaxed);
+      }
       if (ev->event_id == MPV_EVENT_FILE_LOADED && mpv_) {
         int64_t rotation = 0;
         mpv_get_property(mpv_, "current-tracks/video/demux-rotation", MPV_FORMAT_INT64,
@@ -495,13 +505,21 @@ void MpvPlayer::HandleMpvEvent(mpv_event* ev) {
         case kPropVideoWidth:
           if (prop->format == MPV_FORMAT_INT64 && prop->data) {
             video_w_.store(*static_cast<int64_t*>(prop->data));
-            if (on_video_size_) on_video_size_(video_w_.load(), video_h_.load());
+            const int64_t w = video_w_.load();
+            const int64_t h = video_h_.load();
+            if (on_video_size_ && w > 0 && h > 0) {
+              on_video_size_(w, h);
+            }
           }
           break;
         case kPropVideoHeight:
           if (prop->format == MPV_FORMAT_INT64 && prop->data) {
             video_h_.store(*static_cast<int64_t*>(prop->data));
-            if (on_video_size_) on_video_size_(video_w_.load(), video_h_.load());
+            const int64_t w = video_w_.load();
+            const int64_t h = video_h_.load();
+            if (on_video_size_ && w > 0 && h > 0) {
+              on_video_size_(w, h);
+            }
           }
           break;
         case kPropSrcWidth:

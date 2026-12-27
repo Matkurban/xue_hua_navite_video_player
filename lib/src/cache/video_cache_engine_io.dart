@@ -315,6 +315,13 @@ class PlatformVideoCacheEngine {
     }
   }
 
+  /// 查询 [cacheKey] 当前是否处于活跃引用计数固定状态。
+  ///
+  /// Returns `true` if [cacheKey] currently holds a positive pin reference count.
+  ///
+  /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+  bool isPinned(String cacheKey) => _localEngine.isPinned(cacheKey);
+
   /// 后台预加载网络媒体 [source]，可选通过 [preloadBytes] 限制首包预热字节数。
   ///
   /// Precaches [source] up to [preloadBytes] (or full file when `null`).
@@ -714,12 +721,24 @@ class PlatformVideoCacheEngine {
     return 'net-${sha1.convert(utf8.encode('net://$rawId'))}';
   }
 
+  bool _isNetworkLivePhotoExpired(FileStat stat, NetworkVideoSource source) {
+    final maxAge = config.maxCacheAge;
+    if (maxAge == null) return false;
+    final rawId = VideoCacheKeyUtils.resolveRawIdentity(source, config);
+    final cacheKey = VideoCacheKeyUtils.computeSha1Key(rawId);
+    if (_localEngine.isPinned(cacheKey)) return false;
+    return CacheEvictionManager.isExpired(stat.modified, maxAge);
+  }
+
   Future<bool> _hasCachedNetworkLivePhoto(NetworkVideoSource source) async {
     try {
       final dirPath = await pluginLivePhotoDir();
       final prefix = _networkLivePhotoHash(source);
       final metaFile = File('$dirPath/$prefix-meta.json');
-      return await metaFile.exists();
+      if (!await metaFile.exists()) return false;
+      final stat = await metaFile.stat();
+      if (_isNetworkLivePhotoExpired(stat, source)) return false;
+      return true;
     } catch (_) {
       return false;
     }
@@ -731,6 +750,8 @@ class PlatformVideoCacheEngine {
       final prefix = _networkLivePhotoHash(source);
       final metaFile = File('$dirPath/$prefix-meta.json');
       if (!await metaFile.exists()) return null;
+      final stat = await metaFile.stat();
+      if (_isNetworkLivePhotoExpired(stat, source)) return null;
       final dir = Directory(dirPath);
       var total = 0;
       await for (final entity in dir.list(followLinks: false)) {

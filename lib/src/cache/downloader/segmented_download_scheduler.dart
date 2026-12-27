@@ -151,8 +151,9 @@ class _PrecacheJob {
   /// 可选自定义 HTTP 请求头。Optional custom HTTP headers.
   final Map<String, String>? headers;
 
-  /// 可选预加载字节上限。Optional preload byte cap.
-  final int? preloadBytes;
+  /// 可选预加载字节上限（当后续调用请求更大范围或完整文件时可原地升级）。
+  /// Optional preload byte cap (upgradeable in-place while queued).
+  int? preloadBytes;
 
   /// 任务完成通知器。Completion signal.
   final Completer<void> completer = Completer<void>();
@@ -940,7 +941,7 @@ class SegmentedDownloadScheduler {
           task.writtenBytes = written;
           onBytesWritten?.call(slice.length);
 
-          if (bytesSinceFlush >= 64 * 1024 || written >= effectiveTargetLen) {
+          if (bytesSinceFlush >= 64 * 1024 && written < effectiveTargetLen) {
             await raf.flush();
             bytesSinceFlush = 0;
             task.notifyWaiters();
@@ -954,20 +955,27 @@ class SegmentedDownloadScheduler {
         await raf.flush();
         await raf.close();
         raf = null;
-        task.notifyWaiters();
 
-        if (task.isCancelled) return false;
+        if (task.isCancelled) {
+          task.notifyWaiters();
+          return false;
+        }
 
         if (written >= effectiveTargetLen) {
           if (effectiveTargetLen == task.expectedLength) {
-            return await ChunkedDiskStore.finalizeChunk(
+            final finalized = await ChunkedDiskStore.finalizeChunk(
               partDir,
               task.chunkIndex,
               task.expectedLength,
             );
+            task.notifyWaiters();
+            return finalized;
           }
+          task.notifyWaiters();
           return true;
         }
+
+        task.notifyWaiters();
 
         // Upstream closed early before finishing the chunk.
         if (advancedThisAttempt > 0) {
@@ -1069,13 +1077,19 @@ class SegmentedDownloadScheduler {
       return;
     }
 
-    // Deduplicate if already active or pending.
+    // Deduplicate or upgrade preloadBytes when already active or pending.
+    final normalizedPreload = (preloadBytes != null && preloadBytes > 0) ? preloadBytes : null;
     final activeExisting = _activePrecaches[cacheKey];
-    if (activeExisting != null) {
+    if (activeExisting != null &&
+        !activeExisting.cancelled &&
+        _preloadCoversRequest(activeExisting.preloadBytes, normalizedPreload)) {
       return activeExisting.completer.future;
     }
     for (final pending in _pendingPrecaches) {
-      if (pending.cacheKey == cacheKey) {
+      if (pending.cacheKey == cacheKey && !pending.cancelled) {
+        if (!_preloadCoversRequest(pending.preloadBytes, normalizedPreload)) {
+          pending.preloadBytes = _mergePreloadBytes(pending.preloadBytes, normalizedPreload);
+        }
         return pending.completer.future;
       }
     }
@@ -1085,22 +1099,57 @@ class SegmentedDownloadScheduler {
       cacheKey: cacheKey,
       cacheDir: cacheDir,
       headers: headers,
-      preloadBytes: preloadBytes,
+      preloadBytes: normalizedPreload,
     );
     _pendingPrecaches.addLast(job);
     _pumpPrecacheQueue();
     return job.completer.future;
   }
 
+  static bool _preloadCoversRequest(int? existingPreload, int? requestedPreload) {
+    final existingCap = (existingPreload != null && existingPreload > 0) ? existingPreload : null;
+    final requestedCap = (requestedPreload != null && requestedPreload > 0)
+        ? requestedPreload
+        : null;
+    if (existingCap == null) return true;
+    if (requestedCap == null) return false;
+    return existingCap >= requestedCap;
+  }
+
+  static int? _mergePreloadBytes(int? a, int? b) {
+    final capA = (a != null && a > 0) ? a : null;
+    final capB = (b != null && b > 0) ? b : null;
+    if (capA == null || capB == null) return null;
+    return max(capA, capB);
+  }
+
+  _PrecacheJob? _takeNextRunnablePrecacheJob() {
+    _pendingPrecaches.removeWhere((job) {
+      if (job.cancelled) {
+        if (!job.completer.isCompleted) job.completer.complete();
+        return true;
+      }
+      return false;
+    });
+    _PrecacheJob? chosen;
+    for (final job in _pendingPrecaches) {
+      if (!_activePrecaches.containsKey(job.cacheKey)) {
+        chosen = job;
+        break;
+      }
+    }
+    if (chosen != null) {
+      _pendingPrecaches.remove(chosen);
+    }
+    return chosen;
+  }
+
   void _pumpPrecacheQueue() {
     if (_disposed) return;
     final maxConcurrent = configProvider().maxConcurrentPrecacheTasks;
     while (!_disposed && _activePrecaches.length < maxConcurrent && _pendingPrecaches.isNotEmpty) {
-      final job = _pendingPrecaches.removeFirst();
-      if (job.cancelled) {
-        if (!job.completer.isCompleted) job.completer.complete();
-        continue;
-      }
+      final job = _takeNextRunnablePrecacheJob();
+      if (job == null) break;
       _activePrecaches[job.cacheKey] = job;
       late final Future<void> jobFuture;
       jobFuture = () async {

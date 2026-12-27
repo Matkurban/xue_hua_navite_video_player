@@ -1,3 +1,25 @@
+## 3.1.0
+
+- **Six-Platform Segmented Cache & Precache Concurrency Fixes**:
+  - **Android (`SegmentedDownloadScheduler.kt`) & iOS/macOS (`SegmentedDownloadScheduler.swift`)**: Fixed `enqueuePrecache` immediately invoking `onDone()` before any bytes were downloaded when an identical `cacheKey` was already active or queued; synchronized `enqueuePrecache` queue operations under `queueLock` / `stateLock` and attached multi-listener completion callbacks so concurrent callers wait for actual completion.
+  - **All 6 Platforms (`SegmentedDownloadScheduler` across Dart IO, Android, iOS, macOS, and `PlatformVideoCacheEngine` on Web)**: Fixed silent byte truncation when a full (`preloadBytes: null`) or larger `preloadBytes` `precache` request arrived while a smaller partial `preloadBytes` job for the same `cacheKey` was active or queued. Queued jobs now upgrade `preloadBytes` in-place, in-flight partial jobs queue a key-exclusive follow-up job to download remaining chunks and promote the complete file, and Web `Blob` entries no longer downgrade an existing complete or larger partial `Blob`.
+  - **Desktop Loopback Proxy (`LocalVideoCacheProxyServer`, `SegmentedDownloadScheduler`, `ChunkedDiskStore`)**: Fixed `HttpException: Connection closed while receiving data` mid-stream truncations caused by concurrent `.chk.part` -> `.chk` finalization or `.part/` -> complete-file promotion racing with active `_streamSegmentedRange` readers. Chunk writers now close handles and finalize `.chk` files before waking completion waiters, `finalizeChunk` retries transient Windows sharing violations, `_serveSegmentedPlayback` holds an active proxy-key guard until streaming completes, and `_streamSegmentedRange` seamlessly retries across atomic file transitions without dropping bytes.
+  - **Network Motion Photo Cache Governance (`VideoCacheManager`, `PlatformVideoCacheEngine`, `LivePhotoExtractor`)**: Fixed `precache()` downloading and extracting network Motion Photos even when `enableCache: false` or cache quotas were zero, and enforced `VideoCacheConfig.maxCacheAge` TTL expiration across `isCached`, `getCacheStatus`, and cached network Motion Photo resolution (while respecting active pin counts and refreshing expired entries atomically).
+- **Playback Lifecycle & Fullscreen State Safety (`PlaybackSession`)**:
+  - Fixed stuck OS window / mobile orientation fullscreen when `exitFullscreen()` or `dispose()` ran while `enterFullscreen()` was awaiting `_brightness.current` (or `_fullscreen.enter`), guarding transitions with a monotonic `_fullscreenEpoch`.
+  - Fixed native backend / texture resource leak when `dispose()` ran while `initialize()` was awaiting `_backend.create()` by immediately cancelling subscriptions, releasing the native session slot, and disposing the newly created backend.
+- **Live Photo Cover MIME & Cross-Platform Fallback (`LivePhotoExtractor`)**:
+  - Fixed `_pairedBundleFromFiles`, `_extractFromPvtDirectory`, and Web `LivePhotoExtractor` defaulting cover `NaviteFile.mimeType` to `'image/png'` instead of inferring `'image/heic'`, `'image/jpeg'`, `'image/avif'`, or `'image/webp'`, restoring automatic video-frame PNG cover extraction in `LivePhotoPlayer` on non-Apple platforms (Android, Windows, Linux, Web) for paired `.HEIC` + `.MOV` and `.pvt` Live Photos.
+  - Normalized child file path separators in `_extractFromPvtDirectory` on Windows so `.pvt` directory scans preserve consistent path formatting.
+- **MIME Detection (`MimeDetector`)**:
+  - Fixed `MimeDetector.detect` slicing past the comma payload boundary on `data:` URIs without `;base64` whose payload contained `;` (e.g. `data:text/plain,hello;world`).
+  - Fixed `MimeDetector.detect` and `isCandidateLivePhotoContainer` returning `'application/octet-stream'` / `false` for local filesystem paths and `file://` identities containing `#`, `?`, `[`, `]`, or unescaped `%` characters, ensuring accurate `isAudio` detection and `LocalCastHttpServer` `Content-Type` headers.
+- **Desktop Native Player (`windows/player/mpv_player.cc` & `linux/player/mpv_player.cc`)**:
+  - Fixed `MpvPlayer` retaining previous media dimensions across `Open()` / `MPV_EVENT_START_FILE` and emitting intermediate `newWidth × oldHeight` (or `0`-dimension) `videoSize` events before both `dwidth` and `dheight` were updated.
+- **Tests & Tooling**:
+  - Fixed `java.lang.NoSuchMethodError: 'long java.lang.Thread.threadId()'` in `XueHuaNaviteVideoPlayerPluginTest.kt` on JDK 17 by using JDK 17 / API 24-compatible `Thread.currentThread().id`.
+  - Added comprehensive Dart, Flutter widget, cache proxy, and Android Kotlin JUnit regression tests covering all fixed defects.
+
 ## 3.0.2
 
 - Adapt `PlayerMenuButton` to `chat_context_menu` `^5.0.0` by migrating from the removed `ChatContextMenuWrapper` to `ChatContextMenu.builder` with `ChatContextMenuStyle`.

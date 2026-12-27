@@ -80,6 +80,13 @@ class PlatformVideoCacheEngine {
   /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
   void unpin(String cacheKey) {}
 
+  /// 查询缓存键 [cacheKey] 当前是否处于固定保护状态（桩实现始终返回 `false`）。
+  ///
+  /// Always returns `false` in stub implementation.
+  ///
+  /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+  bool isPinned(String cacheKey) => false;
+
   /// 预热网络源 [source]（桩实现为空操作）。
   ///
   /// No-op precache in stub implementation.

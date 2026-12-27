@@ -112,12 +112,26 @@ class VideoCacheManager {
   /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
   void unpin(String cacheKey) => _engine.unpin(cacheKey);
 
-  /// 预加载 [source] 的媒体数据，并可选通过 [onProgress] 接收实时分片下载进度回调。
+  /// 查询 [cacheKey] 当前是否处于活跃引用计数固定状态。
   ///
-  /// Preloads media data for [source] up to [preloadBytes] (or full file when `null`),
-  /// optionally subscribing [onProgress] to [precacheProgressStream] for the duration of the call.
+  /// Returns `true` if [cacheKey] is currently pinned by an active session or probe.
   ///
-  /// - [source]：待预热的媒体源（本地文件与 Asset 无需预热会直接返回）。Target media source.
+  /// - [cacheKey]：40 位 SHA-1 缓存键。40-character SHA-1 cache key.
+  bool isPinned(String cacheKey) => _engine.isPinned(cacheKey);
+
+  bool _isNetworkCachingEnabled(NetworkVideoSource source) {
+    final cfg = _engine.config;
+    return (source.enableCache ?? cfg.enabled) &&
+        cfg.maxCacheBytes > 0 &&
+        cfg.maxSingleFileBytes > 0;
+  }
+
+  /// 后台预热 [source] 的网络媒体数据（支持单文件实况照片自动拆分缓存），并可通过 [onProgress] 监听进度。
+  ///
+  /// Precaches [source] in the background, optionally limiting download to [preloadBytes]
+  /// and forwarding real-time [VideoCacheProgress] updates to [onProgress].
+  ///
+  /// - [source]：待预加载的媒体源（非网络源或流媒体清单将安全跳过）。Target media source.
   /// - [preloadBytes]：可选预加载字节数上限；为 `null` 时预加载完整媒体。Optional byte cap.
   /// - [onProgress]：可选的实时进度回调（按该源的 `cacheKey` 过滤并在结束时自动退订）。
   ///   Optional real-time progress callback scoped to this source's `cacheKey`.
@@ -129,6 +143,7 @@ class VideoCacheManager {
     NetworkVideoSource? networkTarget;
     switch (source) {
       case NetworkVideoSource():
+        if (!_isNetworkCachingEnabled(source)) return;
         if (MimeDetector.isCandidateLivePhotoContainer(source.identity)) {
           final extracted = await LivePhotoExtractor.tryExtractFromVideoSource(source);
           if (extracted != null) return;
@@ -137,11 +152,11 @@ class VideoCacheManager {
       case LivePhotoVideoSource(:final livePhoto):
         switch (livePhoto) {
           case PairedLivePhotoSource(:final video):
-            if (video is NetworkVideoSource) {
+            if (video is NetworkVideoSource && _isNetworkCachingEnabled(video)) {
               networkTarget = video;
             }
           case SingleFileLivePhotoSource(:final source):
-            if (source is NetworkVideoSource) {
+            if (source is NetworkVideoSource && _isNetworkCachingEnabled(source)) {
               await LivePhotoExtractor.resolve(livePhoto);
             }
             return;

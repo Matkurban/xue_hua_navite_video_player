@@ -122,14 +122,41 @@ internal class SegmentedDownloadScheduler(
         val cacheKey: String,
         val cacheDir: File,
         val headers: Map<String, String>?,
-        val preloadBytes: Long?,
-        val maxSingleFileBytesOverride: Long?,
-        val maxCacheBytesOverride: Long?,
-        val onDone: () -> Unit,
+        @Volatile var preloadBytes: Long?,
+        @Volatile var maxSingleFileBytesOverride: Long?,
+        @Volatile var maxCacheBytesOverride: Long?,
+        initialOnDone: () -> Unit,
     ) {
         val cancelled = AtomicBoolean(false)
         val activeWorkers = AtomicInteger(0)
         val singleConnections: ConcurrentHashMap.KeySetView<HttpURLConnection, Boolean?> = ConcurrentHashMap.newKeySet()
+        private val callbackLock = Any()
+        private val completionCallbacks = mutableListOf(initialOnDone)
+        private var callbacksCompleted = false
+
+        fun addCompletionCallback(cb: () -> Unit): Boolean {
+            synchronized(callbackLock) {
+                if (callbacksCompleted) return false
+                completionCallbacks.add(cb)
+                return true
+            }
+        }
+
+        fun completeCallbacks() {
+            val listeners: List<() -> Unit>
+            synchronized(callbackLock) {
+                if (callbacksCompleted) return
+                callbacksCompleted = true
+                listeners = completionCallbacks.toList()
+                completionCallbacks.clear()
+            }
+            for (cb in listeners) {
+                try {
+                    cb()
+                } catch (_: Throwable) {
+                }
+            }
+        }
 
         fun cancel() {
             cancelled.set(true)
@@ -149,7 +176,7 @@ internal class SegmentedDownloadScheduler(
     private val activeChunks = ConcurrentHashMap<String, ConcurrentHashMap<Int, ActiveChunkTask>>()
     private val playbackWindows = ConcurrentHashMap<String, Pair<Int, Int>>()
     private val activePrecaches = ConcurrentHashMap<String, PrecacheJob>()
-    private val pendingPrecaches = ConcurrentLinkedQueue<PrecacheJob>()
+    private val pendingPrecaches = ArrayDeque<PrecacheJob>()
     private val queueLock = Any()
 
     /**
@@ -766,43 +793,109 @@ internal class SegmentedDownloadScheduler(
             return
         }
 
-        if (activePrecaches.containsKey(cacheKey) || pendingPrecaches.any { it.cacheKey == cacheKey }) {
-            onDone()
-            return
-        }
+        val normalizedPreload = if (preloadBytes != null && preloadBytes > 0L) preloadBytes else null
+        synchronized(queueLock) {
+            val activeExisting = activePrecaches[cacheKey]
+            if (activeExisting != null &&
+                !activeExisting.cancelled.get() &&
+                preloadCoversRequest(activeExisting.preloadBytes, normalizedPreload)
+            ) {
+                if (activeExisting.addCompletionCallback(onDone)) {
+                    return
+                }
+            }
 
-        val job = PrecacheJob(
-            url = url,
-            cacheKey = cacheKey,
-            cacheDir = cacheDir,
-            headers = headers,
-            preloadBytes = preloadBytes,
-            maxSingleFileBytesOverride = maxSingleFileBytesOverride,
-            maxCacheBytesOverride = maxCacheBytesOverride,
-            onDone = onDone,
-        )
-        pendingPrecaches.add(job)
+            val pendingExisting = pendingPrecaches.firstOrNull {
+                it.cacheKey == cacheKey && !it.cancelled.get()
+            }
+            if (pendingExisting != null) {
+                if (!preloadCoversRequest(pendingExisting.preloadBytes, normalizedPreload)) {
+                    pendingExisting.preloadBytes =
+                        mergePreloadBytes(pendingExisting.preloadBytes, normalizedPreload)
+                }
+                if (maxSingleFileBytesOverride != null) {
+                    pendingExisting.maxSingleFileBytesOverride = maxSingleFileBytesOverride
+                }
+                if (maxCacheBytesOverride != null) {
+                    pendingExisting.maxCacheBytesOverride = maxCacheBytesOverride
+                }
+                if (pendingExisting.addCompletionCallback(onDone)) {
+                    return
+                }
+            }
+
+            val job = PrecacheJob(
+                url = url,
+                cacheKey = cacheKey,
+                cacheDir = cacheDir,
+                headers = headers,
+                preloadBytes = normalizedPreload,
+                maxSingleFileBytesOverride = maxSingleFileBytesOverride,
+                maxCacheBytesOverride = maxCacheBytesOverride,
+                initialOnDone = onDone,
+            )
+            pendingPrecaches.addLast(job)
+        }
         pumpPrecacheQueue()
+    }
+
+    private fun preloadCoversRequest(existingPreload: Long?, requestedPreload: Long?): Boolean {
+        val existingCap = if (existingPreload != null && existingPreload > 0L) existingPreload else null
+        val requestedCap = if (requestedPreload != null && requestedPreload > 0L) requestedPreload else null
+        if (existingCap == null) return true
+        if (requestedCap == null) return false
+        return existingCap >= requestedCap
+    }
+
+    private fun mergePreloadBytes(a: Long?, b: Long?): Long? {
+        val capA = if (a != null && a > 0L) a else null
+        val capB = if (b != null && b > 0L) b else null
+        if (capA == null || capB == null) return null
+        return maxOf(capA, capB)
     }
 
     private fun pumpPrecacheQueue() {
         val maxConcurrent = configProvider().maxConcurrentPrecacheTasks
+        val cancelledJobs = mutableListOf<PrecacheJob>()
+        val jobsToStart = mutableListOf<PrecacheJob>()
         synchronized(queueLock) {
-            while (activePrecaches.size < maxConcurrent) {
-                val job = pendingPrecaches.poll() ?: break
-                if (job.cancelled.get()) {
-                    job.onDone()
-                    continue
+            val cancelIter = pendingPrecaches.iterator()
+            while (cancelIter.hasNext()) {
+                val item = cancelIter.next()
+                if (item.cancelled.get()) {
+                    cancelIter.remove()
+                    cancelledJobs.add(item)
                 }
-                activePrecaches[job.cacheKey] = job
-                workerPool.execute {
-                    try {
-                        executePrecacheJob(job)
-                    } finally {
-                        activePrecaches.remove(job.cacheKey, job)
-                        job.onDone()
-                        pumpPrecacheQueue()
+            }
+            while (activePrecaches.size < maxConcurrent && pendingPrecaches.isNotEmpty()) {
+                var chosen: PrecacheJob? = null
+                val iter = pendingPrecaches.iterator()
+                while (iter.hasNext()) {
+                    val candidate = iter.next()
+                    if (!activePrecaches.containsKey(candidate.cacheKey)) {
+                        chosen = candidate
+                        iter.remove()
+                        break
                     }
+                }
+                if (chosen == null) break
+                activePrecaches[chosen.cacheKey] = chosen
+                jobsToStart.add(chosen)
+            }
+        }
+        for (cancelled in cancelledJobs) {
+            cancelled.completeCallbacks()
+        }
+        for (job in jobsToStart) {
+            workerPool.execute {
+                try {
+                    executePrecacheJob(job)
+                } finally {
+                    synchronized(queueLock) {
+                        activePrecaches.remove(job.cacheKey, job)
+                    }
+                    job.completeCallbacks()
+                    pumpPrecacheQueue()
                 }
             }
         }
@@ -853,8 +946,9 @@ internal class SegmentedDownloadScheduler(
                 return
             }
 
-            val effectiveEnd = if (job.preloadBytes != null && job.preloadBytes > 0L) {
-                min(job.preloadBytes, meta.totalLength)
+            val preloadLimit = job.preloadBytes
+            val effectiveEnd = if (preloadLimit != null && preloadLimit > 0L) {
+                min(preloadLimit, meta.totalLength)
             } else {
                 meta.totalLength
             }
@@ -1113,8 +1207,9 @@ internal class SegmentedDownloadScheduler(
                         return
                     }
 
-                    val effectiveCap = if (job.preloadBytes != null && job.preloadBytes > 0L) {
-                        min(job.preloadBytes, config.maxSingleFileBytes)
+                    val preloadLimit = job.preloadBytes
+                    val effectiveCap = if (preloadLimit != null && preloadLimit > 0L) {
+                        min(preloadLimit, config.maxSingleFileBytes)
                     } else {
                         config.maxSingleFileBytes
                     }
@@ -1155,7 +1250,7 @@ internal class SegmentedDownloadScheduler(
                                         )
                                     )
                                 }
-                                if (job.preloadBytes != null && job.preloadBytes > 0L && written >= job.preloadBytes) {
+                                if (preloadLimit != null && preloadLimit > 0L && written >= preloadLimit) {
                                     break
                                 }
                             }
@@ -1182,7 +1277,7 @@ internal class SegmentedDownloadScheduler(
                     }
 
                     if (!job.cancelled.get() &&
-                        (job.preloadBytes == null || job.preloadBytes <= 0L) &&
+                        (preloadLimit == null || preloadLimit <= 0L) &&
                         written > 0L &&
                         (meta.totalLength <= 0L || written >= meta.totalLength)
                     ) {
@@ -1339,15 +1434,23 @@ internal class SegmentedDownloadScheduler(
                 activeChunks.remove(cacheKey, map)
             }
         }
-        activePrecaches[cacheKey]?.cancel()
-        val iter = pendingPrecaches.iterator()
-        while (iter.hasNext()) {
-            val job = iter.next()
-            if (job.cacheKey == cacheKey) {
-                job.cancel()
-                iter.remove()
-                job.onDone()
+        val activeJob: PrecacheJob?
+        val removedPending = mutableListOf<PrecacheJob>()
+        synchronized(queueLock) {
+            activeJob = activePrecaches[cacheKey]
+            val iter = pendingPrecaches.iterator()
+            while (iter.hasNext()) {
+                val job = iter.next()
+                if (job.cacheKey == cacheKey) {
+                    job.cancel()
+                    iter.remove()
+                    removedPending.add(job)
+                }
             }
+        }
+        activeJob?.cancel()
+        for (job in removedPending) {
+            job.completeCallbacks()
         }
     }
 
@@ -1361,15 +1464,23 @@ internal class SegmentedDownloadScheduler(
     fun cancelKeyTasks(cacheKey: String) {
         playbackWindows.remove(cacheKey)
         activeChunks.remove(cacheKey)?.values?.forEach { it.cancel() }
-        activePrecaches[cacheKey]?.cancel()
-        val iter = pendingPrecaches.iterator()
-        while (iter.hasNext()) {
-            val job = iter.next()
-            if (job.cacheKey == cacheKey) {
-                job.cancel()
-                iter.remove()
-                job.onDone()
+        val activeJob: PrecacheJob?
+        val removedPending = mutableListOf<PrecacheJob>()
+        synchronized(queueLock) {
+            activeJob = activePrecaches[cacheKey]
+            val iter = pendingPrecaches.iterator()
+            while (iter.hasNext()) {
+                val job = iter.next()
+                if (job.cacheKey == cacheKey) {
+                    job.cancel()
+                    iter.remove()
+                    removedPending.add(job)
+                }
             }
+        }
+        activeJob?.cancel()
+        for (job in removedPending) {
+            job.completeCallbacks()
         }
     }
 
@@ -1380,12 +1491,18 @@ internal class SegmentedDownloadScheduler(
      * preserving active playback chunks.
      */
     fun cancelAllPrecaches() {
-        while (true) {
-            val job = pendingPrecaches.poll() ?: break
-            job.cancel()
-            job.onDone()
+        val drainedPending: List<PrecacheJob>
+        val activeSnapshot: List<Map.Entry<String, PrecacheJob>>
+        synchronized(queueLock) {
+            drainedPending = pendingPrecaches.toList()
+            pendingPrecaches.clear()
+            activeSnapshot = activePrecaches.entries.toList()
         }
-        for ((key, job) in activePrecaches.entries.toList()) {
+        for (job in drainedPending) {
+            job.cancel()
+            job.completeCallbacks()
+        }
+        for ((key, job) in activeSnapshot) {
             job.cancel()
             val map = activeChunks[key]
             if (map != null) {

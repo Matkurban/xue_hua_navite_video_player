@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 
+import '../cache/store/cache_eviction_manager.dart';
 import '../cache/video_cache_manager.dart';
 import '../cache/video_cache_types.dart';
 import '../core/live_photo_source.dart';
@@ -324,13 +325,19 @@ class LivePhotoExtractor {
 
       case NetworkVideoSource(:final url, :final headers, :final enableCache):
         final cacheConfig = VideoCacheManager.instance.config;
-        final shouldCache = (enableCache ?? cacheConfig.enabled) && cacheConfig.maxCacheBytes > 0;
+        final shouldCache =
+            (enableCache ?? cacheConfig.enabled) &&
+            cacheConfig.maxCacheBytes > 0 &&
+            cacheConfig.maxSingleFileBytes > 0;
         final rawId = VideoCacheKeyUtils.resolveRawIdentity(source, cacheConfig);
+        final cacheKey = VideoCacheKeyUtils.computeSha1Key(rawId);
         final netPrefix = 'net-${sha1.convert(utf8.encode('net://$rawId'))}';
 
         if (shouldCache) {
+          final isPinned = VideoCacheManager.instance.isPinned(cacheKey);
           final cachedBundle = await _tryReadCachedNetworkMotionPhoto(
             prefix: netPrefix,
+            maxCacheAge: isPinned ? null : cacheConfig.maxCacheAge,
             presentationTimestampOverride: presentationTimestampOverride,
           );
           if (cachedBundle != null) {
@@ -369,19 +376,37 @@ class LivePhotoExtractor {
       }
     }
     if (foundVideo == null) return null;
-    final videoSource = VideoSource.file(foundVideo.path);
-    final imageSource = foundImage != null ? VideoSource.file(foundImage.path) : null;
-    final imageFile = foundImage != null ? NaviteFile.fromLocation(foundImage.path) : null;
+    final foundVideoPath = _joinDirectoryChildPath(dir.path, foundVideo.path);
+    final foundImagePath = foundImage != null
+        ? _joinDirectoryChildPath(dir.path, foundImage.path)
+        : null;
+    final videoSource = VideoSource.file(foundVideoPath);
+    final imageSource = foundImagePath != null ? VideoSource.file(foundImagePath) : null;
+    final imageFile = foundImagePath != null
+        ? NaviteFile.fromLocation(foundImagePath, mimeType: _mimeFromPath(foundImagePath))
+        : null;
     return LivePhotoBundle(
       imageFile: imageFile,
       imageSource: imageSource,
       videoSource: videoSource,
-      nativeVideoUrl: Uri.file(foundVideo.path).toString(),
+      nativeVideoUrl: Uri.file(foundVideoPath).toString(),
       metadata: LivePhotoMetadata(
         format: LivePhotoFormat.paired,
         presentationTimestamp: presentationTimestampOverride,
       ),
     );
+  }
+
+  static String _joinDirectoryChildPath(String dirPath, String childEntityPath) {
+    var cleanDir = dirPath;
+    while (cleanDir.length > 1 && (cleanDir.endsWith('/') || cleanDir.endsWith('\\'))) {
+      cleanDir = cleanDir.substring(0, cleanDir.length - 1);
+    }
+    final normalizedChild = childEntityPath.replaceAll('\\', '/');
+    final slashIdx = normalizedChild.lastIndexOf('/');
+    final fileName = slashIdx >= 0 ? normalizedChild.substring(slashIdx + 1) : normalizedChild;
+    final sep = cleanDir.contains('/') && !cleanDir.endsWith('\\') ? '/' : Platform.pathSeparator;
+    return '$cleanDir$sep$fileName';
   }
 
   static Future<LivePhotoBundle?> _discoverSiblingPairedFile(
@@ -444,7 +469,7 @@ class LivePhotoExtractor {
     final imgSource = VideoSource.file(imageFile.path);
     final vidSource = VideoSource.file(videoFile.path);
     return LivePhotoBundle(
-      imageFile: NaviteFile.fromLocation(imageFile.path),
+      imageFile: NaviteFile.fromLocation(imageFile.path, mimeType: _mimeFromPath(imageFile.path)),
       imageSource: imgSource,
       videoSource: vidSource,
       nativeVideoUrl: Uri.file(videoFile.path).toString(),
@@ -479,8 +504,16 @@ class LivePhotoExtractor {
     final imgPath = '$outDir/$hash-cover.$imgExt';
     final vidPath = '$outDir/$hash-motion.$vidExt';
 
-    await _writeAtomicallyIfMissing(imgPath, parsed.imageBytes);
-    await _writeAtomicallyIfMissing(vidPath, parsed.videoBytes);
+    await _writeAtomicallyIfMissing(
+      imgPath,
+      parsed.imageBytes,
+      forceOverwrite: persistMetaJson,
+    );
+    await _writeAtomicallyIfMissing(
+      vidPath,
+      parsed.videoBytes,
+      forceOverwrite: persistMetaJson,
+    );
 
     if (persistMetaJson) {
       final metaJson = jsonEncode(<String, dynamic>{
@@ -496,6 +529,7 @@ class LivePhotoExtractor {
       await _writeAtomicallyIfMissing(
         '$outDir/$hash-meta.json',
         Uint8List.fromList(utf8.encode(metaJson)),
+        forceOverwrite: true,
       );
     }
 
@@ -523,12 +557,19 @@ class LivePhotoExtractor {
 
   static Future<LivePhotoBundle?> _tryReadCachedNetworkMotionPhoto({
     required String prefix,
+    Duration? maxCacheAge,
     Duration? presentationTimestampOverride,
   }) async {
     try {
       final outDir = await pluginLivePhotoDir();
       final metaFile = File('$outDir/$prefix-meta.json');
       if (!await metaFile.exists()) return null;
+      if (maxCacheAge != null) {
+        final stat = await metaFile.stat();
+        if (CacheEvictionManager.isExpired(stat.modified, maxCacheAge)) {
+          return null;
+        }
+      }
 
       final decoded = jsonDecode(await metaFile.readAsString());
       if (decoded is! Map<String, dynamic>) return null;
@@ -567,9 +608,13 @@ class LivePhotoExtractor {
     }
   }
 
-  static Future<void> _writeAtomicallyIfMissing(String targetPath, Uint8List bytes) async {
+  static Future<void> _writeAtomicallyIfMissing(
+    String targetPath,
+    Uint8List bytes, {
+    bool forceOverwrite = false,
+  }) async {
     final target = File(targetPath);
-    if (await target.exists() && await target.length() == bytes.length) {
+    if (!forceOverwrite && await target.exists() && await target.length() == bytes.length) {
       return;
     }
     await target.parent.create(recursive: true);

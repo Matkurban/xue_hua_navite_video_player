@@ -1749,5 +1749,251 @@ void main() {
         }
       },
     );
+
+    test(
+      'concurrent full precache upgrades an in-flight or queued partial preloadBytes precache to complete file',
+      () async {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        final payload = _generateMp4Payload(512 * 1024); // 2 x 256 KiB chunks
+        final expectedSha1 = sha1.convert(payload).toString();
+
+        server.listen((HttpRequest req) async {
+          final rangeHeader = req.headers.value(HttpHeaders.rangeHeader);
+          req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+          req.response.headers.set(HttpHeaders.etagHeader, '"etag-upgrade"');
+          req.response.headers.set(HttpHeaders.contentTypeHeader, 'video/mp4');
+          if (rangeHeader != null && rangeHeader.startsWith('bytes=')) {
+            final spec = rangeHeader.substring('bytes='.length).split('-');
+            final start = int.parse(spec[0]);
+            final end = (spec.length < 2 || spec[1].isEmpty)
+                ? payload.length - 1
+                : int.parse(spec[1]).clamp(0, payload.length - 1);
+            req.response.statusCode = HttpStatus.partialContent;
+            req.response.headers.set(
+              HttpHeaders.contentRangeHeader,
+              'bytes $start-$end/${payload.length}',
+            );
+            req.response.contentLength = end - start + 1;
+            if (req.method != 'HEAD') {
+              var pos = start;
+              while (pos <= end) {
+                final step = (pos + 64 * 1024).clamp(start, end + 1);
+                try {
+                  req.response.add(Uint8List.sublistView(payload, pos, step));
+                  await req.response.flush();
+                } catch (_) {
+                  break;
+                }
+                pos = step;
+                await Future<void>.delayed(const Duration(milliseconds: 25));
+              }
+            }
+          } else {
+            req.response.statusCode = HttpStatus.ok;
+            req.response.contentLength = payload.length;
+            if (req.method != 'HEAD') req.response.add(payload);
+          }
+          try {
+            await req.response.close();
+          } catch (_) {}
+        });
+
+        final engine = LocalVideoCacheEngine();
+        await engine.configure(
+          VideoCacheConfig(
+            cacheDirectory: '${tempRoot.path}/v3_upgrade_precache',
+            enableSegmentedDownload: true,
+            concurrentDownloadThreads: 2,
+            segmentSizeBytes: 256 * 1024,
+            minSegmentedFileSizeBytes: 512 * 1024,
+            maxConcurrentPrecacheTasks: 1,
+          ),
+        );
+
+        try {
+          // 1. In-flight partial precache upgraded concurrently by full precache.
+          final sourceActive = NetworkVideoSource(
+            'http://127.0.0.1:${server.port}/upgrade_active.mp4',
+            cacheKey: 'v3-upgrade-active',
+          );
+          final partialActive = engine.precache(sourceActive, preloadBytes: 256 * 1024);
+          await Future<void>.delayed(const Duration(milliseconds: 30));
+
+          // 2. While sourceActive occupies the single worker slot, queue partial + full for sourceQueued.
+          final sourceQueued = NetworkVideoSource(
+            'http://127.0.0.1:${server.port}/upgrade_queued.mp4',
+            cacheKey: 'v3-upgrade-queued',
+          );
+          final partialQueued = engine.precache(sourceQueued, preloadBytes: 256 * 1024);
+          final fullQueued = engine.precache(sourceQueued);
+          final fullActive = engine.precache(sourceActive);
+
+          await Future.wait<void>(<Future<void>>[
+            partialActive,
+            fullActive,
+            partialQueued,
+            fullQueued,
+          ]);
+
+          expect(await engine.isCached(sourceActive), isTrue);
+          final activeTarget = await engine.resolveForPlayback(sourceActive);
+          final activeBytes = await File.fromUri(Uri.parse(activeTarget.playUrl)).readAsBytes();
+          expect(sha1.convert(activeBytes).toString(), equals(expectedSha1));
+
+          expect(await engine.isCached(sourceQueued), isTrue);
+          final queuedTarget = await engine.resolveForPlayback(sourceQueued);
+          final queuedBytes = await File.fromUri(Uri.parse(queuedTarget.playUrl)).readAsBytes();
+          expect(sha1.convert(queuedBytes).toString(), equals(expectedSha1));
+        } finally {
+          await engine.dispose();
+          await server.close(force: true);
+        }
+      },
+    );
+
+    test(
+      'network Motion Photo precache respects enableCache=false and expires cached status/read after maxCacheAge',
+      () async {
+        final upstream = await _CountingUpstreamServer.start();
+        final motionBytes = LivePhotoParser.createMotionPhotoBytes(
+          imageBytes: _buildMinimalJpegBytes(),
+          videoBytes: _generateMp4Payload(16 * 1024),
+          presentationTimestamp: const Duration(milliseconds: 250),
+        );
+        final motionUrl = upstream.registerFile(
+          '/photos/IMG_MOTION.jpg',
+          motionBytes,
+          contentType: 'image/jpeg',
+        );
+
+        final previousConfig = VideoCacheManager.instance.config;
+        await VideoCacheManager.instance.configure(
+          VideoCacheConfig(
+            cacheDirectory: '${tempRoot.path}/v3_motion_ttl',
+            maxCacheAge: const Duration(milliseconds: 100),
+          ),
+        );
+
+        try {
+          // 1. precache with enableCache: false must be a zero-network no-op.
+          final noCacheSource = NetworkVideoSource(motionUrl, enableCache: false);
+          await VideoCacheManager.instance.precache(noCacheSource);
+          await VideoCacheManager.instance.precache(
+            VideoSource.livePhoto(LivePhotoSource.single(noCacheSource)),
+          );
+          expect(upstream.hitCount, equals(0));
+          expect(await VideoCacheManager.instance.isCached(noCacheSource), isFalse);
+
+          // 2. precache with caching enabled downloads and caches the network Motion Photo.
+          final cachedSource = NetworkVideoSource(motionUrl);
+          await VideoCacheManager.instance.precache(cachedSource);
+          expect(upstream.hitCount, equals(1));
+          expect(await VideoCacheManager.instance.isCached(cachedSource), isTrue);
+          final freshStatus = await VideoCacheManager.instance.getCacheStatus(cachedSource);
+          expect(freshStatus.state, equals(VideoCacheState.complete));
+
+          // 3. Once maxCacheAge expires, isCached/getCacheStatus must report expired (notCached)
+          // and LivePhotoExtractor must re-fetch instead of serving stale expired cache.
+          await Future<void>.delayed(const Duration(milliseconds: 160));
+          expect(await VideoCacheManager.instance.isCached(cachedSource), isFalse);
+          final expiredStatus = await VideoCacheManager.instance.getCacheStatus(cachedSource);
+          expect(expiredStatus.state, equals(VideoCacheState.notCached));
+
+          final hitsBeforeExtract = upstream.hitCount;
+          final refreshed = await LivePhotoExtractor.tryExtractFromVideoSource(cachedSource);
+          expect(refreshed, isNotNull);
+          expect(upstream.hitCount, greaterThan(hitsBeforeExtract));
+        } finally {
+          await VideoCacheManager.instance.configure(previousConfig);
+          await upstream.close();
+        }
+      },
+    );
+
+    test(
+      'short cold-start Range winning ExternalChunkLease followed by full stream survives chunk finalization and promotion',
+      () async {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        final payload = _generateMp4Payload(768 * 1024); // 3 x 256 KiB chunks
+        final expectedSha1 = sha1.convert(payload).toString();
+
+        server.listen((HttpRequest req) async {
+          final rangeHeader = req.headers.value(HttpHeaders.rangeHeader);
+          req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+          req.response.headers.set(HttpHeaders.etagHeader, '"etag-short-first"');
+          req.response.headers.set(HttpHeaders.contentTypeHeader, 'video/mp4');
+          if (rangeHeader != null && rangeHeader.startsWith('bytes=')) {
+            final spec = rangeHeader.substring('bytes='.length).split('-');
+            final start = int.parse(spec[0]);
+            final end = (spec.length < 2 || spec[1].isEmpty)
+                ? payload.length - 1
+                : int.parse(spec[1]).clamp(0, payload.length - 1);
+            req.response.statusCode = HttpStatus.partialContent;
+            req.response.headers.set(
+              HttpHeaders.contentRangeHeader,
+              'bytes $start-$end/${payload.length}',
+            );
+            req.response.contentLength = end - start + 1;
+            if (req.method != 'HEAD') {
+              var pos = start;
+              while (pos <= end) {
+                final step = (pos + 32 * 1024).clamp(start, end + 1);
+                try {
+                  req.response.add(Uint8List.sublistView(payload, pos, step));
+                  await req.response.flush();
+                } catch (_) {
+                  break;
+                }
+                pos = step;
+                await Future<void>.delayed(const Duration(milliseconds: 8));
+              }
+            }
+          } else {
+            req.response.statusCode = HttpStatus.ok;
+            req.response.contentLength = payload.length;
+            if (req.method != 'HEAD') req.response.add(payload);
+          }
+          try {
+            await req.response.close();
+          } catch (_) {}
+        });
+
+        final engine = LocalVideoCacheEngine();
+        await engine.configure(
+          VideoCacheConfig(
+            cacheDirectory: '${tempRoot.path}/v3_short_first_race',
+            enableSegmentedDownload: true,
+            concurrentDownloadThreads: 3,
+            segmentSizeBytes: 256 * 1024,
+            minSegmentedFileSizeBytes: 512 * 1024,
+          ),
+        );
+
+        try {
+          final source = NetworkVideoSource(
+            'http://127.0.0.1:${server.port}/short_first.mp4',
+            cacheKey: 'v3-short-first',
+          );
+          final target = await engine.resolveForPlayback(source);
+
+          // Launch short probe Range first so it deterministically wins chunk 0 ExternalChunkLease,
+          // then start full Range stream while chunk 0 transitions from lease -> worker -> finalize -> promote.
+          final shortFuture = _httpGetBytes(target.playUrl, rangeStart: 0, rangeEnd: 65535);
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+          final fullFuture = _httpGetBytes(target.playUrl, rangeStart: 0);
+
+          final results = await Future.wait<Uint8List>(<Future<Uint8List>>[
+            shortFuture,
+            fullFuture,
+          ]);
+          expect(results[0], equals(payload.sublist(0, 65536)));
+          expect(sha1.convert(results[1]).toString(), equals(expectedSha1));
+          expect(await engine.isCached(source), isTrue);
+        } finally {
+          await engine.dispose();
+          await server.close(force: true);
+        }
+      },
+    );
   });
 }
