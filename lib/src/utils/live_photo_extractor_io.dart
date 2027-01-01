@@ -504,16 +504,8 @@ class LivePhotoExtractor {
     final imgPath = '$outDir/$hash-cover.$imgExt';
     final vidPath = '$outDir/$hash-motion.$vidExt';
 
-    await _writeAtomicallyIfMissing(
-      imgPath,
-      parsed.imageBytes,
-      forceOverwrite: persistMetaJson,
-    );
-    await _writeAtomicallyIfMissing(
-      vidPath,
-      parsed.videoBytes,
-      forceOverwrite: persistMetaJson,
-    );
+    await _writeAtomicallyIfMissing(imgPath, parsed.imageBytes, forceOverwrite: persistMetaJson);
+    await _writeAtomicallyIfMissing(vidPath, parsed.videoBytes, forceOverwrite: persistMetaJson);
 
     if (persistMetaJson) {
       final metaJson = jsonEncode(<String, dynamic>{

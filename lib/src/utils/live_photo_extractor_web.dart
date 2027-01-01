@@ -96,10 +96,7 @@ class LivePhotoExtractor {
         final nativeVideoUrl = await video.resolveToNativeUrl();
         final imageUrl = await image.resolveToNativeUrl();
         return LivePhotoBundle(
-          imageFile: NaviteFile.fromLocation(
-            imageUrl,
-            mimeType: _mimeFromPath(image.identity),
-          ),
+          imageFile: NaviteFile.fromLocation(imageUrl, mimeType: _mimeFromPath(image.identity)),
           imageSource: image,
           videoSource: video,
           nativeVideoUrl: nativeVideoUrl,
@@ -145,10 +142,7 @@ class LivePhotoExtractor {
     }
     final imageUrl = nativeVideoUrl;
     final bundle = LivePhotoBundle(
-      imageFile: NaviteFile.fromLocation(
-        imageUrl,
-        mimeType: _mimeFromPath(source.identity),
-      ),
+      imageFile: NaviteFile.fromLocation(imageUrl, mimeType: _mimeFromPath(source.identity)),
       imageSource: source,
       videoSource: source,
       nativeVideoUrl: nativeVideoUrl,
@@ -192,10 +186,7 @@ class LivePhotoExtractor {
             final nativeVideoUrl = await vidSource.resolveToNativeUrl();
             final imageUrl = await imgSource.resolveToNativeUrl();
             return LivePhotoBundle(
-              imageFile: NaviteFile.fromLocation(
-                imageUrl,
-                mimeType: _mimeFromPath(assetPath),
-              ),
+              imageFile: NaviteFile.fromLocation(imageUrl, mimeType: _mimeFromPath(assetPath)),
               imageSource: imgSource,
               videoSource: vidSource,
               nativeVideoUrl: nativeVideoUrl,

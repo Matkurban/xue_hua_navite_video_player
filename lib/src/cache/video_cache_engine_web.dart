@@ -893,9 +893,7 @@ class PlatformVideoCacheEngine {
 
   void _replaceEntry(String key, _WebCachedBlobEntry entry) {
     final old = _entries[key];
-    if (old != null &&
-        !entry.isComplete &&
-        (old.isComplete || old.byteLength > entry.byteLength)) {
+    if (old != null && !entry.isComplete && (old.isComplete || old.byteLength > entry.byteLength)) {
       if (entry.blobUrl != old.blobUrl) {
         _revokeBestEffort(entry.blobUrl);
       }
