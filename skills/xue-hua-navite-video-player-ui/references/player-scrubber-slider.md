@@ -3,7 +3,7 @@
 Barrel-exported scrubber. **There is no `controller` parameter.** Pass a 0.0–1.0 `value` and commit seek in `onChangeEnd`.
 
 ```dart
-class PlayerScrubberSlider extends StatefulWidget {
+class PlayerScrubberSlider extends SignalStatefulWidget {
   const PlayerScrubberSlider({
     super.key,
     required this.value,

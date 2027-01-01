@@ -498,6 +498,22 @@ class XueHuaNaviteVideoPlayerWeb implements VideoPlayerHostBridge {
       }).toJS,
     );
 
+    video.addEventListener(
+      'seeked',
+      ((html.Event e) {
+        final currentSeconds = video.currentTime;
+        if (currentSeconds.isFinite && currentSeconds >= 0) {
+          _sendEvent(
+            PlayerEventData(
+              kind: NativePlayerEventType.position,
+              intValue: (currentSeconds * 1000).round(),
+            ),
+          );
+        }
+        _emitBuffered(video);
+      }).toJS,
+    );
+
     _remotePlayback.attach(video);
   }
 
@@ -519,15 +535,18 @@ class XueHuaNaviteVideoPlayerWeb implements VideoPlayerHostBridge {
 
   void _startPositionTimer() {
     _stopPositionTimer();
-    _positionTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
+    _positionTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
       final video = _videoElement;
       if (video != null) {
-        _sendEvent(
-          PlayerEventData(
-            kind: NativePlayerEventType.position,
-            intValue: (video.currentTime * 1000).toInt(),
-          ),
-        );
+        final currentSeconds = video.currentTime;
+        if (currentSeconds.isFinite && currentSeconds >= 0) {
+          _sendEvent(
+            PlayerEventData(
+              kind: NativePlayerEventType.position,
+              intValue: (currentSeconds * 1000).round(),
+            ),
+          );
+        }
         _emitBuffered(video);
       }
     });

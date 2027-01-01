@@ -32,7 +32,7 @@ class ChannelPlayerBackend implements PlayerBackend {
   StreamController<PlayerEvent> _events = StreamController<PlayerEvent>.broadcast();
 
   @override
-  FlutterSignal<int?> get textureId => _textureId;
+  FlutterReadonlySignal<int?> get textureId => _textureId;
 
   @override
   Stream<PlayerEvent> get events => _events.stream;

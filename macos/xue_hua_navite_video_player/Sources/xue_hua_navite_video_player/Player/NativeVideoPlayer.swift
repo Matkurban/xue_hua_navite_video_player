@@ -262,7 +262,7 @@ final class NativeVideoPlayer: NSObject {
             hostedPlayerLayer?.videoGravity = videoGravity
             airPlayController.attachPlayer(newPlayer)
 
-            let interval = CMTime(value: 1, timescale: 5)
+            let interval = CMTime(value: 1, timescale: 10)
             timeObserver = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) {
                 [weak self] time in
                 if let ms = self?.milliseconds(from: time) {
@@ -326,17 +326,23 @@ final class NativeVideoPlayer: NSObject {
         player?.pause()
     }
 
-    /// 精确跳转至指定毫秒时间点 `positionMs`。
+    /// 精确跳转至指定毫秒时间点 `positionMs`，并在落地完成时即时上报真实位置。
     ///
-    /// Seeks accurately to `positionMs` milliseconds.
+    /// Seeks accurately to `positionMs` milliseconds and immediately emits the landed position.
     ///
     /// - Parameter positionMs: 目标位置（毫秒）。Target position in milliseconds.
     func seek(positionMs: Int) {
         let time = CMTime(value: CMTimeValue(positionMs), timescale: 1000)
         player?.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) {
             [weak self] finished in
-            guard let self, finished, self.wantsToPlay else { return }
-            self.player?.playImmediately(atRate: self.desiredRate)
+            guard let self, finished else { return }
+            let landedTime = self.player?.currentTime() ?? time
+            if let ms = self.milliseconds(from: landedTime) {
+                self.emitPosition(Int64(ms))
+            }
+            if self.wantsToPlay {
+                self.player?.playImmediately(atRate: self.desiredRate)
+            }
         }
     }
 

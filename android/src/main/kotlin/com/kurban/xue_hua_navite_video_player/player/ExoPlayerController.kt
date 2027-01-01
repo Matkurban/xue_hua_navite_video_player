@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
  * Android ExoPlayer 播放核心控制器（统一协调本地 ExoPlayer、Google Cast 接力、进度轮询与视图绑定）。
  *
  * Android ExoPlayer core controller managing local ExoPlayer lifecycle, Google Cast
- * handoff via [CastSessionController], 200ms position polling, and [PlayerView] attachment.
+ * handoff via [CastSessionController], 100ms (10Hz) position polling, and [PlayerView] attachment.
  *
  * @property eventDispatcher FIFO 播放器事件分发器。FIFO player event dispatcher.
  * @property worker 后台工作线程池管理器。Background worker executor.
@@ -273,15 +273,15 @@ internal class ExoPlayerController(
     }
 
     /**
-     * 跳转到指定毫秒位置 [positionMs] 并立即回报新位置事件。
+     * 跳转到指定毫秒位置 [positionMs]（实际落点由 [Player.Listener.onPositionDiscontinuity] 与 100ms 轮询回报）。
      *
-     * Seeks to [positionMs] milliseconds and emits an immediate position event.
+     * Seeks to [positionMs] milliseconds; actual landed position is reported via
+     * [Player.Listener.onPositionDiscontinuity] and 100ms polling.
      *
      * @param positionMs 目标毫秒位置。Target seek position in milliseconds.
      */
     fun seek(positionMs: Long) {
         requirePlayer().seekTo(positionMs)
-        emitPosition(positionMs)
     }
 
     /**
@@ -481,6 +481,7 @@ internal class ExoPlayerController(
                         emitBuffering(false)
                         checkAndSendDuration(player)
                         checkAndSendBuffered(player)
+                        emitPosition(player.currentPosition.coerceAtLeast(0L))
                         if (player.isPlaying) startPositionPolling()
                     }
 
@@ -602,7 +603,7 @@ internal class ExoPlayerController(
             if (player != null && player.isPlaying) {
                 emitPosition(player.currentPosition)
                 checkAndSendBuffered(player)
-                mainHandler.postDelayed(this, 200)
+                mainHandler.postDelayed(this, 100L)
             } else {
                 isPollingPosition = false
             }

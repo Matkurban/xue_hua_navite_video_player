@@ -35,10 +35,7 @@ class CoversDialog extends StatelessWidget {
                       SizedBox(
                         width: 100,
                         height: 56,
-                        child: NaviteFileImage(
-                          file: f.image,
-                          fit: BoxFit.cover,
-                        ),
+                        child: NaviteFileImage(file: f.image, fit: BoxFit.cover),
                       ),
                       const SizedBox(width: 10),
                       Expanded(

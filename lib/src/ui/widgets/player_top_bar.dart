@@ -14,7 +14,7 @@ import 'player_menu_button.dart';
 /// 默认顶栏组件（包含关闭/退出全屏按钮、居中标题、Live Photo 徽标、投屏按钮与画面模式菜单）。
 ///
 /// Default top bar of `VideoPlayer`, adapting to Material and Cupertino styles.
-class PlayerTopBar extends StatelessWidget {
+class PlayerTopBar extends SignalWidget {
   /// 创建默认顶栏组件。
   ///
   /// Creates a [PlayerTopBar].
@@ -82,83 +82,78 @@ class PlayerTopBar extends StatelessWidget {
     final controller = slot.controller;
     final isCupertino = style.isCupertinoFor(context);
 
-    return SignalBuilder(
-      builder: (context) {
-        final castState = controller.castState.value;
-        final castSupported = controller.isCastSupported.value;
-        final isFullscreen = controller.isFullscreen.value;
-        final isLivePhoto = controller.isLivePhoto.value;
-        final isPlaying = controller.isPlaying.value;
+    final castState = controller.castState.value;
+    final castSupported = controller.isCastSupported.value;
+    final isFullscreen = controller.isFullscreen.value;
+    final isLivePhoto = controller.isLivePhoto.value;
+    final isPlaying = controller.isPlaying.value;
 
-        final trailing = <Widget>[
-          if (isLivePhoto)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: LivePhotoBadge(
-                compact: true,
-                isPlaying: isPlaying,
-                onTap: () {
-                  controller.playOrPause();
-                  onShowControls();
-                },
-              ),
-            ),
-          ...actions,
-          ...topBarActions,
-          if (showCastButton && castSupported)
-            _TopBarCastButton(slot: slot, castState: castState, onShowControls: onShowControls),
-          if (showAspectRatioMenu)
-            _TopBarAspectRatioMenu(slot: slot, onShowControls: onShowControls),
-        ];
+    final trailing = <Widget>[
+      if (isLivePhoto)
+        Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: LivePhotoBadge(
+            compact: true,
+            isPlaying: isPlaying,
+            onTap: () {
+              controller.playOrPause();
+              onShowControls();
+            },
+          ),
+        ),
+      ...actions,
+      ...topBarActions,
+      if (showCastButton && castSupported)
+        _TopBarCastButton(slot: slot, castState: castState, onShowControls: onShowControls),
+      if (showAspectRatioMenu) _TopBarAspectRatioMenu(slot: slot, onShowControls: onShowControls),
+    ];
 
-        final closeButton =
-            leading ??
-            PlayerIconButton(
-              key: const ValueKey<String>('video_player_close_button'),
-              compact: isCupertino,
-              onPressed: onClose,
-              color: style.foregroundColor,
-              icon: Icon(
-                PlayerIconCatalog.close(isCupertino: isCupertino, isFullscreen: isFullscreen),
-                size: style.chromeIconSize,
-              ),
-            );
-
-        final wrappedLeading = isCupertino && leading == null
-            ? PlayerGlassSurface(
-                backgroundColor: style.barBackgroundColor,
-                borderRadius: style.barBorderRadius,
-                blurSigma: style.backdropBlurSigma,
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                child: closeButton,
-              )
-            : closeButton;
-
-        final trailingRow = trailing.isEmpty
-            ? const SizedBox.shrink()
-            : FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerRight,
-                child: isCupertino
-                    ? PlayerGlassSurface(
-                        backgroundColor: style.barBackgroundColor,
-                        borderRadius: style.barBorderRadius,
-                        blurSigma: style.backdropBlurSigma,
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: trailing),
-                      )
-                    : Row(mainAxisSize: MainAxisSize.min, children: trailing),
-              );
-
-        return SizedBox(
-          height: 48,
-          child: NavigationToolbar(
-            leading: wrappedLeading,
-            middle: title ?? const SizedBox.shrink(),
-            trailing: trailingRow,
+    final closeButton =
+        leading ??
+        PlayerIconButton(
+          key: const ValueKey<String>('video_player_close_button'),
+          compact: isCupertino,
+          onPressed: onClose,
+          color: style.foregroundColor,
+          icon: Icon(
+            PlayerIconCatalog.close(isCupertino: isCupertino, isFullscreen: isFullscreen),
+            size: style.chromeIconSize,
           ),
         );
-      },
+
+    final wrappedLeading = isCupertino && leading == null
+        ? PlayerGlassSurface(
+            backgroundColor: style.barBackgroundColor,
+            borderRadius: style.barBorderRadius,
+            blurSigma: style.backdropBlurSigma,
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+            child: closeButton,
+          )
+        : closeButton;
+
+    final trailingRow = trailing.isEmpty
+        ? const SizedBox.shrink()
+        : FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: isCupertino
+                ? PlayerGlassSurface(
+                    backgroundColor: style.barBackgroundColor,
+                    borderRadius: style.barBorderRadius,
+                    blurSigma: style.backdropBlurSigma,
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: trailing),
+                  )
+                : Row(mainAxisSize: MainAxisSize.min, children: trailing),
+          );
+
+    return SizedBox(
+      height: 48,
+      child: NavigationToolbar(
+        leading: wrappedLeading,
+        middle: title ?? const SizedBox.shrink(),
+        trailing: trailingRow,
+      ),
     );
   }
 }

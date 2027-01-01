@@ -255,16 +255,14 @@ class _VideoPlayerState extends State<VideoPlayer> {
   final GlobalKey _playerSurfaceKey = GlobalKey();
 
   Timer? _hideTimer;
-  VoidCallback? _playingDisposer;
-  VoidCallback? _bufferingDisposer;
+  VoidCallback? _chromeAutoHideDisposer;
   VoidCallback? _completedDisposer;
-  VoidCallback? _castingDisposer;
   VoidCallback? _fullscreenDisposer;
 
   bool get _canAutoHide =>
-      widget.controller.isPlaying.value &&
-      !widget.controller.isBuffering.value &&
-      !widget.controller.isCasting.value;
+      widget.controller.isPlaying.peek() &&
+      !widget.controller.isBuffering.peek() &&
+      !widget.controller.isCasting.peek();
 
   bool get _isDesktop {
     if (kIsWeb) return true;
@@ -283,20 +281,15 @@ class _VideoPlayerState extends State<VideoPlayer> {
   void _bindControllerEffects() {
     _disposeControllerEffects();
 
-    _playingDisposer = effect(() {
+    _chromeAutoHideDisposer = effect(() {
       final bool playing = widget.controller.isPlaying.value;
       final bool buffering = widget.controller.isBuffering.value;
-      if (playing && !buffering && _visible.value) {
-        _scheduleAutoHide();
-      } else if (!playing) {
+      final bool casting = widget.controller.isCasting.value;
+      if (casting) {
+        _showControls(scheduleAutoHide: false);
+      } else if (!playing || buffering) {
         _hideTimer?.cancel();
-      }
-    });
-    _bufferingDisposer = effect(() {
-      final bool buffering = widget.controller.isBuffering.value;
-      if (buffering) {
-        _hideTimer?.cancel();
-      } else if (widget.controller.isPlaying.value && _visible.value) {
+      } else if (_visible.peek()) {
         _scheduleAutoHide();
       }
     });
@@ -304,14 +297,6 @@ class _VideoPlayerState extends State<VideoPlayer> {
       final PlayState state = widget.controller.playState.value;
       if (state == PlayState.completed) {
         _showControls(scheduleAutoHide: false);
-      }
-    });
-    _castingDisposer = effect(() {
-      final bool casting = widget.controller.isCasting.value;
-      if (casting) {
-        _showControls(scheduleAutoHide: false);
-      } else if (widget.controller.isPlaying.value && _visible.value) {
-        _scheduleAutoHide();
       }
     });
     _fullscreenDisposer = effect(() {
@@ -330,12 +315,12 @@ class _VideoPlayerState extends State<VideoPlayer> {
               _focusNode.requestFocus();
             }
           }
-          if (_fullscreenPortal.isShowing && !_inlineSuppressed.value) {
+          if (_fullscreenPortal.isShowing && !_inlineSuppressed.peek()) {
             _inlineSuppressed.value = true;
           }
         } else {
           // Un-suppress before hide() so the surface stays mounted while moving.
-          if (_inlineSuppressed.value) {
+          if (_inlineSuppressed.peek()) {
             _inlineSuppressed.value = false;
           }
           if (_fullscreenPortal.isShowing) {
@@ -347,14 +332,10 @@ class _VideoPlayerState extends State<VideoPlayer> {
   }
 
   void _disposeControllerEffects() {
-    _playingDisposer?.call();
-    _playingDisposer = null;
-    _bufferingDisposer?.call();
-    _bufferingDisposer = null;
+    _chromeAutoHideDisposer?.call();
+    _chromeAutoHideDisposer = null;
     _completedDisposer?.call();
     _completedDisposer = null;
-    _castingDisposer?.call();
-    _castingDisposer = null;
     _fullscreenDisposer?.call();
     _fullscreenDisposer = null;
   }

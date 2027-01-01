@@ -16,7 +16,12 @@ import 'player_top_bar.dart';
 
 /// `VideoPlayer` 在内联态与全屏 [OverlayPortal] 中共用的播放器主体布局组件。
 ///
-/// Shared player body used both inline and inside the fullscreen [OverlayPortal].
+/// 底层 `CorePlayer(key: surfaceKey)` 保持稳定挂载，手势层、控件显隐层、投屏遮罩层、
+/// 宽高比包装层与各自定义插槽均通过最小粒度的局部 [SignalBuilder] 独立响应。
+///
+/// Shared player body used both inline and inside the fullscreen [OverlayPortal],
+/// keeping `CorePlayer(key: surfaceKey)` stably mounted while isolating overlays
+/// and custom slots with surgical [SignalBuilder] scopes.
 class PlayerBody extends StatelessWidget {
   /// 创建播放器主体布局组件。
   ///
@@ -93,10 +98,10 @@ class PlayerBody extends StatelessWidget {
   /// Chrome fade animation duration.
   final Duration fadeDuration;
 
-  /// 控件层当前可见性信号。
+  /// 控件层当前可见性只读信号。
   ///
-  /// Reactive visibility signal for player controls.
-  final FlutterSignal<bool> visible;
+  /// Read-only reactive visibility signal for player controls.
+  final FlutterReadonlySignal<bool> visible;
 
   /// 是否为桌面或 Web 平台（决定是否挂载键盘快捷键监听）。
   ///
@@ -188,29 +193,29 @@ class PlayerBody extends StatelessWidget {
   /// Custom loading builder.
   final Widget Function(BuildContext context)? loadingBuilder;
 
-  /// 自定义顶栏构建器。
+  /// 自定义顶栏构建器（内部自动包裹独立 [SignalBuilder]）。
   ///
-  /// Custom top bar builder.
+  /// Custom top bar builder (automatically wrapped in an isolated [SignalBuilder]).
   final Widget Function(BuildContext, VideoPlayerSlotContext)? topBarBuilder;
 
-  /// 自定义居中传输控制区构建器。
+  /// 自定义居中传输控制区构建器（内部自动包裹独立 [SignalBuilder]）。
   ///
-  /// Custom center controls builder.
+  /// Custom center controls builder (automatically wrapped in an isolated [SignalBuilder]).
   final Widget Function(BuildContext, VideoPlayerSlotContext)? centerControlsBuilder;
 
-  /// 自定义底部进度条栏构建器。
+  /// 自定义底部进度条栏构建器（内部自动包裹独立 [SignalBuilder]）。
   ///
-  /// Custom bottom scrubber builder.
+  /// Custom bottom scrubber builder (automatically wrapped in an isolated [SignalBuilder]).
   final Widget Function(BuildContext, VideoPlayerSlotContext)? bottomScrubberBuilder;
 
-  /// 自定义投屏状态遮罩构建器。
+  /// 自定义投屏状态遮罩构建器（内部自动包裹独立 [SignalBuilder]）。
   ///
-  /// Custom casting overlay builder.
+  /// Custom casting overlay builder (automatically wrapped in an isolated [SignalBuilder]).
   final Widget Function(BuildContext, VideoPlayerSlotContext)? castingOverlayBuilder;
 
-  /// 额外叠加层构建器。
+  /// 额外叠加层构建器（内部自动包裹独立 [SignalBuilder]）。
   ///
-  /// Optional extra full-bleed overlay builder.
+  /// Optional extra full-bleed overlay builder (automatically wrapped in an isolated [SignalBuilder]).
   final Widget Function(BuildContext, VideoPlayerSlotContext)? extraOverlayBuilder;
 
   /// 自定义全屏手势中心指示器构建器。
@@ -258,186 +263,220 @@ class PlayerBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final VideoPlayerTheme style = slot.theme;
 
-    return SignalBuilder(
-      builder: (BuildContext context) {
-        final bool isFullscreen = controller.isFullscreen.value;
-        final bool isLocked = controller.isLocked.value;
-
-        Widget stack = ColoredBox(
-          color: style.backgroundColor,
-          child: Stack(
-            fit: StackFit.expand,
-            children: <Widget>[
-              Positioned.fill(
-                child: CorePlayer(
-                  key: surfaceKey,
-                  controller: controller,
-                  aspectRatio: aspectRatio,
-                  backgroundColor: style.backgroundColor,
-                  errorBuilder: errorBuilder,
-                  loadingBuilder: loadingBuilder,
-                ),
-              ),
-              // Hide frozen local video frames while casting to a remote device.
-              Positioned.fill(
-                child: SignalBuilder(
-                  builder: (BuildContext context) {
-                    if (!controller.isCasting.value) {
-                      return const SizedBox.shrink();
+    Widget stack = ColoredBox(
+      color: style.backgroundColor,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          Positioned.fill(
+            child: CorePlayer(
+              key: surfaceKey,
+              controller: controller,
+              aspectRatio: aspectRatio,
+              backgroundColor: style.backgroundColor,
+              errorBuilder: errorBuilder,
+              loadingBuilder: loadingBuilder,
+            ),
+          ),
+          // Hide frozen local video frames while casting to a remote device.
+          Positioned.fill(
+            child: SignalBuilder(
+              builder: (BuildContext context) {
+                if (!controller.isCasting.value) {
+                  return const SizedBox.shrink();
+                }
+                return ColoredBox(color: style.backgroundColor);
+              },
+            ),
+          ),
+          Positioned.fill(
+            child: SignalBuilder(
+              builder: (BuildContext context) {
+                final bool isFullscreen = controller.isFullscreen.value;
+                final bool isLocked = controller.isLocked.value;
+                if (isFullscreen) {
+                  return PlayerGestureLayer(
+                    controller: controller,
+                    isLocked: isLocked,
+                    enableVerticalGestures: enableFullscreenVerticalGestures,
+                    verticalGestureMapping: verticalGestureMapping,
+                    verticalGestureLeftWidthRatio: verticalGestureLeftWidthRatio,
+                    verticalGestureRightWidthRatio: verticalGestureRightWidthRatio,
+                    verticalGestureHeightRatio: verticalGestureHeightRatio,
+                    gestureHudBuilder: gestureHudBuilder,
+                    onTap: () {
+                      if (isDesktop) {
+                        focusNode.requestFocus();
+                      }
+                      onToggleControls();
+                    },
+                    child: const SizedBox.expand(),
+                  );
+                }
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (isDesktop) {
+                      focusNode.requestFocus();
                     }
-                    return ColoredBox(color: style.backgroundColor);
+                    onToggleControls();
                   },
-                ),
-              ),
-              Positioned.fill(
-                child: isFullscreen
-                    ? PlayerGestureLayer(
-                        controller: controller,
-                        isLocked: isLocked,
-                        enableVerticalGestures: enableFullscreenVerticalGestures,
-                        verticalGestureMapping: verticalGestureMapping,
-                        verticalGestureLeftWidthRatio: verticalGestureLeftWidthRatio,
-                        verticalGestureRightWidthRatio: verticalGestureRightWidthRatio,
-                        verticalGestureHeightRatio: verticalGestureHeightRatio,
-                        gestureHudBuilder: gestureHudBuilder,
-                        onTap: () {
-                          if (isDesktop) {
-                            focusNode.requestFocus();
-                          }
-                          onToggleControls();
-                        },
-                        child: const SizedBox.expand(),
-                      )
-                    : GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          if (isDesktop) {
-                            focusNode.requestFocus();
-                          }
-                          onToggleControls();
-                        },
-                        child: const SizedBox.expand(),
-                      ),
-              ),
-              Positioned.fill(
-                child: SafeArea(
-                  child: SignalBuilder(
-                    builder: (BuildContext context) {
-                      final bool isVisible = visible.value;
-                      return AnimatedSwitcher(
-                        duration: fadeDuration,
-                        child: !isVisible
-                            ? const SizedBox.shrink(key: ValueKey<String>('controls_hidden'))
-                            : (isFullscreen && isLocked)
-                            ? (showLockButton
-                                  ? _PositionedLockButton(
-                                      key: const ValueKey<String>('controls_locked'),
-                                      slot: slot,
-                                      position: lockButtonPosition,
-                                      isLocked: true,
-                                      lockButtonBuilder: lockButtonBuilder,
-                                      onToggle: () {
-                                        controller.toggleLocked();
-                                        onShowControls();
-                                      },
-                                    )
-                                  : const SizedBox.shrink(
-                                      key: ValueKey<String>('controls_locked_empty'),
-                                    ))
-                            : Stack(
-                                key: const ValueKey<String>('controls_visible'),
-                                fit: StackFit.expand,
+                  child: const SizedBox.expand(),
+                );
+              },
+            ),
+          ),
+          Positioned.fill(
+            child: SafeArea(
+              child: SignalBuilder(
+                builder: (BuildContext context) {
+                  final bool isVisible = visible.value;
+                  final bool isFullscreen = controller.isFullscreen.value;
+                  final bool isLocked = controller.isLocked.value;
+                  return AnimatedSwitcher(
+                    duration: fadeDuration,
+                    child: !isVisible
+                        ? const SizedBox.shrink(key: ValueKey<String>('controls_hidden'))
+                        : (isFullscreen && isLocked)
+                        ? (showLockButton
+                              ? _PositionedLockButton(
+                                  key: const ValueKey<String>('controls_locked'),
+                                  slot: slot,
+                                  position: lockButtonPosition,
+                                  isLocked: true,
+                                  lockButtonBuilder: lockButtonBuilder,
+                                  onToggle: () {
+                                    controller.toggleLocked();
+                                    onShowControls();
+                                  },
+                                )
+                              : const SizedBox.shrink(
+                                  key: ValueKey<String>('controls_locked_empty'),
+                                ))
+                        : Stack(
+                            key: const ValueKey<String>('controls_visible'),
+                            fit: StackFit.expand,
+                            children: <Widget>[
+                              Column(
+                                mainAxisSize: MainAxisSize.max,
                                 children: <Widget>[
-                                  Column(
-                                    mainAxisSize: MainAxisSize.max,
-                                    children: <Widget>[
-                                      topBarBuilder?.call(context, slot) ??
-                                          PlayerTopBar(
-                                            slot: slot,
-                                            leading: leading,
-                                            title: title,
-                                            actions: actions,
-                                            topBarActions: topBarActions,
-                                            showCastButton: showCastButton,
-                                            showAspectRatioMenu: showAspectRatioMenu,
-                                            onClose: onClose,
-                                            onShowControls: onShowControls,
-                                          ),
-                                      Expanded(
-                                        child: Center(
-                                          child:
-                                              centerControlsBuilder?.call(context, slot) ??
-                                              PlayerCenterControls(
-                                                slot: slot,
-                                                onInteract: onShowControls,
-                                              ),
+                                  topBarBuilder != null
+                                      ? SignalBuilder(
+                                          builder: (BuildContext ctx) => topBarBuilder!(ctx, slot),
+                                        )
+                                      : PlayerTopBar(
+                                          slot: slot,
+                                          leading: leading,
+                                          title: title,
+                                          actions: actions,
+                                          topBarActions: topBarActions,
+                                          showCastButton: showCastButton,
+                                          showAspectRatioMenu: showAspectRatioMenu,
+                                          onClose: onClose,
+                                          onShowControls: onShowControls,
                                         ),
-                                      ),
-                                      bottomScrubberBuilder?.call(context, slot) ??
-                                          PlayerBottomScrubber(
-                                            slot: slot,
-                                            enableFullscreen: enableFullscreen,
-                                            onInteractStart: onCancelHideTimer,
-                                            onInteractEnd: onScheduleAutoHide,
-                                            onInteract: onShowControls,
-                                          ),
-                                    ],
-                                  ),
-                                  if (isFullscreen && showLockButton)
-                                    _PositionedLockButton(
-                                      slot: slot,
-                                      position: lockButtonPosition,
-                                      isLocked: false,
-                                      lockButtonBuilder: lockButtonBuilder,
-                                      onToggle: () {
-                                        controller.toggleLocked();
-                                        onShowControls();
-                                      },
+                                  Expanded(
+                                    child: Center(
+                                      child: centerControlsBuilder != null
+                                          ? SignalBuilder(
+                                              builder: (BuildContext ctx) =>
+                                                  centerControlsBuilder!(ctx, slot),
+                                            )
+                                          : PlayerCenterControls(
+                                              slot: slot,
+                                              onInteract: onShowControls,
+                                            ),
                                     ),
+                                  ),
+                                  bottomScrubberBuilder != null
+                                      ? SignalBuilder(
+                                          builder: (BuildContext ctx) =>
+                                              bottomScrubberBuilder!(ctx, slot),
+                                        )
+                                      : PlayerBottomScrubber(
+                                          slot: slot,
+                                          enableFullscreen: enableFullscreen,
+                                          onInteractStart: onCancelHideTimer,
+                                          onInteractEnd: onScheduleAutoHide,
+                                          onInteract: onShowControls,
+                                        ),
                                 ],
                               ),
-                      );
-                    },
-                  ),
-                ),
+                              if (isFullscreen && showLockButton)
+                                _PositionedLockButton(
+                                  slot: slot,
+                                  position: lockButtonPosition,
+                                  isLocked: false,
+                                  lockButtonBuilder: lockButtonBuilder,
+                                  onToggle: () {
+                                    controller.toggleLocked();
+                                    onShowControls();
+                                  },
+                                ),
+                            ],
+                          ),
+                  );
+                },
               ),
-              // Interactive casting status & quick actions ("切换设备" / "退出投屏").
-              Positioned.fill(
-                child: SignalBuilder(
-                  builder: (BuildContext context) {
-                    if (!controller.isCasting.value || isLocked) {
-                      return const SizedBox.shrink();
-                    }
-                    return castingOverlayBuilder?.call(context, slot) ??
-                        PlayerCastingOverlay(slot: slot, onInteract: onShowControls);
-                  },
-                ),
-              ),
-              if (extraOverlayBuilder != null && !isLocked)
-                Positioned.fill(child: extraOverlayBuilder!(context, slot)),
-            ],
+            ),
           ),
-        );
+          // Interactive casting status & quick actions ("切换设备" / "退出投屏").
+          Positioned.fill(
+            child: SignalBuilder(
+              builder: (BuildContext context) {
+                if (!controller.isCasting.value || controller.isLocked.value) {
+                  return const SizedBox.shrink();
+                }
+                if (castingOverlayBuilder != null) {
+                  return SignalBuilder(
+                    builder: (BuildContext ctx) => castingOverlayBuilder!(ctx, slot),
+                  );
+                }
+                return PlayerCastingOverlay(slot: slot, onInteract: onShowControls);
+              },
+            ),
+          ),
+          if (extraOverlayBuilder != null)
+            Positioned.fill(
+              child: SignalBuilder(
+                builder: (BuildContext context) {
+                  if (controller.isLocked.value) {
+                    return const SizedBox.shrink();
+                  }
+                  return SignalBuilder(
+                    builder: (BuildContext ctx) => extraOverlayBuilder!(ctx, slot),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
 
-        if (isDesktop) {
-          stack = Focus(
-            focusNode: focusNode,
-            autofocus: true,
-            onKeyEvent: (FocusNode node, KeyEvent event) {
-              final KeyEventResult result = handlePlayerKeyEvent(controller, event);
-              if (result == KeyEventResult.handled) {
-                onHideControls();
-              }
-              return result;
-            },
-            child: stack,
-          );
-        }
+    if (isDesktop) {
+      stack = Focus(
+        focusNode: focusNode,
+        autofocus: true,
+        onKeyEvent: (FocusNode node, KeyEvent event) {
+          final KeyEventResult result = handlePlayerKeyEvent(controller, event);
+          if (result == KeyEventResult.handled) {
+            onHideControls();
+          }
+          return result;
+        },
+        child: stack,
+      );
+    }
 
-        if (fill || isFullscreen) {
+    if (fill) {
+      return stack;
+    }
+
+    return SignalBuilder(
+      builder: (BuildContext context) {
+        if (controller.isFullscreen.value) {
           return stack;
         }
-
         final double effectiveAspectRatio;
         if (aspectRatio != null) {
           effectiveAspectRatio = aspectRatio!;
@@ -483,9 +522,9 @@ class _PositionedLockButton extends StatelessWidget {
       alignment: alignment,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16.0),
-        child:
-            lockButtonBuilder?.call(context, slot, isLocked) ??
-            PlayerLockButton(slot: slot, isLocked: isLocked, onToggle: onToggle),
+        child: lockButtonBuilder != null
+            ? SignalBuilder(builder: (BuildContext ctx) => lockButtonBuilder!(ctx, slot, isLocked))
+            : PlayerLockButton(slot: slot, isLocked: isLocked, onToggle: onToggle),
       ),
     );
   }

@@ -117,7 +117,8 @@ class VideoPlayer extends StatefulWidget {
 - Desktop/Web: wraps in `Focus` (`autofocus` when fullscreen). Keyboard: Space, arrows, Escape (unlocks if locked, otherwise exits fullscreen).
 - Gestures: `PlayerGestureLayer` when `isFullscreen`. Horizontal drag seeks; in fullscreen landscape (`width > height`) and unlocked, vertical drag inside the `verticalGestureLeftWidthRatio` / `verticalGestureRightWidthRatio` (`0.0..1.0`, sum `<= 1.0`) × `verticalGestureHeightRatio` (`0.0..1.0`) side zones adjusts brightness/volume and shows `PlayerGestureHud` (Material/Cupertino adaptive) or `gestureHudBuilder`.
 - Screen lock: while `controller.isLocked.value` is true, top/center/bottom controls and drag gestures are disabled; tapping toggles only the lock/unlock button.
-- Default bottom scrubber commits `controller.seek` in `onChangeEnd` from the slider value × duration. Speed menu: `0.5, 1.0, 1.25, 1.5, 2.0`.
+- Default bottom scrubber commits `controller.seek` in `onChangeEnd` from the slider value × duration, isolates 10Hz timeline updates from glass chrome and popup menus, and ensures `elapsedSeconds + remainingSeconds == totalSeconds`. Speed menu: `0.5, 1.0, 1.25, 1.5, 2.0`.
+- Every custom slot builder (`topBarBuilder`, `centerControlsBuilder`, `bottomScrubberBuilder`, `castingOverlayBuilder`, `extraOverlayBuilder`, `lockButtonBuilder`) is wrapped in its own `SignalBuilder` inside `PlayerBody`, so reading `slot.controller.position.value` or `slot.controller.progressPercent.value` directly inside the closure rebuilds only that slot automatically.
 
 ### Example — slot replacement
 
@@ -125,19 +126,16 @@ class VideoPlayer extends StatefulWidget {
 VideoPlayer(
   controller: controller,
   bottomScrubberBuilder: (context, slot) {
-    return SignalBuilder(
-      builder: (context) {
-        final d = slot.controller.duration.value.inMilliseconds;
-        final p = slot.controller.position.value.inMilliseconds;
-        final v = d == 0 ? 0.0 : p / d;
-        return PlayerScrubberSlider(
-          value: v.clamp(0.0, 1.0),
-          onChangeEnd: (value) {
-            slot.controller.seek(Duration(milliseconds: (d * value).round()));
-            slot.showControls();
-          },
-        );
-      },
+    final d = slot.controller.duration.value.inMilliseconds;
+    return PlayerScrubberSlider(
+      value: slot.controller.progressPercent.value,
+      bufferedValue: slot.controller.bufferedPercent.value,
+      onChangeEnd: d > 0
+          ? (value) {
+              slot.controller.seek(Duration(milliseconds: (d * value).round()));
+              slot.showControls();
+            }
+          : null,
     );
   },
 );

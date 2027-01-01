@@ -132,7 +132,7 @@ See [CONTEXT.md](CONTEXT.md) for domain notes.
 
 ```yaml
 dependencies:
-  xue_hua_navite_video_player: ^3.1.0
+  xue_hua_navite_video_player: ^3.2.0
 ```
 
 ```bash
@@ -143,7 +143,7 @@ flutter pub get
 import 'package:xue_hua_navite_video_player/xue_hua_navite_video_player.dart';
 ```
 
-Public exports include: `VideoSource`, `VideoCacheConfig`, `VideoCacheState`, `VideoCacheStatus`, `VideoCacheProgress`, `VideoPlayerController`, `VideoPlayer`, `CorePlayer`, `LivePhotoPlayer`, `LivePhotoSource`, `VideoPlayerTheme`, `PlayState`, `CastState`, `AspectRatioMode`, `SkipSecondType`, `FullscreenGestureSideMapping`, `PlayerLockButtonPosition`, `PlayerHudKind`, `PlayerGestureHudContext`, `PlayerGestureHud`, `PlayerLockButton`, `VideoCoverFrame`, `NaviteFile`, `XueHuaNaviteVideoPlayer`, `PlayerScrubberSlider`, and `VideoPlayerSlotContext`.
+Public exports include: `VideoSource`, `VideoCacheConfig`, `VideoCacheState`, `VideoCacheStatus`, `VideoCacheProgress`, `VideoPlayerController`, `PlayerOrientationController`, `VideoPlayer`, `CorePlayer`, `LivePhotoPlayer`, `LivePhotoSource`, `VideoPlayerTheme`, `PlayState`, `CastState`, `AspectRatioMode`, `SkipSecondType`, `FullscreenGestureSideMapping`, `PlayerLockButtonPosition`, `PlayerHudKind`, `PlayerGestureHudContext`, `PlayerGestureHud`, `PlayerLockButton`, `VideoCoverFrame`, `NaviteFile`, `XueHuaNaviteVideoPlayer`, `PlayerScrubberSlider`, `VideoPlayerSlotContext`, and core `signals_flutter` 7.1.0 primitives (`FlutterReadonlySignal`, `FlutterSignal`, `FlutterComputed`, `SignalBuilder`, `SignalWidget`, `SignalStatefulWidget`, `signal`, `computed`, `effect`, `batch`, `untracked`, etc.) re-exported via `show` without polluting global primitive extensions.
 
 ---
 
@@ -480,36 +480,39 @@ final NaviteFile png = await controller.takeSnapshot();
 final NaviteFile saved = await controller.takeSnapshot(savePath: '/tmp/frame.png');
 ```
 
-### Reactive signals
+### Reactive signals (`FlutterReadonlySignal<T>`)
 
-| Signal / computed       | Type              | Meaning                                            |
-| ----------------------- | ----------------- | -------------------------------------------------- |
-| `playState`             | `PlayState`       | Playback state                                     |
-| `position` / `duration` | `Duration`        | Progress / total                                   |
-| `bufferedPosition`      | `Duration`        | Buffered media position (equals `duration` on hit) |
-| `volume` / `speed`      | `double`          | Volume / rate                                      |
-| `isBuffering`           | `bool`            | Buffering                                          |
-| `errorMessage`          | `String?`         | Error text                                         |
-| `currentUrl`            | `String?`         | Source identity (`url` / `file://…` / `asset://…`) |
-| `mimeType`              | `String?`         | MIME type                                          |
-| `videoSize`             | `Size`            | Video size                                         |
-| `rotationDegrees`       | `int`             | Rotation                                           |
-| `videoAspectRatio`      | `double`          | Ratio after rotation                               |
-| `isVideo` / `isAudio`   | `bool`            | From mime                                          |
-| `isPlaying`             | `bool`            | Playing                                            |
-| `progressPercent`       | `double`          | 0.0 – 1.0 played ratio                             |
-| `bufferedPercent`       | `double`          | 0.0 – 1.0 buffered ratio (wired to scrubber track) |
-| `muted`                 | `bool`            | Muted                                              |
-| `skipSecondType`        | `SkipSecondType`  | Skip step                                          |
-| `aspectRatioMode`       | `AspectRatioMode` | Fit mode                                           |
-| `isFullscreen`          | `bool`            | Fullscreen                                         |
-| `isLocked`              | `bool`            | Fullscreen controls & orientation locked           |
-| `brightness`            | `double`          | Screen brightness                                  |
-| `textureId`             | `int?`            | Texture id (desktop)                               |
-| `castState`             | `CastState`       | Cast session. Starts at `unavailable`              |
-| `castDeviceName`        | `String?`         | Remote device name while connecting or connected   |
-| `isCastSupported`       | `bool`            | `castState != unavailable`                         |
-| `isCasting`             | `bool`            | `connecting` or `connected`                        |
+All public reactive getters on `VideoPlayerController` and `PlayerOrientationController` return read-only `FlutterReadonlySignal<T>` instances (100ms / 10Hz native progress clock across all 6 platforms) to enforce strict unidirectional data flow, and are automatically disposed in `controller.dispose()`.
+
+| Readonly signal         | Value type        | Meaning                                                    |
+| ----------------------- | ----------------- | ---------------------------------------------------------- |
+| `playState`             | `PlayState`       | Playback state                                             |
+| `position` / `duration` | `Duration`        | 10Hz playhead / total duration                             |
+| `bufferedPosition`      | `Duration`        | Buffered media position (equals `duration` on hit)         |
+| `volume` / `speed`      | `double`          | Volume / rate                                              |
+| `isBuffering`           | `bool`            | Buffering                                                  |
+| `errorMessage`          | `String?`         | Error text                                                 |
+| `currentUrl`            | `String?`         | Source identity (`url` / `file://…` / `asset://…`)         |
+| `mimeType`              | `String?`         | MIME type                                                  |
+| `videoSize`             | `Size`            | Video size                                                 |
+| `rotationDegrees`       | `int`             | Rotation                                                   |
+| `videoAspectRatio`      | `double`          | Ratio after rotation                                       |
+| `isVideo` / `isAudio`   | `bool`            | From mime                                                  |
+| `isPlaying`             | `bool`            | Playing                                                    |
+| `progressPercent`       | `double`          | Clamped `0.0 – 1.0` played ratio (`0.0` when duration `0`) |
+| `bufferedPercent`       | `double`          | Clamped `0.0 – 1.0` buffered ratio                         |
+| `muted` / `isLooping`   | `bool`            | Muted / loop playback                                      |
+| `skipSecondType`        | `SkipSecondType`  | Skip step                                                  |
+| `aspectRatioMode`       | `AspectRatioMode` | Fit mode                                                   |
+| `isFullscreen`          | `bool`            | Fullscreen                                                 |
+| `isLocked`              | `bool`            | Fullscreen controls & orientation locked                   |
+| `brightness`            | `double`          | Screen brightness                                          |
+| `textureId`             | `int?`            | Texture id (desktop)                                       |
+| `livePhotoBundle`       | `LivePhotoBundle?`| Active Live Photo bundle (`isLivePhoto`, `livePhotoStillImage`, `livePhotoMetadata`) |
+| `castState`             | `CastState`       | Cast session. Starts at `unavailable`                      |
+| `castDeviceName`        | `String?`         | Remote device name while connecting or connected           |
+| `isCastSupported`       | `bool`            | `castState != unavailable`                                 |
+| `isCasting`             | `bool`            | `connecting` or `connected`                                |
 
 ```dart
 SignalBuilder(
@@ -625,7 +628,7 @@ VideoPlayer(
 );
 ```
 
-Slot builders receive `VideoPlayerSlotContext`:
+Slot builders receive `VideoPlayerSlotContext` and are automatically wrapped in isolated leaf `SignalBuilder` scopes by `VideoPlayer`, so reading `slot.controller.position.value` or `slot.controller.progressPercent.value` directly inside `topBarBuilder`, `centerControlsBuilder`, `bottomScrubberBuilder`, `castingOverlayBuilder`, `extraOverlayBuilder`, or `lockButtonBuilder` rebuilds only that slot automatically:
 
 ```dart
 class VideoPlayerSlotContext {

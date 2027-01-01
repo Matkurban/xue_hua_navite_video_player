@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:signals_flutter/signals_flutter.dart';
 
 import '../style/video_player_theme.dart';
 
@@ -8,7 +9,7 @@ import '../style/video_player_theme.dart';
 /// Ultra-thin scrubber used at the bottom of the player.
 /// Renders a playback progress bar and a tiny white thumb that scales up
 /// while the user is scrubbing.
-class PlayerScrubberSlider extends StatefulWidget {
+class PlayerScrubberSlider extends SignalStatefulWidget {
   /// 当前播放进度（0.0 – 1.0）。
   /// Current playback progress (0.0 – 1.0).
   final double value;
@@ -106,9 +107,9 @@ class PlayerScrubberSlider extends StatefulWidget {
 }
 
 class _PlayerScrubberSliderState extends State<PlayerScrubberSlider> {
-  bool _dragging = false;
-  bool _moved = false;
-  double? _dragValue;
+  final FlutterSignal<bool> _dragging = signal<bool>(false);
+  final FlutterSignal<bool> _moved = signal<bool>(false);
+  final FlutterSignal<double?> _dragValue = signal<double?>(null);
 
   double _clamp(double v) => v.isNaN ? 0.0 : v.clamp(0.0, 1.0);
 
@@ -120,19 +121,19 @@ class _PlayerScrubberSliderState extends State<PlayerScrubberSlider> {
   /// Press-down: only enlarge the track, do NOT move the thumb yet.
   /// The actual seek happens when the user drags horizontally and releases.
   void _handlePressDown() {
-    setState(() {
-      _dragging = true;
-      _moved = false;
-      _dragValue = widget.value;
+    batch(() {
+      _dragging.value = true;
+      _moved.value = false;
+      _dragValue.value = widget.value;
     });
     widget.onChangeStart?.call(widget.value);
   }
 
   void _handleDragUpdate(double dx, double width) {
     final v = _valueFromDx(dx, width);
-    setState(() {
-      _moved = true;
-      _dragValue = v;
+    batch(() {
+      _moved.value = true;
+      _dragValue.value = v;
     });
     widget.onChanged?.call(v);
   }
@@ -140,12 +141,13 @@ class _PlayerScrubberSliderState extends State<PlayerScrubberSlider> {
   void _handleEnd() {
     // Only commit when the user actually moved the thumb; a plain press
     // without drag just releases the enlarged state and keeps playback.
-    final shouldCommit = _moved && _dragValue != null;
-    final v = shouldCommit ? _dragValue! : widget.value;
-    setState(() {
-      _dragging = false;
-      _moved = false;
-      _dragValue = null;
+    final currentDrag = _dragValue.peek();
+    final shouldCommit = _moved.peek() && currentDrag != null;
+    final v = shouldCommit ? currentDrag : widget.value;
+    batch(() {
+      _dragging.value = false;
+      _moved.value = false;
+      _dragValue.value = null;
     });
     if (shouldCommit) {
       widget.onChangeEnd?.call(_clamp(v));
@@ -153,6 +155,14 @@ class _PlayerScrubberSliderState extends State<PlayerScrubberSlider> {
       // Surface a "cancel" so callers can resume auto-hide, etc.
       widget.onChangeEnd?.call(_clamp(widget.value));
     }
+  }
+
+  @override
+  void dispose() {
+    _dragging.dispose();
+    _moved.dispose();
+    _dragValue.dispose();
+    super.dispose();
   }
 
   @override
@@ -168,18 +178,20 @@ class _PlayerScrubberSliderState extends State<PlayerScrubberSlider> {
     final thumbRadius = widget.thumbRadius ?? style.scrubberThumbRadius;
     final activeThumbRadius = widget.activeThumbRadius ?? style.scrubberActiveThumbRadius;
 
+    // Track local signals synchronously inside build() so SignalStatefulElement
+    // subscribes to them before LayoutBuilder defers layout callbacks.
+    final isDragging = _dragging.value;
+    final currentDrag = _dragValue.value;
+    final effectiveValue = _clamp(currentDrag ?? widget.value);
+    final effectiveBuffered = _clamp(widget.bufferedValue).clamp(effectiveValue, 1.0).toDouble();
+    final paintedTrackHeight = isDragging ? activeTrackHeight : trackHeight;
+    final paintedThumbRadius = isDragging ? activeThumbRadius : thumbRadius;
+    final rowHeight =
+        (paintedThumbRadius * 2).clamp(paintedTrackHeight, activeThumbRadius * 2 + 6) + 16;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final effectiveValue = _clamp(_dragValue ?? widget.value);
-        final effectiveBuffered = _clamp(widget.bufferedValue)
-            .clamp(effectiveValue, 1.0)
-            .toDouble();
-        final paintedTrackHeight = _dragging ? activeTrackHeight : trackHeight;
-        final paintedThumbRadius = _dragging ? activeThumbRadius : thumbRadius;
-
-        final rowHeight =
-            (paintedThumbRadius * 2).clamp(paintedTrackHeight, activeThumbRadius * 2 + 6) + 16;
 
         return SizedBox(
           height: rowHeight,
@@ -187,7 +199,7 @@ class _PlayerScrubberSliderState extends State<PlayerScrubberSlider> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onHorizontalDragStart: (_) {
-              if (!_dragging) _handlePressDown();
+              if (!_dragging.peek()) _handlePressDown();
             },
             onHorizontalDragUpdate: (details) => _handleDragUpdate(details.localPosition.dx, width),
             onHorizontalDragEnd: (_) => _handleEnd(),

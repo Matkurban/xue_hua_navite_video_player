@@ -20,14 +20,15 @@ import 'player_backend.dart';
 
 /// 音视频与实况照片播放器的核心公开控制器（[PlaybackSession] 的稳定对外门面）。
 ///
-/// 负责向应用层与 UI 组件暴露响应式播放状态信号（基于 `signals_flutter`）以及加载、
-/// 播放控制、进度跳转、音量/亮度调节、全屏与锁屏、无线投屏、截图等操作接口。
+/// 负责向应用层与 UI 组件暴露只读响应式播放状态信号（[FlutterReadonlySignal]，严格单向数据流）
+/// 以及加载、播放控制、进度跳转、音量/亮度调节、全屏与锁屏、无线投屏、截图等操作接口。
 /// 底层状态机规则与原生会话唯一性约束由 [PlaybackSession] 内部维护。
 ///
 /// Public facade over [PlaybackSession] providing a stable call-site name for
-/// apps and UI widgets. Exposes reactive playback signals (`signals_flutter`)
-/// and control APIs for media loading, playback, seeking, volume/brightness,
-/// fullscreen & screen lock, wireless casting, and snapshots.
+/// apps and UI widgets. Exposes read-only reactive playback signals
+/// ([FlutterReadonlySignal] for strict unidirectional data flow) and control
+/// APIs for media loading, playback, seeking, volume/brightness, fullscreen &
+/// screen lock, wireless casting, and snapshots.
 class VideoPlayerController {
   /// 创建一个 [VideoPlayerController] 实例。
   ///
@@ -38,199 +39,202 @@ class VideoPlayerController {
   /// - [brightness]：屏幕亮度控制器（默认使用 [ChannelBrightnessController]）。
   /// - [localCastServer]：本地文件投屏使用的局域网 HTTP 代理服务。
   /// - [cacheManager]：网络媒体磁盘缓存管理器（默认使用 [VideoCacheManager.instance]）。
+  /// - [clock]：可选时间源函数（供单元测试覆盖 Seek 稳定窗口超时，默认 [DateTime.now]）。
   ///
   /// Creates a [VideoPlayerController] with optional dependency overrides for
-  /// [backend], [fullscreen], [brightness], [localCastServer], and [cacheManager].
+  /// [backend], [fullscreen], [brightness], [localCastServer], [cacheManager], and [clock].
   VideoPlayerController({
     PlayerBackend? backend,
     FullscreenCoordinator? fullscreen,
     BrightnessController? brightness,
     LocalCastHttpServer? localCastServer,
     VideoCacheManager? cacheManager,
+    DateTime Function()? clock,
   }) : _session = PlaybackSession(
          backend: backend,
          fullscreen: fullscreen,
          brightness: brightness,
          localCastServer: localCastServer,
          cacheManager: cacheManager,
+         clock: clock,
        );
 
   final PlaybackSession _session;
 
-  /// 当前播放状态信号（如空闲、加载中、播放中、暂停、已停止、已完成、错误）。
+  /// 当前播放状态只读信号（如空闲、加载中、播放中、暂停、已停止、已完成、错误）。
   ///
-  /// Reactive signal of the current [PlayState].
-  FlutterSignal<PlayState> get playState => _session.playState;
+  /// Read-only reactive signal of the current [PlayState].
+  FlutterReadonlySignal<PlayState> get playState => _session.playState;
 
-  /// 当前播放进度位置信号。
+  /// 当前播放进度位置只读信号。
   ///
-  /// Reactive signal of the current playback position.
-  FlutterSignal<Duration> get position => _session.position;
+  /// Read-only reactive signal of the current playback position.
+  FlutterReadonlySignal<Duration> get position => _session.position;
 
-  /// 当前已缓冲到的时间位置信号。
+  /// 当前已缓冲到的时间位置只读信号。
   ///
-  /// Reactive signal of the furthest buffered playback position.
-  FlutterSignal<Duration> get bufferedPosition => _session.bufferedPosition;
+  /// Read-only reactive signal of the furthest buffered playback position.
+  FlutterReadonlySignal<Duration> get bufferedPosition => _session.bufferedPosition;
 
-  /// 当前媒体总时长信号（直播流或未知时长媒体可能为 [Duration.zero]）。
+  /// 当前媒体总时长只读信号（直播流或未知时长媒体可能为 [Duration.zero]）。
   ///
-  /// Reactive signal of the total media duration (`Duration.zero` if unknown or live).
-  FlutterSignal<Duration> get duration => _session.duration;
+  /// Read-only reactive signal of the total media duration (`Duration.zero` if unknown or live).
+  FlutterReadonlySignal<Duration> get duration => _session.duration;
 
-  /// 当前音量信号，取值范围 `0.0`（静音）至 `1.0`（最大）。
+  /// 当前音量只读信号，取值范围 `0.0`（静音）至 `1.0`（最大）。
   ///
-  /// Reactive signal of the playback volume in `[0.0, 1.0]`.
-  FlutterSignal<double> get volume => _session.volume;
+  /// Read-only reactive signal of the playback volume in `[0.0, 1.0]`.
+  FlutterReadonlySignal<double> get volume => _session.volume;
 
-  /// 当前播放倍速信号（例如 `0.5`、`1.0`、`1.5`、`2.0`）。
+  /// 当前播放倍速只读信号（例如 `0.5`、`1.0`、`1.5`、`2.0`）。
   ///
-  /// Reactive signal of the playback rate multiplier (e.g. `1.0` for normal speed).
-  FlutterSignal<double> get speed => _session.speed;
+  /// Read-only reactive signal of the playback rate multiplier (e.g. `1.0` for normal speed).
+  FlutterReadonlySignal<double> get speed => _session.speed;
 
-  /// 当前是否正在网络或解码缓冲的信号。
+  /// 当前是否正在网络或解码缓冲的只读信号。
   ///
-  /// Reactive signal indicating whether playback is currently buffering.
-  FlutterSignal<bool> get isBuffering => _session.isBuffering;
+  /// Read-only reactive signal indicating whether playback is currently buffering.
+  FlutterReadonlySignal<bool> get isBuffering => _session.isBuffering;
 
-  /// 最近一次播放错误的描述信息信号；无错误时为 `null`。
+  /// 最近一次播放错误的描述信息只读信号；无错误时为 `null`。
   ///
-  /// Reactive signal holding the latest error message, or `null` when healthy.
-  FlutterSignal<String?> get errorMessage => _session.errorMessage;
+  /// Read-only reactive signal holding the latest error message, or `null` when healthy.
+  FlutterReadonlySignal<String?> get errorMessage => _session.errorMessage;
 
-  /// 当前已加载媒体源的标识 URL 或路径信号；未加载时为 `null`。
+  /// 当前已加载媒体源的标识 URL 或路径只读信号；未加载时为 `null`。
   ///
-  /// Reactive signal of the currently loaded media URL or identifier, or `null`.
-  FlutterSignal<String?> get currentUrl => _session.currentUrl;
+  /// Read-only reactive signal of the currently loaded media URL or identifier, or `null`.
+  FlutterReadonlySignal<String?> get currentUrl => _session.currentUrl;
 
-  /// 当前媒体的 MIME 类型信号（例如 `video/mp4`、`audio/mpeg`）；未知时为 `null`。
+  /// 当前媒体的 MIME 类型只读信号（例如 `video/mp4`、`audio/mpeg`）；未知时为 `null`。
   ///
-  /// Reactive signal of the detected MIME type of the active media, or `null`.
-  FlutterSignal<String?> get mimeType => _session.mimeType;
+  /// Read-only reactive signal of the detected MIME type of the active media, or `null`.
+  FlutterReadonlySignal<String?> get mimeType => _session.mimeType;
 
-  /// 当前视频帧的原始逻辑分辨率尺寸信号（音频或尚未就绪时为 [Size.zero]）。
+  /// 当前视频帧的原始逻辑分辨率尺寸只读信号（音频或尚未就绪时为 [Size.zero]）。
   ///
-  /// Reactive signal of the decoded video frame dimensions (`Size.zero` for audio-only).
-  FlutterSignal<Size> get videoSize => _session.videoSize;
+  /// Read-only reactive signal of the decoded video frame dimensions (`Size.zero` for audio-only).
+  FlutterReadonlySignal<Size> get videoSize => _session.videoSize;
 
-  /// 当前视频的显示旋转角度信号（常见值为 `0`、`90`、`180`、`270`）。
+  /// 当前视频的显示旋转角度只读信号（常见值为 `0`、`90`、`180`、`270`）。
   ///
-  /// Reactive signal of the video rotation metadata in degrees (`0`, `90`, `180`, `270`).
-  FlutterSignal<int> get rotationDegrees => _session.rotationDegrees;
+  /// Read-only reactive signal of the video rotation metadata in degrees (`0`, `90`, `180`, `270`).
+  FlutterReadonlySignal<int> get rotationDegrees => _session.rotationDegrees;
 
-  /// 结合 [videoSize] 与 [rotationDegrees] 计算得到的有效显示宽高比信号。
+  /// 结合 [videoSize] 与 [rotationDegrees] 计算得到的有效显示宽高比只读信号。
   ///
-  /// Computed display aspect ratio accounting for [videoSize] and [rotationDegrees].
-  FlutterComputed<double> get videoAspectRatio => _session.videoAspectRatio;
+  /// Read-only computed display aspect ratio accounting for [videoSize] and [rotationDegrees].
+  FlutterReadonlySignal<double> get videoAspectRatio => _session.videoAspectRatio;
 
-  /// 当前媒体是否为视频流（存在有效视频画面或视频 MIME 类型）的计算信号。
+  /// 当前媒体是否为视频流（存在有效视频画面或视频 MIME 类型）的只读计算信号。
   ///
-  /// Computed signal that is `true` when the active media is video.
-  FlutterComputed<bool> get isVideo => _session.isVideo;
+  /// Read-only computed signal that is `true` when the active media is video.
+  FlutterReadonlySignal<bool> get isVideo => _session.isVideo;
 
-  /// 当前媒体是否为纯音频的计算信号。
+  /// 当前媒体是否为纯音频的只读计算信号。
   ///
-  /// Computed signal that is `true` when the active media is audio-only.
-  FlutterComputed<bool> get isAudio => _session.isAudio;
+  /// Read-only computed signal that is `true` when the active media is audio-only.
+  FlutterReadonlySignal<bool> get isAudio => _session.isAudio;
 
-  /// 当前是否正处于播放状态（`playState == PlayState.playing`）的计算信号。
+  /// 当前是否正处于播放状态（`playState == PlayState.playing`）的只读计算信号。
   ///
-  /// Computed signal that is `true` when [playState] is [PlayState.playing].
-  FlutterComputed<bool> get isPlaying => _session.isPlaying;
+  /// Read-only computed signal that is `true` when [playState] is [PlayState.playing].
+  FlutterReadonlySignal<bool> get isPlaying => _session.isPlaying;
 
-  /// 当前播放进度百分比计算信号，取值范围 `0.0` 至 `1.0`。
+  /// 当前播放进度百分比只读计算信号，安全钳制在 `0.0` 至 `1.0` 范围内。
   ///
-  /// Computed playback progress ratio in `[0.0, 1.0]`.
-  FlutterComputed<double> get progressPercent => _session.progressPercent;
+  /// Read-only computed playback progress ratio safely clamped to `[0.0, 1.0]`.
+  FlutterReadonlySignal<double> get progressPercent => _session.progressPercent;
 
-  /// 当前已缓冲进度百分比计算信号，取值范围 `0.0` 至 `1.0`。
+  /// 当前已缓冲进度百分比只读计算信号，取值范围 `0.0` 至 `1.0`。
   ///
-  /// Computed buffered progress ratio in `[0.0, 1.0]`.
-  FlutterComputed<double> get bufferedPercent => _session.bufferedPercent;
+  /// Read-only computed buffered progress ratio clamped to `[0.0, 1.0]`.
+  FlutterReadonlySignal<double> get bufferedPercent => _session.bufferedPercent;
 
-  /// 当前是否处于静音状态的信号。
+  /// 当前是否处于静音状态的只读信号。
   ///
-  /// Reactive signal indicating whether audio output is muted.
-  FlutterSignal<bool> get muted => _session.muted;
+  /// Read-only reactive signal indicating whether audio output is muted.
+  FlutterReadonlySignal<bool> get muted => _session.muted;
 
-  /// 当前是否开启播完自动循环重播的信号。
+  /// 当前是否开启播完自动循环重播的只读信号。
   ///
-  /// Reactive signal indicating whether playback loops automatically at end-of-stream.
-  FlutterSignal<bool> get isLooping => _session.isLooping;
+  /// Read-only reactive signal indicating whether playback loops automatically at end-of-stream.
+  FlutterReadonlySignal<bool> get isLooping => _session.isLooping;
 
-  /// 快进/快退步进时长枚举信号（例如 5 秒、10 秒、15 秒、30 秒）。
+  /// 快进/快退步进时长枚举只读信号（例如 5 秒、10 秒、15 秒、30 秒）。
   ///
-  /// Reactive signal of the configured [SkipSecondType] step for forward/backward seeks.
-  FlutterSignal<SkipSecondType> get skipSecondType => _session.skipSecondType;
+  /// Read-only reactive signal of the configured [SkipSecondType] step for forward/backward seeks.
+  FlutterReadonlySignal<SkipSecondType> get skipSecondType => _session.skipSecondType;
 
-  /// 当前视频画面填充比例模式信号（适应、填充、拉伸）。
+  /// 当前视频画面填充比例模式只读信号（适应、填充、拉伸）。
   ///
-  /// Reactive signal of the active [AspectRatioMode].
-  FlutterSignal<AspectRatioMode> get aspectRatioMode => _session.aspectRatioMode;
+  /// Read-only reactive signal of the active [AspectRatioMode].
+  FlutterReadonlySignal<AspectRatioMode> get aspectRatioMode => _session.aspectRatioMode;
 
-  /// 当前是否处于全屏模式的信号。
+  /// 当前是否处于全屏模式的只读信号。
   ///
-  /// Reactive signal indicating whether the player is currently in fullscreen mode.
-  FlutterSignal<bool> get isFullscreen => _session.isFullscreen;
+  /// Read-only reactive signal indicating whether the player is currently in fullscreen mode.
+  FlutterReadonlySignal<bool> get isFullscreen => _session.isFullscreen;
 
-  /// 当前全屏界面与屏幕方向是否处于锁定状态的信号。
+  /// 当前全屏界面与屏幕方向是否处于锁定状态的只读信号。
   ///
-  /// Reactive signal indicating whether fullscreen controls and orientation are locked.
-  FlutterSignal<bool> get isLocked => _session.isLocked;
+  /// Read-only reactive signal indicating whether fullscreen controls and orientation are locked.
+  FlutterReadonlySignal<bool> get isLocked => _session.isLocked;
 
-  /// 当前屏幕亮度信号，取值范围 `0.0` 至 `1.0`。
+  /// 当前屏幕亮度只读信号，取值范围 `0.0` 至 `1.0`。
   ///
-  /// Reactive signal of the current screen brightness in `[0.0, 1.0]`.
-  FlutterSignal<double> get brightness => _session.brightness;
+  /// Read-only reactive signal of the current screen brightness in `[0.0, 1.0]`.
+  FlutterReadonlySignal<double> get brightness => _session.brightness;
 
-  /// 当前加载媒体解析出的实况照片 / 动态照片数据包信号；非实况照片时为 `null`。
+  /// 当前加载媒体解析出的实况照片 / 动态照片数据包只读信号；非实况照片时为 `null`。
   ///
-  /// Resolved Live Photo / Motion Photo bundle for the currently loaded media, if any.
-  FlutterSignal<LivePhotoBundle?> get livePhotoBundle => _session.livePhotoBundle;
+  /// Read-only resolved Live Photo / Motion Photo bundle for the currently loaded media, if any.
+  FlutterReadonlySignal<LivePhotoBundle?> get livePhotoBundle => _session.livePhotoBundle;
 
-  /// 当前加载的媒体是否为实况照片 / 动态照片的计算信号。
+  /// 当前加载的媒体是否为实况照片 / 动态照片的只读计算信号。
   ///
-  /// `true` when the currently loaded media is a Live Photo / Motion Photo.
-  FlutterComputed<bool> get isLivePhoto => _session.isLivePhoto;
+  /// Read-only computed signal that is `true` when the active media is a Live Photo / Motion Photo.
+  FlutterReadonlySignal<bool> get isLivePhoto => _session.isLivePhoto;
 
-  /// 当前实况照片 / 动态照片的解析元数据计算信号；无数据时为 `null`。
+  /// 当前实况照片 / 动态照片的解析元数据只读计算信号；无数据时为 `null`。
   ///
-  /// Parsed metadata for the currently loaded Live Photo / Motion Photo, if any.
-  FlutterComputed<LivePhotoMetadata?> get livePhotoMetadata => _session.livePhotoMetadata;
+  /// Read-only parsed metadata for the currently loaded Live Photo / Motion Photo, if any.
+  FlutterReadonlySignal<LivePhotoMetadata?> get livePhotoMetadata => _session.livePhotoMetadata;
 
-  /// 当前实况照片的静态封面图文件计算信号；无数据时为 `null`。
+  /// 当前实况照片的静态封面图文件只读计算信号；无数据时为 `null`。
   ///
-  /// Extracted or paired still cover image file for the active Live Photo, if any.
-  FlutterComputed<NaviteFile?> get livePhotoStillImage => _session.livePhotoStillImage;
+  /// Read-only extracted or paired still cover image file for the active Live Photo, if any.
+  FlutterReadonlySignal<NaviteFile?> get livePhotoStillImage => _session.livePhotoStillImage;
 
-  /// 当前无线投屏（AirPlay / Chromecast / Remote Playback）状态信号。
+  /// 当前无线投屏（AirPlay / Chromecast / Remote Playback）状态只读信号。
   ///
-  /// Current wireless casting state.
-  FlutterSignal<CastState> get castState => _session.castState;
+  /// Read-only signal of the current wireless casting state.
+  FlutterReadonlySignal<CastState> get castState => _session.castState;
 
-  /// 已连接或正在连接的远端投屏设备名称信号；未连接时为 `null`。
+  /// 已连接或正在连接的远端投屏设备名称只读信号；未连接时为 `null`。
   ///
-  /// Friendly name of the connected or connecting remote cast device, if any.
-  FlutterSignal<String?> get castDeviceName => _session.castDeviceName;
+  /// Read-only friendly name of the connected or connecting remote cast device, if any.
+  FlutterReadonlySignal<String?> get castDeviceName => _session.castDeviceName;
 
-  /// 当前运行平台与环境是否支持无线投屏的计算信号。
+  /// 当前运行平台与环境是否支持无线投屏的只读计算信号。
   ///
-  /// `true` when the current platform/environment supports wireless casting.
-  FlutterComputed<bool> get isCastSupported => _session.isCastSupported;
+  /// Read-only computed signal that is `true` when wireless casting is supported.
+  FlutterReadonlySignal<bool> get isCastSupported => _session.isCastSupported;
 
-  /// 当前是否正在连接或已连接到无线投屏设备的计算信号。
+  /// 当前是否正在连接或已连接到无线投屏设备的只读计算信号。
   ///
-  /// `true` when a cast session is currently connecting or connected.
-  FlutterComputed<bool> get isCasting => _session.isCasting;
+  /// Read-only computed signal that is `true` when a cast session is connecting or connected.
+  FlutterReadonlySignal<bool> get isCasting => _session.isCasting;
 
   /// 关联的设备方向与重力传感器状态机控制器（支持锁屏状态查询、自动旋转开关与 iOS Safari 权限请求）。
   ///
   /// Associated [PlayerOrientationController] for gravity rotation and orientation lock.
   PlayerOrientationController? get orientationController => _session.orientationController;
 
-  /// 原生视频渲染纹理 ID 信号（移动端/桌面端用于 [Texture] 渲染，Web 端为 `0` 或 `null`）。
+  /// 原生视频渲染纹理 ID 只读信号（移动端/桌面端用于 [Texture] 渲染，Web 端为 `0` 或 `null`）。
   ///
-  /// Reactive signal of the native video rendering texture ID (`null` before initialization).
-  FlutterSignal<int?> get textureId => _session.textureId;
+  /// Read-only reactive signal of the native video rendering texture ID (`null` before initialization).
+  FlutterReadonlySignal<int?> get textureId => _session.textureId;
 
   /// 初始化播放器底层会话与原生渲染资源。
   ///
@@ -528,12 +532,12 @@ class VideoPlayerController {
   /// snapshot path.
   Future<NaviteFile> takeSnapshot({String? savePath}) => _session.takeSnapshot(savePath: savePath);
 
-  /// 销毁控制器、退出全屏、停止本地投屏代理并释放所有原生播放器资源。
+  /// 销毁控制器、退出全屏、停止本地投屏代理、释放所有原生播放器资源并销毁内部响应式信号。
   ///
   /// 销毁后不应再调用该控制器的任何控制方法。
   ///
   /// Disposes the session, exits fullscreen if active, stops the local cast
-  /// server, and releases all native player resources.
+  /// server, releases all native player resources, and disposes internal signals.
   Future<void> dispose() => _session.dispose();
 
   /// 重置当前媒体相关的状态信号与内部缓冲标记，准备加载新媒体源。

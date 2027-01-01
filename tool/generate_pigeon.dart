@@ -1,7 +1,7 @@
 import 'dart:io';
 
 const String _objcGenAssetId =
-    'package:xue_hua_navite_video_player/xue_hua_navite_video_player_objc_gen.dylib';
+    'package:xue_hua_navite_video_player/src/pigeon/player_api.g.ffi.dart';
 const String _ffigenConfigPath = 'tool/pigeon/player_api_ffigen_config.dart';
 const String _ffiDartOutPath = 'lib/src/pigeon/player_api.g.ffi.dart';
 

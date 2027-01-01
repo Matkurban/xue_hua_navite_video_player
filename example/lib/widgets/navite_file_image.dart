@@ -7,11 +7,7 @@ class NaviteFileImage extends StatelessWidget {
   final NaviteFile file;
   final BoxFit fit;
 
-  const NaviteFileImage({
-    super.key,
-    required this.file,
-    this.fit = BoxFit.contain,
-  });
+  const NaviteFileImage({super.key, required this.file, this.fit = BoxFit.contain});
 
   @override
   Widget build(BuildContext context) {

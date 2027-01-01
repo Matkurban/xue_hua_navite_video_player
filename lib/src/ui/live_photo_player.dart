@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:signals_flutter/signals_flutter.dart';
@@ -43,7 +44,7 @@ import 'widgets/live_photo_still_view.dart';
 ///   并在多个 [LivePhotoPlayer] 之间自动移交原生单会话。
 /// - **合成安全**：原生 PlatformView / Web `HtmlElementView` 不会被包在 `Opacity` /
 ///   `Transform` / `ClipRRect` 祖先下（否则全端易黑屏）；微缩放与交叉淡入仅作用在静态封面上。
-class LivePhotoPlayer extends StatefulWidget {
+class LivePhotoPlayer extends SignalStatefulWidget {
   /// 创建跨平台动态照片播放组件。
   ///
   /// Creates a cross-platform [LivePhotoPlayer] for [source].
@@ -203,27 +204,28 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
   /// 全局跟踪当前持有自动创建原生会话的 [_LivePhotoPlayerState]，确保列表中切换实况照片时安全移交。
   static _LivePhotoPlayerState? _activeAutoSessionOwner;
 
-  LivePhotoBundle? _bundle;
-  String? _resolveError;
-  bool _resolving = true;
+  final FlutterSignal<LivePhotoBundle?> _bundle = signal<LivePhotoBundle?>(null);
+  final FlutterSignal<String?> _resolveError = signal<String?>(null);
+  final FlutterSignal<bool> _resolving = signal<bool>(true);
+  final FlutterSignal<bool> _wantsPlayback = signal<bool>(false);
+  final FlutterSignal<bool> _showingVideo = signal<bool>(false);
+  late final FlutterSignal<bool> _isMuted = signal<bool>(widget.initiallyMuted);
+  final FlutterSignal<VideoPlayerController?> _internalController = signal<VideoPlayerController?>(
+    null,
+  );
 
-  VideoPlayerController? _internalController;
   VoidCallback? _stateEffectDisposer;
-
-  bool _wantsPlayback = false;
-  bool _showingVideo = false;
-  bool _isMuted = false;
   int _loadGeneration = 0;
   Timer? _stillMotionTimer;
 
-  VideoPlayerController? get _activeController => widget.controller ?? _internalController;
+  VideoPlayerController? get _activeControllerPeek =>
+      widget.controller ?? _internalController.peek();
 
   /// Still-only Live Photo containers (Apple `MiPr` / vivo trailer HEIC, or unknown)
   /// have no playable motion URL. Opening the HEIC itself as a native "video" paints
   /// a black PlatformView once the still fades — keep the Flutter still opaque and
   /// skip the native surface. Real paired / embedded motion uses CorePlayer instead.
-  bool get _isStillContainer {
-    final bundle = _bundle;
+  static bool _isStillContainerBundle(LivePhotoBundle? bundle) {
     if (bundle == null) return false;
     final format = bundle.metadata.format;
     if (format == LivePhotoFormat.appleLivePhoto || format == LivePhotoFormat.unknown) {
@@ -254,7 +256,6 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
   @override
   void initState() {
     super.initState();
-    _isMuted = widget.initiallyMuted;
     if (widget.controller != null) {
       _bindController(widget.controller!);
     }
@@ -277,7 +278,7 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
       _stopPlayback(resetToStill: true);
       _resolveSource();
     } else if (oldWidget.playMode != widget.playMode) {
-      _activeController?.setLooping(widget.playMode == LivePhotoPlayMode.loop);
+      _activeControllerPeek?.setLooping(widget.playMode == LivePhotoPlayMode.loop);
       if (widget.playMode == LivePhotoPlayMode.loop ||
           widget.playMode == LivePhotoPlayMode.autoPlayOnce) {
         _startPlayback();
@@ -292,14 +293,21 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
     _stillMotionTimer = null;
     _unbindControllerEffects();
     _releaseInternalController();
+    _bundle.dispose();
+    _resolveError.dispose();
+    _resolving.dispose();
+    _wantsPlayback.dispose();
+    _showingVideo.dispose();
+    _isMuted.dispose();
+    _internalController.dispose();
     super.dispose();
   }
 
   Future<void> _resolveSource() async {
     final gen = ++_loadGeneration;
-    setState(() {
-      _resolving = true;
-      _resolveError = null;
+    batch(() {
+      _resolving.value = true;
+      _resolveError.value = null;
     });
 
     try {
@@ -334,9 +342,9 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
         }
       }
 
-      setState(() {
-        _bundle = bundle;
-        _resolving = false;
+      batch(() {
+        _bundle.value = bundle;
+        _resolving.value = false;
       });
 
       if (widget.playMode == LivePhotoPlayMode.autoPlayOnce ||
@@ -377,11 +385,11 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
       }
 
       if (!mounted || gen != _loadGeneration) return;
-      setState(() {
+      batch(() {
         // Prefer a quiet still-container over a sticky FormatException overlay.
-        _resolveError = stillOnly == null ? e.toString() : null;
-        _bundle = stillOnly;
-        _resolving = false;
+        _resolveError.value = stillOnly == null ? e.toString() : null;
+        _bundle.value = stillOnly;
+        _resolving.value = false;
       });
     }
   }
@@ -392,48 +400,53 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
     return lower.contains('heic') || lower.contains('heif') || lower.contains('avif');
   }
 
+  void _invokeUserCallbackSafely(VoidCallback? callback) {
+    if (callback == null) return;
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) callback();
+      });
+    } else {
+      callback();
+    }
+  }
+
   void _bindController(VideoPlayerController controller) {
     _unbindControllerEffects();
     _stateEffectDisposer = effect(() {
       final state = controller.playState.value;
       final muted = controller.muted.value;
-      if (!mounted) return;
-
-      if (_isMuted != muted) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _isMuted != muted) {
-            setState(() => _isMuted = muted);
-          }
-        });
+      final errMsg = controller.errorMessage.value;
+      if (!mounted ||
+          _isMuted.disposed ||
+          _wantsPlayback.disposed ||
+          _showingVideo.disposed ||
+          _resolveError.disposed) {
+        return;
       }
 
-      if (state == PlayState.playing && _wantsPlayback) {
-        if (!_showingVideo) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted || !_wantsPlayback) return;
-            setState(() => _showingVideo = true);
-            widget.onPlaybackStart?.call();
-          });
+      if (_isMuted.peek() != muted) {
+        _isMuted.value = muted;
+      }
+
+      if (state == PlayState.playing && _wantsPlayback.peek()) {
+        if (!_showingVideo.peek()) {
+          _showingVideo.value = true;
+          _invokeUserCallbackSafely(widget.onPlaybackStart);
         }
       } else if (state == PlayState.completed && widget.playMode != LivePhotoPlayMode.loop) {
-        if (_showingVideo || _wantsPlayback) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted) return;
-            setState(() {
-              _wantsPlayback = false;
-              _showingVideo = false;
-            });
-            widget.onPlaybackComplete?.call();
+        if (_showingVideo.peek() || _wantsPlayback.peek()) {
+          batch(() {
+            _wantsPlayback.value = false;
+            _showingVideo.value = false;
           });
+          _invokeUserCallbackSafely(widget.onPlaybackComplete);
         }
       } else if (state == PlayState.error) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          setState(() {
-            _wantsPlayback = false;
-            _showingVideo = false;
-            _resolveError = controller.errorMessage.value;
-          });
+        batch(() {
+          _wantsPlayback.value = false;
+          _showingVideo.value = false;
+          _resolveError.value = errMsg;
         });
       }
     });
@@ -444,14 +457,32 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
     _stateEffectDisposer = null;
   }
 
+  bool _canContinuePlaybackWith(VideoPlayerController ctrl) {
+    if (!mounted ||
+        _wantsPlayback.disposed ||
+        _showingVideo.disposed ||
+        _isMuted.disposed ||
+        _internalController.disposed) {
+      return false;
+    }
+    if (!_wantsPlayback.peek()) {
+      return false;
+    }
+    if (widget.controller != null) {
+      return identical(widget.controller, ctrl);
+    }
+    return identical(_internalController.peek(), ctrl);
+  }
+
   Future<VideoPlayerController> _ensureControllerReady() async {
     final externalCtrl = widget.controller;
     if (externalCtrl != null) {
       return externalCtrl;
     }
 
-    if (_internalController != null) {
-      return _internalController!;
+    final existingInternal = _internalController.peek();
+    if (existingInternal != null) {
+      return existingInternal;
     }
 
     // Release any other LivePhotoPlayer holding the process-wide native session.
@@ -460,33 +491,51 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
     }
 
     final ctrl = VideoPlayerController();
-    _internalController = ctrl;
+    _internalController.value = ctrl;
     _activeAutoSessionOwner = this;
-    _bindController(ctrl);
     await ctrl.initialize();
+    if (!mounted ||
+        _internalController.disposed ||
+        _isMuted.disposed ||
+        !identical(_internalController.peek(), ctrl)) {
+      return ctrl;
+    }
+    if (_isMuted.peek()) {
+      await ctrl.setMuted(true);
+      if (!mounted ||
+          _internalController.disposed ||
+          _isMuted.disposed ||
+          !identical(_internalController.peek(), ctrl)) {
+        return ctrl;
+      }
+    }
+    _bindController(ctrl);
     return ctrl;
   }
 
   void _preemptAutoSession() {
-    _wantsPlayback = false;
-    _showingVideo = false;
     _unbindControllerEffects();
-    final ctrl = _internalController;
-    _internalController = null;
+    final ctrl = _internalController.peek();
     if (identical(_activeAutoSessionOwner, this)) {
       _activeAutoSessionOwner = null;
+    }
+    if (!_internalController.disposed) {
+      batch(() {
+        _wantsPlayback.value = false;
+        _showingVideo.value = false;
+        _internalController.value = null;
+      });
     }
     if (ctrl != null) {
       unawaited(ctrl.dispose());
     }
-    if (mounted) {
-      setState(() {});
-    }
   }
 
   void _releaseInternalController() {
-    final ctrl = _internalController;
-    _internalController = null;
+    final ctrl = _internalController.peek();
+    if (!_internalController.disposed) {
+      _internalController.value = null;
+    }
     if (identical(_activeAutoSessionOwner, this)) {
       _activeAutoSessionOwner = null;
     }
@@ -496,8 +545,15 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
   }
 
   Future<void> _startPlayback() async {
-    final bundle = _bundle;
-    if (bundle == null || !mounted) return;
+    if (!mounted ||
+        _bundle.disposed ||
+        _wantsPlayback.disposed ||
+        _showingVideo.disposed ||
+        _resolveError.disposed) {
+      return;
+    }
+    final bundle = _bundle.peek();
+    if (bundle == null) return;
     // Failed resolve with empty motion URL — keep still, do not open native video.
     if (bundle.nativeVideoUrl.isEmpty) {
       return;
@@ -512,57 +568,59 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
 
     // Still-container HEIC: animate the Flutter cover only. Never mount CorePlayer
     // / fade the still (that is what produced the fullscreen black stage).
-    if (_isStillContainer) {
+    if (_isStillContainerBundle(bundle)) {
       _stillMotionTimer?.cancel();
-      setState(() {
-        _wantsPlayback = true;
-        _showingVideo = false;
-        _resolveError = null;
+      batch(() {
+        _wantsPlayback.value = true;
+        _showingVideo.value = false;
+        _resolveError.value = null;
       });
       widget.onPlaybackStart?.call();
       if (widget.playMode == LivePhotoPlayMode.loop) {
         return;
       }
       if (widget.playMode == LivePhotoPlayMode.longPress) {
-        // Released via gesture onLongPressEnd / onPanEnd.
+        // Released via gesture onLongPressEnd / onLongPressCancel.
         return;
       }
       _stillMotionTimer = Timer(const Duration(milliseconds: 2800), () {
-        if (!mounted || !_wantsPlayback) return;
+        if (!mounted || _wantsPlayback.disposed || !_wantsPlayback.peek()) return;
         _stopPlayback(resetToStill: true);
       });
       return;
     }
 
-    setState(() {
-      _wantsPlayback = true;
-      _resolveError = null;
+    batch(() {
+      _wantsPlayback.value = true;
+      _resolveError.value = null;
     });
 
     try {
       final ctrl = await _ensureControllerReady();
-      if (!mounted || !_wantsPlayback) return;
+      if (!_canContinuePlaybackWith(ctrl)) return;
 
       await ctrl.setAspectRatioMode(_mapBoxFitToAspectRatioMode(widget.fit));
-      await ctrl.setMuted(_isMuted);
+      if (!_canContinuePlaybackWith(ctrl)) return;
+      await ctrl.setMuted(_isMuted.peek());
+      if (!_canContinuePlaybackWith(ctrl)) return;
       ctrl.setLooping(widget.playMode == LivePhotoPlayMode.loop);
 
       if (ctrl.currentUrl.value == widget.source.identity &&
           ctrl.playState.value != PlayState.idle &&
           ctrl.playState.value != PlayState.error) {
         await ctrl.seek(Duration.zero);
-        if (!mounted || !_wantsPlayback) return;
+        if (!_canContinuePlaybackWith(ctrl)) return;
         await ctrl.play();
       } else {
         await ctrl.playLivePhoto(widget.source, loop: widget.playMode == LivePhotoPlayMode.loop);
       }
-    } catch (e) {
-      if (!mounted) return;
+    } catch (_) {
+      if (!mounted || _wantsPlayback.disposed || _showingVideo.disposed) return;
       // Soft-fail back to the still — do not sticky a FormatException banner over
       // valid HEIC Live Photo assets when native open fails.
-      setState(() {
-        _wantsPlayback = false;
-        _showingVideo = false;
+      batch(() {
+        _wantsPlayback.value = false;
+        _showingVideo.value = false;
       });
       widget.onPlaybackComplete?.call();
     }
@@ -571,38 +629,41 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
   Future<void> _stopPlayback({bool resetToStill = true}) async {
     _stillMotionTimer?.cancel();
     _stillMotionTimer = null;
-    final wasShowing = _showingVideo || _wantsPlayback;
+    if (_showingVideo.disposed || _wantsPlayback.disposed) return;
+    final wasShowing = _showingVideo.peek() || _wantsPlayback.peek();
     if (resetToStill && mounted) {
-      setState(() {
-        _wantsPlayback = false;
-        _showingVideo = false;
+      batch(() {
+        _wantsPlayback.value = false;
+        _showingVideo.value = false;
       });
     } else {
-      _wantsPlayback = false;
-      _showingVideo = false;
+      batch(() {
+        _wantsPlayback.value = false;
+        _showingVideo.value = false;
+      });
     }
-    final ctrl = _activeController;
+    final ctrl = _activeControllerPeek;
     if (ctrl != null) {
       try {
         await ctrl.pause();
       } catch (_) {}
     }
-    if (wasShowing) {
+    if (wasShowing && mounted) {
       widget.onPlaybackComplete?.call();
     }
   }
 
   Future<void> _toggleMute() async {
-    final next = !_isMuted;
-    setState(() => _isMuted = next);
-    final ctrl = _activeController;
+    final next = !_isMuted.peek();
+    _isMuted.value = next;
+    final ctrl = _activeControllerPeek;
     if (ctrl != null) {
       await ctrl.setMuted(next);
     }
   }
 
   void _handleBadgeOrTapTrigger() {
-    if (_wantsPlayback || _showingVideo) {
+    if (_wantsPlayback.peek() || _showingVideo.peek()) {
       if (widget.playMode != LivePhotoPlayMode.loop) {
         _stopPlayback(resetToStill: true);
         return;
@@ -623,8 +684,17 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
   Widget build(BuildContext context) {
     final effectiveTheme = widget.theme ?? VideoPlayerTheme.of(context);
     final bg = widget.backgroundColor ?? effectiveTheme.backgroundColor;
-    final ctrl = _activeController;
-    final scale = (widget.enableScaleEffect && (_showingVideo || _wantsPlayback))
+
+    final bundle = _bundle.value;
+    final resolveError = _resolveError.value;
+    final resolving = _resolving.value;
+    final wantsPlayback = _wantsPlayback.value;
+    final showingVideo = _showingVideo.value;
+    final isMuted = _isMuted.value;
+    final ctrl = widget.controller ?? _internalController.value;
+    final isStillContainer = _isStillContainerBundle(bundle);
+
+    final scale = (widget.enableScaleEffect && (showingVideo || wantsPlayback))
         ? widget.activeScale
         : 1.0;
     final enableBadgeHover =
@@ -636,7 +706,7 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
     // ancestor applies Opacity, Transform/Scale, or ClipRRect. Keep [CorePlayer]
     // free of those effects; animate/clip only the Flutter still cover on top.
     Widget stillCover = LivePhotoStillView(
-      bundle: _bundle,
+      bundle: bundle,
       fallbackImageSource: _initialImageSource,
       fit: widget.fit,
       placeholderBuilder: widget.placeholderBuilder,
@@ -646,23 +716,23 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
     }
 
     Widget content;
-    final errorBanner = _resolveError == null
+    final errorBanner = resolveError == null
         ? null
         : (widget.errorBuilder != null
-              ? widget.errorBuilder!(context, _resolveError)
+              ? widget.errorBuilder!(context, resolveError)
               : ColoredBox(
                   color: Colors.black54,
                   child: Padding(
                     padding: const EdgeInsets.all(12),
                     child: Text(
-                      _resolveError!,
+                      resolveError,
                       style: TextStyle(color: effectiveTheme.foregroundColor, fontSize: 12),
                       textAlign: TextAlign.center,
                     ),
                   ),
                 ));
 
-    if (_resolveError != null && _bundle == null && ctrl == null) {
+    if (resolveError != null && bundle == null && ctrl == null) {
       // Keep the still fallback (Apple HEIC) under the error — never an empty black stage.
       content = ColoredBox(
         color: bg,
@@ -687,9 +757,9 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
             // Mount only while playback is requested/visible so an idle/failed
             // controller cannot paint a black platform/texture stage under the still.
             if (ctrl != null &&
-                (_wantsPlayback || _showingVideo) &&
-                _resolveError == null &&
-                !_isStillContainer)
+                (wantsPlayback || showingVideo) &&
+                resolveError == null &&
+                !isStillContainer)
               Positioned.fill(
                 key: const ValueKey<String>('live_photo_video_surface'),
                 child: IgnorePointer(
@@ -706,7 +776,7 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
               child: IgnorePointer(
                 child: AnimatedOpacity(
                   key: const ValueKey<String>('live_photo_still_opacity'),
-                  opacity: (_showingVideo && !_isStillContainer) ? 0.0 : 1.0,
+                  opacity: (showingVideo && !isStillContainer) ? 0.0 : 1.0,
                   duration: widget.crossfadeDuration,
                   curve: Curves.easeInOut,
                   child: AnimatedScale(
@@ -767,13 +837,13 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer> {
                   child: Align(
                     alignment: widget.badgePosition.alignment,
                     child: widget.badgeBuilder != null
-                        ? widget.badgeBuilder!(context, _showingVideo, _isMuted)
+                        ? widget.badgeBuilder!(context, showingVideo, isMuted)
                         : LivePhotoBadge(
                             label: widget.badgeLabel,
-                            isPlaying: _showingVideo,
-                            isLoading: _resolving || (_wantsPlayback && !_showingVideo),
+                            isPlaying: showingVideo,
+                            isLoading: resolving || (wantsPlayback && !showingVideo),
                             showMuteButton: widget.showMuteButton,
-                            isMuted: _isMuted,
+                            isMuted: isMuted,
                             onTap: _handleBadgeOrTapTrigger,
                             onHoverStart: enableBadgeHover ? _startPlayback : null,
                             onHoverEnd: enableBadgeHover

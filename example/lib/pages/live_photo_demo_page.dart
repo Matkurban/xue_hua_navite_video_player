@@ -6,6 +6,8 @@ import 'package:xue_hua_navite_video_player_example/pages/live_photo_fullscreen_
 import 'package:xue_hua_navite_video_player_example/widgets/design_style_selector.dart';
 
 /// 动态照片画廊中解析就绪的条目元数据。
+///
+/// Resolved item metadata in the Live Photo / Motion Photo demo gallery.
 class ResolvedGalleryLivePhoto {
   final String title;
   final String assetPath;
@@ -21,7 +23,9 @@ class ResolvedGalleryLivePhoto {
 }
 
 /// 动态照片（Live Photo / Motion Photo）画廊演示页面。
-class LivePhotoDemoPage extends StatefulWidget {
+///
+/// Live Photo / Motion Photo interactive gallery demo page.
+class LivePhotoDemoPage extends SignalStatefulWidget {
   const LivePhotoDemoPage({super.key});
 
   @override
@@ -29,15 +33,27 @@ class LivePhotoDemoPage extends StatefulWidget {
 }
 
 class _LivePhotoDemoPageState extends State<LivePhotoDemoPage> {
-  LivePhotoPlayMode _playMode = LivePhotoPlayMode.longPress;
-  int _selectedIndex = 0;
-  List<ResolvedGalleryLivePhoto> _items = const <ResolvedGalleryLivePhoto>[];
-  bool _loading = true;
+  final FlutterSignal<LivePhotoPlayMode> _playMode = signal<LivePhotoPlayMode>(
+    LivePhotoPlayMode.longPress,
+  );
+  final FlutterSignal<int> _selectedIndex = signal<int>(0);
+  final FlutterSignal<List<ResolvedGalleryLivePhoto>> _items =
+      signal<List<ResolvedGalleryLivePhoto>>(const <ResolvedGalleryLivePhoto>[]);
+  final FlutterSignal<bool> _loading = signal<bool>(true);
 
   @override
   void initState() {
     super.initState();
     _loadLivePhotos();
+  }
+
+  @override
+  void dispose() {
+    _playMode.dispose();
+    _selectedIndex.dispose();
+    _items.dispose();
+    _loading.dispose();
+    super.dispose();
   }
 
   Future<void> _loadLivePhotos() async {
@@ -46,15 +62,11 @@ class _LivePhotoDemoPageState extends State<LivePhotoDemoPage> {
     for (var i = 0; i < onlineLivePhotoUrls.length; i++) {
       final url = onlineLivePhotoUrls[i];
       final fileName = url.split('/').last;
-      final fallbackAsset = i < bundledLivePhotoAssets.length
-          ? bundledLivePhotoAssets[i]
-          : null;
+      final fallbackAsset = i < bundledLivePhotoAssets.length ? bundledLivePhotoAssets[i] : null;
 
       LivePhotoBundle? probed;
       try {
-        probed = await XueHuaNaviteVideoPlayer.instance.extractLivePhoto(
-          VideoSource.network(url),
-        );
+        probed = await XueHuaNaviteVideoPlayer.instance.extractLivePhoto(VideoSource.network(url));
       } catch (e) {
         debugPrint('Online live photo probe error for $url: $e');
       }
@@ -78,26 +90,38 @@ class _LivePhotoDemoPageState extends State<LivePhotoDemoPage> {
     }
 
     if (!mounted) return;
-    setState(() {
-      _items = resolved;
-      _loading = false;
+    batch(() {
+      _items.value = List<ResolvedGalleryLivePhoto>.unmodifiable(resolved);
+      _loading.value = false;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final current = _items.isNotEmpty ? _items[_selectedIndex] : null;
+    final loading = _loading.value;
+    final items = _items.value;
+    final selectedIndex = _selectedIndex.value;
+    final playMode = _playMode.value;
+    final current = (items.isNotEmpty && selectedIndex >= 0 && selectedIndex < items.length)
+        ? items[selectedIndex]
+        : null;
 
     return Scaffold(
       key: const ValueKey<String>('live_photo_demo_page'),
       appBar: AppBar(title: const Text('Live Photo · 动态照片')),
-      body: _loading || current == null
+      body: loading || current == null
           ? const Center(child: CircularProgressIndicator())
           : LayoutBuilder(
               builder: (context, constraints) {
                 final useSplit = constraints.maxWidth >= 720;
-                final stage = _buildLivePhotoStage(context, current);
-                final sidebar = _buildLivePhotoSidebar(context, current);
+                final stage = _buildLivePhotoStage(context, current, playMode);
+                final sidebar = _buildLivePhotoSidebar(
+                  context,
+                  current,
+                  items,
+                  selectedIndex,
+                  playMode,
+                );
                 if (useSplit) {
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -123,6 +147,7 @@ class _LivePhotoDemoPageState extends State<LivePhotoDemoPage> {
   Widget _buildLivePhotoStage(
     BuildContext context,
     ResolvedGalleryLivePhoto current,
+    LivePhotoPlayMode playMode,
   ) {
     return ColoredBox(
       color: Colors.black,
@@ -132,19 +157,15 @@ class _LivePhotoDemoPageState extends State<LivePhotoDemoPage> {
           builder: (context, constraints) {
             final width = constraints.maxWidth;
             final height = constraints.maxHeight;
-            final aspectRatio = (width > 0 && height > 0)
-                ? width / height
-                : 3 / 4;
+            final aspectRatio = (width > 0 && height > 0) ? width / height : 3 / 4;
             return Stack(
               fit: StackFit.expand,
               children: <Widget>[
                 Center(
                   child: LivePhotoPlayer(
-                    key: ValueKey<String>(
-                      'demo_live_photo_${current.assetPath}',
-                    ),
+                    key: ValueKey<String>('demo_live_photo_${current.assetPath}'),
                     source: current.source,
-                    playMode: _playMode,
+                    playMode: playMode,
                     aspectRatio: aspectRatio,
                     fit: BoxFit.cover,
                     borderRadius: BorderRadius.circular(16),
@@ -158,9 +179,7 @@ class _LivePhotoDemoPageState extends State<LivePhotoDemoPage> {
                     color: Colors.black54,
                     borderRadius: BorderRadius.circular(20),
                     child: IconButton(
-                      key: const ValueKey<String>(
-                        'live_photo_fullscreen_button',
-                      ),
+                      key: const ValueKey<String>('live_photo_fullscreen_button'),
                       tooltip: '全屏查看',
                       icon: const Icon(Icons.fullscreen, color: Colors.white),
                       onPressed: () {
@@ -168,7 +187,7 @@ class _LivePhotoDemoPageState extends State<LivePhotoDemoPage> {
                           MaterialPageRoute<void>(
                             builder: (_) => LivePhotoFullscreenPage(
                               source: current.source,
-                              playMode: _playMode,
+                              playMode: playMode,
                               title: current.title,
                             ),
                           ),
@@ -188,6 +207,9 @@ class _LivePhotoDemoPageState extends State<LivePhotoDemoPage> {
   Widget _buildLivePhotoSidebar(
     BuildContext context,
     ResolvedGalleryLivePhoto current,
+    List<ResolvedGalleryLivePhoto> items,
+    int selectedIndex,
+    LivePhotoPlayMode playMode,
   ) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
@@ -199,7 +221,7 @@ class _LivePhotoDemoPageState extends State<LivePhotoDemoPage> {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: CupertinoSlidingSegmentedControl<LivePhotoPlayMode>(
-              groupValue: _playMode,
+              groupValue: playMode,
               children: const <LivePhotoPlayMode, Widget>{
                 LivePhotoPlayMode.longPress: Padding(
                   key: ValueKey<String>('live_photo_mode_long_press'),
@@ -229,7 +251,7 @@ class _LivePhotoDemoPageState extends State<LivePhotoDemoPage> {
               },
               onValueChanged: (mode) {
                 if (mode != null) {
-                  setState(() => _playMode = mode);
+                  _playMode.value = mode;
                 }
               },
             ),
@@ -264,38 +286,27 @@ class _LivePhotoDemoPageState extends State<LivePhotoDemoPage> {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          Text(
-            '选择动态照片 (${_items.length})',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
+          Text('选择动态照片 (${items.length})', style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
           Expanded(
             child: ListView.builder(
               padding: const EdgeInsets.only(bottom: 12),
-              itemCount: _items.length,
+              itemCount: items.length,
               itemBuilder: (context, i) {
                 return Card(
                   margin: const EdgeInsets.only(bottom: 8),
                   child: ListTile(
                     key: ValueKey<String>('live_photo_item_$i'),
-                    selected: i == _selectedIndex,
+                    selected: i == selectedIndex,
                     dense: true,
                     leading: CircleAvatar(child: Text('${i + 1}')),
-                    title: Text(
-                      _items[i].title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      _items[i].subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: i == _selectedIndex
+                    title: Text(items[i].title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(items[i].subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    trailing: i == selectedIndex
                         ? const Icon(Icons.check_circle_rounded)
                         : const Icon(Icons.play_circle_outline_rounded),
                     onTap: () {
-                      setState(() => _selectedIndex = i);
+                      _selectedIndex.value = i;
                     },
                   ),
                 );

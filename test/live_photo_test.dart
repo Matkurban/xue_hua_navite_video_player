@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:signals_flutter/signals_flutter.dart';
 import 'package:xue_hua_navite_video_player/src/bridge/video_player_host_bridge.dart';
 import 'package:xue_hua_navite_video_player/src/pigeon/player_api.g.dart';
 import 'package:xue_hua_navite_video_player/src/player/brightness_controller.dart';
@@ -247,21 +246,24 @@ void main() {
       expect(bundle.nativeVideoUrl, Uri.file(movFile.path).toString());
     });
 
-    test('auto-discovers sibling .MOV companion for local .HEIC image with image/heic mimeType', () async {
-      final imgFile = File('${tempDir.path}/IMG_3001.HEIC');
-      final movFile = File('${tempDir.path}/IMG_3001.MOV');
-      await imgFile.writeAsBytes(_kSamplePngBytes, flush: true);
-      await movFile.writeAsBytes(_buildMinimalMp4Bytes(majorBrand: 'qt  '), flush: true);
+    test(
+      'auto-discovers sibling .MOV companion for local .HEIC image with image/heic mimeType',
+      () async {
+        final imgFile = File('${tempDir.path}/IMG_3001.HEIC');
+        final movFile = File('${tempDir.path}/IMG_3001.MOV');
+        await imgFile.writeAsBytes(_kSamplePngBytes, flush: true);
+        await movFile.writeAsBytes(_buildMinimalMp4Bytes(majorBrand: 'qt  '), flush: true);
 
-      final bundle = await XueHuaNaviteVideoPlayer.instance.extractLivePhoto(
-        VideoSource.file(imgFile.path),
-      );
-      expect(bundle, isNotNull);
-      expect(bundle!.metadata.format, LivePhotoFormat.paired);
-      expect(bundle.imageFile?.path, imgFile.path);
-      expect(bundle.imageFile?.mimeType, 'image/heic');
-      expect(bundle.nativeVideoUrl, Uri.file(movFile.path).toString());
-    });
+        final bundle = await XueHuaNaviteVideoPlayer.instance.extractLivePhoto(
+          VideoSource.file(imgFile.path),
+        );
+        expect(bundle, isNotNull);
+        expect(bundle!.metadata.format, LivePhotoFormat.paired);
+        expect(bundle.imageFile?.path, imgFile.path);
+        expect(bundle.imageFile?.mimeType, 'image/heic');
+        expect(bundle.nativeVideoUrl, Uri.file(movFile.path).toString());
+      },
+    );
 
     test('auto-discovers case-insensitive sibling .mov companion', () async {
       final imgFile = File('${tempDir.path}/PhotoLive.JPG');
@@ -827,9 +829,7 @@ class _FakeCoverExtractBridge implements VideoPlayerHostBridge {
   @override
   Future<List<CoverFrameData>> extractCovers(CoverExtractRequest request) async {
     extractCoverCalls++;
-    return <CoverFrameData>[
-      CoverFrameData(path: coverPath, positionMs: 0, brightness: 0.5),
-    ];
+    return <CoverFrameData>[CoverFrameData(path: coverPath, positionMs: 0, brightness: 0.5)];
   }
 
   @override

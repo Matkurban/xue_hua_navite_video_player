@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:xue_hua_navite_video_player/xue_hua_navite_video_player.dart';
 
 /// 动态照片全屏查看沉浸页面。
+///
+/// Immersive fullscreen viewer page for a [LivePhotoSource].
 class LivePhotoFullscreenPage extends StatelessWidget {
   const LivePhotoFullscreenPage({
     super.key,
@@ -34,13 +36,9 @@ class LivePhotoFullscreenPage extends StatelessWidget {
       body: SafeArea(
         child: Center(
           child: LivePhotoPlayer(
-            key: ValueKey<String>(
-              'demo_live_photo_fullscreen_${source.identity}',
-            ),
+            key: ValueKey<String>('demo_live_photo_fullscreen_${source.identity}'),
             source: source,
-            playMode: playMode == LivePhotoPlayMode.longPress
-                ? LivePhotoPlayMode.tap
-                : playMode,
+            playMode: playMode == LivePhotoPlayMode.longPress ? LivePhotoPlayMode.tap : playMode,
             fit: BoxFit.contain,
             badgeLabel: '实况',
           ),

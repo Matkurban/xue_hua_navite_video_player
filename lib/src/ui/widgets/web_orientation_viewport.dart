@@ -15,7 +15,7 @@ import '../../pigeon/orientation_api.g.dart';
 ///
 /// CSS transform fallback fullscreen viewport for iOS Safari where
 /// `screen.orientation.lock()` is unsupported. Pass-through on all other platforms.
-class WebOrientationViewport extends StatelessWidget {
+class WebOrientationViewport extends SignalWidget {
   /// 创建 [WebOrientationViewport]。
   ///
   /// Creates a [WebOrientationViewport] bound to [controller].
@@ -49,62 +49,57 @@ class WebOrientationViewport extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SignalBuilder(
-      builder: (BuildContext context) {
-        final bool useFallback =
-            controller.usesCssFallbackRotation && controller.isFullscreen.value;
-        final DevicePhysicalOrientation orientation = controller.currentOrientation.value;
-        final bool isRotatedLandscape =
-            useFallback &&
-            (orientation == DevicePhysicalOrientation.landscapeLeft ||
-                orientation == DevicePhysicalOrientation.landscapeRight);
+    final bool useFallback = controller.usesCssFallbackRotation && controller.isFullscreen.value;
+    final DevicePhysicalOrientation orientation = controller.currentOrientation.value;
+    final bool isRotatedLandscape =
+        useFallback &&
+        (orientation == DevicePhysicalOrientation.landscapeLeft ||
+            orientation == DevicePhysicalOrientation.landscapeRight);
 
-        if (!isRotatedLandscape) {
-          return child;
-        }
+    if (!isRotatedLandscape) {
+      return child;
+    }
 
-        final double targetTurns = orientation == DevicePhysicalOrientation.landscapeLeft
-            ? 0.25
-            : -0.25;
-        final double targetAngle = targetTurns * 2.0 * math.pi;
+    final double targetTurns = orientation == DevicePhysicalOrientation.landscapeLeft
+        ? 0.25
+        : -0.25;
+    final double targetAngle = targetTurns * 2.0 * math.pi;
 
-        return LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            final Size mediaSize = MediaQuery.sizeOf(context);
-            final double viewportW = constraints.hasBoundedWidth
-                ? constraints.maxWidth
-                : mediaSize.width;
-            final double viewportH = constraints.hasBoundedHeight
-                ? constraints.maxHeight
-                : mediaSize.height;
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final Size mediaSize = MediaQuery.sizeOf(context);
+        final double viewportW = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : mediaSize.width;
+        final double viewportH = constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : mediaSize.height;
 
-            return SizedBox(
-              width: viewportW,
-              height: viewportH,
-              child: ClipRect(
-                child: Center(
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween<double>(end: targetAngle),
-                    duration: animationDuration,
-                    curve: animationCurve,
-                    builder: (BuildContext context, double angle, Widget? innerChild) {
-                      return Transform.rotate(
-                        angle: angle,
-                        child: OverflowBox(
-                          minWidth: viewportH,
-                          maxWidth: viewportH,
-                          minHeight: viewportW,
-                          maxHeight: viewportW,
-                          child: SizedBox(width: viewportH, height: viewportW, child: innerChild),
-                        ),
-                      );
-                    },
-                    child: child,
-                  ),
-                ),
+        return SizedBox(
+          width: viewportW,
+          height: viewportH,
+          child: ClipRect(
+            child: Center(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(end: targetAngle),
+                duration: animationDuration,
+                curve: animationCurve,
+                builder: (BuildContext context, double angle, Widget? innerChild) {
+                  return Transform.rotate(
+                    angle: angle,
+                    child: OverflowBox(
+                      minWidth: viewportH,
+                      maxWidth: viewportH,
+                      minHeight: viewportW,
+                      maxHeight: viewportW,
+                      child: SizedBox(width: viewportH, height: viewportW, child: innerChild),
+                    ),
+                  );
+                },
+                child: child,
               ),
-            );
-          },
+            ),
+          ),
         );
       },
     );

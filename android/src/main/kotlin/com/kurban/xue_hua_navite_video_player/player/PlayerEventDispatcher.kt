@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -53,7 +54,10 @@ internal class PlayerEventDispatcher {
             }
         }
 
-        val pQueue = Channel<CacheProgressData>(Channel.UNLIMITED)
+        val pQueue = Channel<CacheProgressData>(
+            capacity = 32,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
         progressQueue = pQueue
         progressConsumerJob = scope.launch {
             for (progress in pQueue) {

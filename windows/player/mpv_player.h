@@ -5,6 +5,7 @@
 #include <mpv/render.h>
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -30,7 +31,8 @@ struct CoverFrame {
 ///
 /// Shared `libmpv` software-rendering playback and media probing engine for Windows
 /// and Linux, supporting custom HTTP headers (`http-header-fields` / `user-agent`),
-/// rotation workaround via `vf` filters, frame snapshots, duration probing, and cover extraction.
+/// 100ms (10Hz) position throttling, rotation workaround via `vf` filters, frame
+/// snapshots, duration probing, and cover extraction.
 class MpvPlayer {
  public:
   /// 播放位置回调类型（毫秒）。Position callback type in milliseconds.
@@ -251,6 +253,10 @@ class MpvPlayer {
   void HandleMpvEvent(mpv_event* ev);
   bool PerformRender(uint32_t w, uint32_t h);
   void EmitBuffering();
+  void ResetProgressThrottle(bool reset_buffered = true);
+  void MaybeEmitPosition(int64_t pos_ms, bool force);
+  void EmitCurrentPositionForced();
+  void MaybeEmitBuffered(int64_t buffered_ms, bool force);
 
   mpv_handle* mpv_ = nullptr;
   mpv_render_context* render_ctx_ = nullptr;
@@ -272,6 +278,14 @@ class MpvPlayer {
   std::atomic<bool> seeking_{false};
   std::atomic<bool> cache_paused_{false};
   std::atomic<bool> eof_emitted_{false};
+
+  std::mutex throttle_mutex_;
+  bool has_emitted_position_ = false;
+  int64_t last_emitted_position_ms_ = 0;
+  std::chrono::steady_clock::time_point last_position_emit_time_{};
+  bool has_emitted_buffered_ = false;
+  int64_t last_emitted_buffered_ms_ = -1;
+  std::chrono::steady_clock::time_point last_buffered_emit_time_{};
 
   PositionCb on_position_;
   BufferedCb on_buffered_;

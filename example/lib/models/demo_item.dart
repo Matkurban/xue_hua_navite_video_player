@@ -30,10 +30,7 @@ const List<DemoItem> networkDemoPlaylist = <DemoItem>[
     'Demo3',
     'https://raw.githubusercontent.com/chthomos/video-media-samples/master/big-buck-bunny-1080p-30sec.mp4',
   ),
-  DemoItem(
-    'Demo4',
-    'https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4',
-  ),
+  DemoItem('Demo4', 'https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4'),
   DemoItem(
     'GitHub · 480p SD (854x480 · Big Buck Bunny)',
     'https://raw.githubusercontent.com/chthomos/video-media-samples/master/big-buck-bunny-480p-30sec.mp4',
@@ -50,8 +47,7 @@ const List<DemoItem> networkDemoPlaylist = <DemoItem>[
 
 /// 判断给定的 URL 是否为本地文件源。
 bool isLocalSource(String url) {
-  return url.startsWith('file:') ||
-      (!url.contains('://') && !url.startsWith('http'));
+  return url.startsWith('file:') || (!url.contains('://') && !url.startsWith('http'));
 }
 
 /// 格式化字节数大小显示。

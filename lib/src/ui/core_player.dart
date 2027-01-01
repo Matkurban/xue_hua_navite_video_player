@@ -61,7 +61,7 @@ class CorePlayer extends SignalWidget {
 
   @override
   Widget build(BuildContext context) {
-    final FlutterSignal<PlayState> state = controller.playState;
+    final FlutterReadonlySignal<PlayState> state = controller.playState;
     final buffering = controller.isBuffering;
     final liveBundle = controller.livePhotoBundle.value;
     final aspectMode = controller.aspectRatioMode.value;

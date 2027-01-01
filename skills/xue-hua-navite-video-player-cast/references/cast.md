@@ -23,10 +23,10 @@ enum CastState { unavailable, notConnected, connecting, connected, disconnecting
 ## Controller
 
 ```dart
-FlutterSignal<CastState> get castState;       // unavailable
-FlutterSignal<String?> get castDeviceName;    // null
-FlutterComputed<bool> get isCastSupported;    // castState != unavailable
-FlutterComputed<bool> get isCasting;          // connecting || connected
+FlutterReadonlySignal<CastState> get castState;    // unavailable
+FlutterReadonlySignal<String?> get castDeviceName; // null
+FlutterReadonlySignal<bool> get isCastSupported;   // castState != unavailable
+FlutterReadonlySignal<bool> get isCasting;         // connecting || connected
 
 Future<void> showCastPicker();
 Future<void> stopCasting();

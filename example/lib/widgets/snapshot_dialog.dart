@@ -23,11 +23,7 @@ class SnapshotDialog extends StatelessWidget {
               child: NaviteFileImage(file: file),
             ),
             const SizedBox(height: 8),
-            SelectableText(
-              file.path,
-              style: Theme.of(context).textTheme.bodySmall,
-              maxLines: 2,
-            ),
+            SelectableText(file.path, style: Theme.of(context).textTheme.bodySmall, maxLines: 2),
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,

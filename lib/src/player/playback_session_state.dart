@@ -14,6 +14,13 @@ import '../data/models/navite_file.dart';
 /// Holds all reactive [FlutterSignal] and [FlutterComputed] properties for a
 /// `PlaybackSession`.
 class PlaybackSessionState {
+  bool _disposed = false;
+
+  /// 当前状态容器是否已被销毁。
+  ///
+  /// Whether this state container has been disposed.
+  bool get isDisposed => _disposed;
+
   /// 当前高层播放状态（空闲 / 加载中 / 播放中 / 暂停 / 停止 / 播完 / 错误）。
   ///
   /// High-level playback state.
@@ -179,20 +186,22 @@ class PlaybackSessionState {
     return playState.value == PlayState.playing;
   });
 
-  /// 当前已播放进度比例（`position / duration`，总时长为 0 时返回 `0.0`）。
+  /// 当前已播放进度比例（`position / duration`，裁剪至 `0.0..1.0`，总时长 `<= 0` 时返回 `0.0`）。
   ///
-  /// Playback progress fraction (`0.0` when duration is zero).
+  /// Playback progress fraction clamped to `0.0..1.0` (`0.0` when duration is `<= 0`).
   late final FlutterComputed<double> progressPercent = computed(() {
-    if (duration.value.inMilliseconds == 0) return 0.0;
-    return position.value.inMilliseconds / duration.value.inMilliseconds;
+    final totalMs = duration.value.inMilliseconds;
+    if (totalMs <= 0) return 0.0;
+    return (position.value.inMilliseconds / totalMs).clamp(0.0, 1.0);
   });
 
   /// 当前已缓冲进度比例（裁剪至 `0.0..1.0`，供双层缓冲进度条渲染）。
   ///
   /// Buffered progress fraction clamped to `0.0..1.0`.
   late final FlutterComputed<double> bufferedPercent = computed(() {
-    if (duration.value.inMilliseconds <= 0) return 0.0;
-    return (bufferedPosition.value.inMilliseconds / duration.value.inMilliseconds).clamp(0.0, 1.0);
+    final totalMs = duration.value.inMilliseconds;
+    if (totalMs <= 0) return 0.0;
+    return (bufferedPosition.value.inMilliseconds / totalMs).clamp(0.0, 1.0);
   });
 
   /// 当前平台与运行环境是否支持无线投屏。
@@ -215,6 +224,7 @@ class PlaybackSessionState {
   /// Resets media-specific signals in a single batch while preserving session
   /// settings (`volume`, `speed`, `muted`, `isLooping`, `aspectRatioMode`, `castState`).
   void resetMediaSignals() {
+    if (_disposed) return;
     batch(() {
       playState.value = PlayState.idle;
       position.value = Duration.zero;
@@ -228,5 +238,49 @@ class PlaybackSessionState {
       rotationDegrees.value = 0;
       livePhotoBundle.value = null;
     });
+  }
+
+  /// 依次销毁所有派生 [FlutterComputed] 与基础 [FlutterSignal]，释放全部响应式订阅。
+  ///
+  /// Disposes all derived [FlutterComputed] instances first, followed by all
+  /// underlying [FlutterSignal] instances to release reactive subscriptions cleanly.
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+
+    isLivePhoto.dispose();
+    livePhotoMetadata.dispose();
+    livePhotoStillImage.dispose();
+    videoAspectRatio.dispose();
+    isVideo.dispose();
+    isAudio.dispose();
+    isPlaying.dispose();
+    progressPercent.dispose();
+    bufferedPercent.dispose();
+    isCastSupported.dispose();
+    isCasting.dispose();
+
+    playState.dispose();
+    position.dispose();
+    bufferedPosition.dispose();
+    duration.dispose();
+    volume.dispose();
+    speed.dispose();
+    isBuffering.dispose();
+    errorMessage.dispose();
+    currentUrl.dispose();
+    mimeType.dispose();
+    videoSize.dispose();
+    rotationDegrees.dispose();
+    muted.dispose();
+    isLooping.dispose();
+    skipSecondType.dispose();
+    aspectRatioMode.dispose();
+    isFullscreen.dispose();
+    isLocked.dispose();
+    brightness.dispose();
+    castState.dispose();
+    castDeviceName.dispose();
+    livePhotoBundle.dispose();
   }
 }

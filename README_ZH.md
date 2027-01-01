@@ -142,7 +142,7 @@ XueHuaNaviteVideoPlayer.instance
 
 ```yaml
 dependencies:
-  xue_hua_navite_video_player: ^3.1.0
+  xue_hua_navite_video_player: ^3.2.0
 ```
 
 然后执行：
@@ -157,7 +157,7 @@ flutter pub get
 import 'package:xue_hua_navite_video_player/xue_hua_navite_video_player.dart';
 ```
 
-公开导出主要包括：`VideoSource`、`VideoCacheConfig`、`VideoCacheState`、`VideoCacheStatus`、`VideoCacheProgress`、`VideoPlayerController`、`VideoPlayer`、`CorePlayer`、`LivePhotoPlayer`、`LivePhotoSource`、`VideoPlayerTheme`、`PlayState`、`CastState`、`AspectRatioMode`、`SkipSecondType`、`FullscreenGestureSideMapping`、`PlayerLockButtonPosition`、`PlayerHudKind`、`PlayerGestureHudContext`、`PlayerGestureHud`、`PlayerLockButton`、`VideoCoverFrame`、`NaviteFile`、`XueHuaNaviteVideoPlayer`、`PlayerScrubberSlider`、`VideoPlayerSlotContext`。
+公开导出主要包括：`VideoSource`、`VideoCacheConfig`、`VideoCacheState`、`VideoCacheStatus`、`VideoCacheProgress`、`VideoPlayerController`、`PlayerOrientationController`、`VideoPlayer`、`CorePlayer`、`LivePhotoPlayer`、`LivePhotoSource`、`VideoPlayerTheme`、`PlayState`、`CastState`、`AspectRatioMode`、`SkipSecondType`、`FullscreenGestureSideMapping`、`PlayerLockButtonPosition`、`PlayerHudKind`、`PlayerGestureHudContext`、`PlayerGestureHud`、`PlayerLockButton`、`VideoCoverFrame`、`NaviteFile`、`XueHuaNaviteVideoPlayer`、`PlayerScrubberSlider`、`VideoPlayerSlotContext`，以及通过精确 `show` 子句开箱即用重导出的 `signals_flutter` 7.1.0 核心能力（`FlutterReadonlySignal`、`FlutterSignal`、`FlutterComputed`、`SignalBuilder`、`SignalWidget`、`SignalStatefulWidget`、`signal`、`computed`、`effect`、`batch`、`untracked` 等，不污染宿主全局基础类型扩展）。
 
 ---
 
@@ -501,38 +501,39 @@ final NaviteFile png = await controller.takeSnapshot();
 final NaviteFile saved = await controller.takeSnapshot(savePath: '/tmp/frame.png');
 ```
 
-### 响应式 Signals
+### 响应式 Signals（只读 `FlutterReadonlySignal<T>`）
 
-控制器通过 Signals 暴露状态，可用 `SignalBuilder` / `effect` / `watch` 等订阅：
+`VideoPlayerController` 与 `PlayerOrientationController` 的全部公开响应式属性统一返回只读 `FlutterReadonlySignal<T>`（六端统一 100ms / 10Hz 原生播放时钟），保证严格单向数据流，并在 `controller.dispose()` 时自动销毁释放，可用 `SignalBuilder` / `SignalWidget` / `effect` 订阅：
 
-| Signal / Computed       | 类型              | 含义                                              |
-| ----------------------- | ----------------- | ------------------------------------------------- |
-| `playState`             | `PlayState`       | 播放状态                                          |
-| `position` / `duration` | `Duration`        | 进度与总时长                                      |
-| `bufferedPosition`      | `Duration`        | 已缓冲到的媒体时间位置（本地/完整缓存命中为总长） |
-| `volume` / `speed`      | `double`          | 音量与倍速                                        |
-| `isBuffering`           | `bool`            | 是否缓冲中                                        |
-| `errorMessage`          | `String?`         | 错误信息                                          |
-| `currentUrl`            | `String?`         | 来源 identity（`url` / `file://…` / `asset://…`） |
-| `mimeType`              | `String?`         | MIME 类型                                         |
-| `videoSize`             | `Size`            | 视频尺寸                                          |
-| `rotationDegrees`       | `int`             | 旋转角度                                          |
-| `videoAspectRatio`      | `double`          | 考虑旋转后的宽高比                                |
-| `isVideo` / `isAudio`   | `bool`            | 根据 mime 推断                                    |
-| `isPlaying`             | `bool`            | 是否正在播放                                      |
-| `progressPercent`       | `double`          | 0.0 – 1.0 播放进度比例                            |
-| `bufferedPercent`       | `double`          | 0.0 – 1.0 已缓冲进度比例（内置进度条双层轨道使用）|
-| `muted`                 | `bool`            | 是否静音                                          |
-| `skipSecondType`        | `SkipSecondType`  | 跳过步进                                          |
-| `aspectRatioMode`       | `AspectRatioMode` | 画面模式                                          |
-| `isFullscreen`          | `bool`            | 是否全屏                                          |
-| `isLocked`              | `bool`            | 全屏控件与方向是否已锁定                          |
-| `brightness`            | `double`          | 屏幕亮度                                          |
-| `textureId`             | `int?`            | Texture 平台的纹理 ID                             |
-| `castState`             | `CastState`       | 投屏状态，初始为 `unavailable`                    |
-| `castDeviceName`        | `String?`         | 连接中或已连接时的远端设备名                      |
-| `isCastSupported`       | `bool`            | `castState != unavailable`                        |
-| `isCasting`             | `bool`            | `connecting` 或 `connected`                       |
+| 只读 Signal             | 值类型             | 含义                                                       |
+| ----------------------- | ------------------ | ---------------------------------------------------------- |
+| `playState`             | `PlayState`        | 播放状态                                                   |
+| `position` / `duration` | `Duration`         | 10Hz 实时播放进度与总时长                                  |
+| `bufferedPosition`      | `Duration`         | 已缓冲到的媒体时间位置（本地/完整缓存命中为总长）          |
+| `volume` / `speed`      | `double`           | 音量与倍速                                                 |
+| `isBuffering`           | `bool`             | 是否缓冲中                                                 |
+| `errorMessage`          | `String?`          | 错误信息                                                   |
+| `currentUrl`            | `String?`          | 来源 identity（`url` / `file://…` / `asset://…`）          |
+| `mimeType`              | `String?`          | MIME 类型                                                  |
+| `videoSize`             | `Size`             | 视频尺寸                                                   |
+| `rotationDegrees`       | `int`              | 旋转角度                                                   |
+| `videoAspectRatio`      | `double`           | 考虑旋转后的宽高比                                         |
+| `isVideo` / `isAudio`   | `bool`             | 根据 mime 推断                                             |
+| `isPlaying`             | `bool`             | 是否正在播放                                               |
+| `progressPercent`       | `double`           | 安全钳制在 `0.0 – 1.0` 的播放进度比例（总长为 0 时为 `0`） |
+| `bufferedPercent`       | `double`           | 安全钳制在 `0.0 – 1.0` 的已缓冲进度比例（双层轨道使用）    |
+| `muted` / `isLooping`   | `bool`             | 是否静音 / 是否循环播放                                    |
+| `skipSecondType`        | `SkipSecondType`   | 跳过步进                                                   |
+| `aspectRatioMode`       | `AspectRatioMode`  | 画面模式                                                   |
+| `isFullscreen`          | `bool`             | 是否全屏                                                   |
+| `isLocked`              | `bool`             | 全屏控件与方向是否已锁定                                   |
+| `brightness`            | `double`           | 屏幕亮度                                                   |
+| `textureId`             | `int?`             | Texture 平台的纹理 ID                                      |
+| `livePhotoBundle`       | `LivePhotoBundle?` | 当前动态照片包（另有 `isLivePhoto`、`livePhotoStillImage`、`livePhotoMetadata`） |
+| `castState`             | `CastState`        | 投屏状态，初始为 `unavailable`                             |
+| `castDeviceName`        | `String?`          | 连接中或已连接时的远端设备名                               |
+| `isCastSupported`       | `bool`             | `castState != unavailable`                                 |
+| `isCasting`             | `bool`             | `connecting` 或 `connected`                                |
 
 ```dart
 SignalBuilder(
@@ -650,7 +651,7 @@ VideoPlayer(
 
 #### 自定义槽位
 
-槽位 builder 会收到 `VideoPlayerSlotContext`：
+槽位 builder 会收到 `VideoPlayerSlotContext`。`VideoPlayer` 已在每个自定义插槽（`topBarBuilder`、`centerControlsBuilder`、`bottomScrubberBuilder`、`castingOverlayBuilder`、`extraOverlayBuilder`、`lockButtonBuilder`）外层自动包裹独立的叶子级 `SignalBuilder`，因此在插槽闭包中直接读取 `slot.controller.position.value` 或 `slot.controller.progressPercent.value` 即可获得自动、细粒度的响应式刷新：
 
 ```dart
 class VideoPlayerSlotContext {
@@ -661,25 +662,22 @@ class VideoPlayerSlotContext {
 }
 ```
 
-示例：替换底部进度条区域（`PlayerScrubberSlider` **没有** `controller` 参数，需要传入 0.0–1.0 的 `value`，在 `onChangeEnd` 里 `seek`）：
+示例：替换底部进度条区域（`PlayerScrubberSlider` **没有** `controller` 参数，直接绑定 `slot.controller.progressPercent.value`，在 `onChangeEnd` 里 `seek`）：
 
 ```dart
 VideoPlayer(
   controller: controller,
   bottomScrubberBuilder: (context, slot) {
-    return SignalBuilder(
-      builder: (context) {
-        final d = slot.controller.duration.value.inMilliseconds;
-        final p = slot.controller.position.value.inMilliseconds;
-        final v = d == 0 ? 0.0 : p / d;
-        return PlayerScrubberSlider(
-          value: v.clamp(0.0, 1.0),
-          onChangeEnd: (value) {
-            slot.controller.seek(Duration(milliseconds: (d * value).round()));
-            slot.showControls();
-          },
-        );
-      },
+    final d = slot.controller.duration.value.inMilliseconds;
+    return PlayerScrubberSlider(
+      value: slot.controller.progressPercent.value,
+      bufferedValue: slot.controller.bufferedPercent.value,
+      onChangeEnd: d > 0
+          ? (value) {
+              slot.controller.seek(Duration(milliseconds: (d * value).round()));
+              slot.showControls();
+            }
+          : null,
     );
   },
 );

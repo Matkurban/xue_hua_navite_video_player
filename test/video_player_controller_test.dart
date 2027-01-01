@@ -487,110 +487,101 @@ void main() {
       await controller.dispose();
     });
 
-    test(
-      'MimeDetector and openFile detect audio/video MIME types for local paths with special chars and data URIs',
-      () async {
-        expect(MimeDetector.detect('data:text/plain,hello;world'), 'text/plain');
-        expect(MimeDetector.detect('data:audio/wav;base64,AAAA'), 'audio/wav');
-        expect(MimeDetector.detect(r'C:\Music\[MV] 100% Track #1.mp3'), 'audio/mpeg');
-        expect(MimeDetector.detect(r'file://C:\Music\[MV] 100% Track #1.mp3'), 'audio/mpeg');
-        expect(MimeDetector.detect('/Users/demo/Videos/Episode [01] #final.mp4'), 'video/mp4');
-        expect(
-          MimeDetector.detect('file:///Users/demo/Videos/Episode [01] #final.mp4'),
-          'video/mp4',
-        );
+    test('MimeDetector and openFile detect audio/video MIME types for local paths with special chars and data URIs', () async {
+      expect(MimeDetector.detect('data:text/plain,hello;world'), 'text/plain');
+      expect(MimeDetector.detect('data:audio/wav;base64,AAAA'), 'audio/wav');
+      expect(MimeDetector.detect(r'C:\Music\[MV] 100% Track #1.mp3'), 'audio/mpeg');
+      expect(MimeDetector.detect(r'file://C:\Music\[MV] 100% Track #1.mp3'), 'audio/mpeg');
+      expect(MimeDetector.detect('/Users/demo/Videos/Episode [01] #final.mp4'), 'video/mp4');
+      expect(MimeDetector.detect('file:///Users/demo/Videos/Episode [01] #final.mp4'), 'video/mp4');
 
-        final mp3File = File('${tempDir.path}/[Live] 100% Track #1.mp3');
-        final specialMp4File = File('${tempDir.path}/[Clip] 100% Video #1.mp4');
-        await mp3File.writeAsBytes(List<int>.filled(16, 1), flush: true);
-        await specialMp4File.writeAsBytes(List<int>.filled(32, 7), flush: true);
+      final mp3File = File('${tempDir.path}/[Live] 100% Track #1.mp3');
+      final specialMp4File = File('${tempDir.path}/[Clip] 100% Video #1.mp4');
+      await mp3File.writeAsBytes(List<int>.filled(16, 1), flush: true);
+      await specialMp4File.writeAsBytes(List<int>.filled(32, 7), flush: true);
 
-        final castServer = LocalCastHttpServer(
-          bindAddress: InternetAddress.loopbackIPv4,
-          overrideHostIp: '127.0.0.1',
-        );
-        final backend = _FakePlayerBackend();
-        final controller = VideoPlayerController(backend: backend, localCastServer: castServer);
-        await controller.initialize();
+      final castServer = LocalCastHttpServer(
+        bindAddress: InternetAddress.loopbackIPv4,
+        overrideHostIp: '127.0.0.1',
+      );
+      final backend = _FakePlayerBackend();
+      final controller = VideoPlayerController(backend: backend, localCastServer: castServer);
+      await controller.initialize();
 
-        await controller.openFile(mp3File.path);
-        expect(controller.isAudio.value, isTrue);
+      await controller.openFile(mp3File.path);
+      expect(controller.isAudio.value, isTrue);
 
-        await controller.openFile(specialMp4File.path);
-        expect(controller.isAudio.value, isFalse);
-        final castUrl = backend.lastCastUrl;
-        expect(castUrl, isNotNull);
+      await controller.openFile(specialMp4File.path);
+      expect(controller.isAudio.value, isFalse);
+      final castUrl = backend.lastCastUrl;
+      expect(castUrl, isNotNull);
 
-        final HttpOverrides? previousOverrides = HttpOverrides.current;
-        HttpOverrides.global = null;
-        final client = HttpClient();
-        try {
-          final req = await client.getUrl(Uri.parse(castUrl!));
-          final res = await req.close();
-          expect(res.headers.contentType?.mimeType, 'video/mp4');
-          await res.drain<void>();
-        } finally {
-          client.close(force: true);
-          HttpOverrides.global = previousOverrides;
-        }
+      final HttpOverrides? previousOverrides = HttpOverrides.current;
+      HttpOverrides.global = null;
+      final client = HttpClient();
+      try {
+        final req = await client.getUrl(Uri.parse(castUrl!));
+        final res = await req.close();
+        expect(res.headers.contentType?.mimeType, 'video/mp4');
+        await res.drain<void>();
+      } finally {
+        client.close(force: true);
+        HttpOverrides.global = previousOverrides;
+      }
 
-        await controller.dispose();
-      },
-    );
+      await controller.dispose();
+    });
 
-    test(
-      'exitFullscreen or dispose while enterFullscreen awaits brightness cancels native fullscreen entry',
-      () async {
-        // Case 1: exitFullscreen() runs while enterFullscreen() is awaiting brightness.current.
-        final backend1 = _FakePlayerBackend();
-        final fs1 = _FakeFullscreen();
-        final brightness1 = _CompleterBrightness();
-        final controller1 = VideoPlayerController(
-          backend: backend1,
-          fullscreen: fs1,
-          brightness: brightness1,
-        );
-        await controller1.initialize();
+    test('exitFullscreen or dispose while enterFullscreen awaits brightness cancels native fullscreen entry', () async {
+      // Case 1: exitFullscreen() runs while enterFullscreen() is awaiting brightness.current.
+      final backend1 = _FakePlayerBackend();
+      final fs1 = _FakeFullscreen();
+      final brightness1 = _CompleterBrightness();
+      final controller1 = VideoPlayerController(
+        backend: backend1,
+        fullscreen: fs1,
+        brightness: brightness1,
+      );
+      await controller1.initialize();
 
-        final hold1 = brightness1.holdNextRead();
-        final enterFuture1 = controller1.enterFullscreen();
-        await Future<void>.delayed(Duration.zero);
-        expect(controller1.isFullscreen.value, isTrue);
+      final hold1 = brightness1.holdNextRead();
+      final enterFuture1 = controller1.enterFullscreen();
+      await Future<void>.delayed(Duration.zero);
+      expect(controller1.isFullscreen.value, isTrue);
 
-        await controller1.exitFullscreen();
-        expect(controller1.isFullscreen.value, isFalse);
+      await controller1.exitFullscreen();
+      expect(controller1.isFullscreen.value, isFalse);
 
-        hold1.complete(0.6);
-        await enterFuture1;
+      hold1.complete(0.6);
+      await enterFuture1;
 
-        expect(controller1.isFullscreen.value, isFalse);
-        expect(fs1.entered, isFalse);
-        expect(fs1.enterCount, 0);
-        await controller1.dispose();
+      expect(controller1.isFullscreen.value, isFalse);
+      expect(fs1.entered, isFalse);
+      expect(fs1.enterCount, 0);
+      await controller1.dispose();
 
-        // Case 2: dispose() runs while enterFullscreen() is awaiting brightness.current.
-        final backend2 = _FakePlayerBackend();
-        final fs2 = _FakeFullscreen();
-        final brightness2 = _CompleterBrightness();
-        final controller2 = VideoPlayerController(
-          backend: backend2,
-          fullscreen: fs2,
-          brightness: brightness2,
-        );
-        await controller2.initialize();
+      // Case 2: dispose() runs while enterFullscreen() is awaiting brightness.current.
+      final backend2 = _FakePlayerBackend();
+      final fs2 = _FakeFullscreen();
+      final brightness2 = _CompleterBrightness();
+      final controller2 = VideoPlayerController(
+        backend: backend2,
+        fullscreen: fs2,
+        brightness: brightness2,
+      );
+      await controller2.initialize();
 
-        final hold2 = brightness2.holdNextRead();
-        final enterFuture2 = controller2.enterFullscreen();
-        await Future<void>.delayed(Duration.zero);
-        await controller2.dispose();
+      final hold2 = brightness2.holdNextRead();
+      final enterFuture2 = controller2.enterFullscreen();
+      await Future<void>.delayed(Duration.zero);
+      await controller2.dispose();
 
-        hold2.complete(0.6);
-        await enterFuture2;
+      hold2.complete(0.6);
+      await enterFuture2;
 
-        expect(fs2.entered, isFalse);
-        expect(fs2.enterCount, 0);
-      },
-    );
+      expect(fs2.entered, isFalse);
+      expect(fs2.enterCount, 0);
+    });
 
     test(
       'dispose while initialize awaits backend.create disposes the newly created backend',

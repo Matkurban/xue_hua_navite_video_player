@@ -18,7 +18,7 @@ abstract class PlayerBackend {
   /// 画面由已注册的 PlatformView 展示。
   ///
   /// Flutter texture ID after [create]; `null` before creation or after disposal.
-  FlutterSignal<int?> get textureId;
+  FlutterReadonlySignal<int?> get textureId;
 
   /// 来自原生（或测试桩）播放器的强类型事件流。
   ///

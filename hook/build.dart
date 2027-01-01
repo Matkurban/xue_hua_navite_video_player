@@ -1,9 +1,19 @@
+/// 构建钩子：在 iOS 与 macOS 目标平台上将 Pigeon/ffigen 生成的 Objective-C FFI 桥接源码
+/// 编译为动态库 Code Asset（物理文件名为 `xue_hua_navite_video_player_objc_gen.dylib`，
+/// 逻辑 Asset ID 对齐 `package:xue_hua_navite_video_player/src/pigeon/player_api.g.ffi.dart`）。
+///
+/// Build hook compiling generated Objective-C FFI bridge sources on iOS and macOS
+/// into a bundled dynamic library Code Asset whose logical asset ID matches
+/// `package:xue_hua_navite_video_player/src/pigeon/player_api.g.ffi.dart`.
+library;
+
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
 import 'package:hooks/hooks.dart';
 
-const String _assetName = 'xue_hua_navite_video_player_objc_gen.dylib';
+const String _dylibFileName = 'xue_hua_navite_video_player_objc_gen.dylib';
+const String _ffiAssetName = 'src/pigeon/player_api.g.ffi.dart';
 const String _pluginName = 'xue_hua_navite_video_player';
 const List<String> _objCFlags = <String>['-x', 'objective-c', '-fobjc-arc'];
 
@@ -39,7 +49,7 @@ Future<void> main(List<String> args) async {
     }
 
     if (codeConfig.linkModePreference == LinkModePreference.static) {
-      throw UnsupportedError('LinkModePreference.static is not supported for $_assetName.');
+      throw UnsupportedError('LinkModePreference.static is not supported for $_dylibFileName.');
     }
 
     final String platformDir = targetOS == OS.iOS ? 'ios' : 'macos';
@@ -76,7 +86,7 @@ Future<void> main(List<String> args) async {
     final String includeDir = objcGenDir.path;
 
     final Uri objOutDir = input.outputDirectory.resolve('obj/');
-    final Uri assetPath = input.outputDirectory.resolve(_assetName);
+    final Uri assetPath = input.outputDirectory.resolve(_dylibFileName);
     final String rootPath = input.packageRoot.toFilePath();
 
     final List<String> compileFlags = <String>[
@@ -105,7 +115,7 @@ Future<void> main(List<String> args) async {
 
     final List<String> linkArgs = <String>[
       '-shared',
-      if (targetOS == OS.iOS) '-Wl,-encryptable',
+      '-Wl,-encryptable',
       '-isysroot',
       sysroot,
       '-target',
@@ -126,7 +136,7 @@ Future<void> main(List<String> args) async {
     output.assets.code.add(
       CodeAsset(
         package: input.packageName,
-        name: _assetName,
+        name: _ffiAssetName,
         file: assetPath,
         linkMode: DynamicLoadingBundled(),
       ),
@@ -138,6 +148,17 @@ String _resolveCompiler(CodeConfig codeConfig) {
   final String? compiler = codeConfig.cCompiler?.compiler.toFilePath();
   if (compiler != null && File(compiler).existsSync()) {
     return compiler;
+  }
+  if (Platform.isMacOS) {
+    try {
+      final ProcessResult xcrun = Process.runSync('xcrun', <String>['--find', 'clang']);
+      if (xcrun.exitCode == 0) {
+        final String resolved = (xcrun.stdout as String).trim();
+        if (resolved.isNotEmpty && File(resolved).existsSync()) {
+          return resolved;
+        }
+      }
+    } catch (_) {}
   }
   return 'clang';
 }

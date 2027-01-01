@@ -43,8 +43,8 @@ References:
 - Screen lock & bidirectional landscape: `VideoPlayer` shows a fullscreen lock/unlock button (`showLockButton`, `lockButtonPosition` left/right, customizable via `lockButtonBuilder`) wired to `controller.toggleLocked()`. Locking fixes the current orientation via `SystemChrome.setPreferredOrientations`, hides chrome, and blocks drag gestures while keeping tap-to-toggle unlock access; unlocking restores gravity-driven bidirectional landscape (`landscapeLeft` / `landscapeRight`).
 - Keyboard runs when `VideoPlayer` is focused on Web or desktop (macOS / Windows / Linux), fullscreen or inline: Space play/pause, arrows seek / volume ±0.05, Escape unlocks when locked or exits fullscreen when already fullscreen.
 - Built-in speed menu values: `0.5, 1.0, 1.25, 1.5, 2.0`. That list is UI-only; `setSpeed` accepts any double.
-- Slot builders receive `VideoPlayerSlotContext` (`controller`, `theme`, `showControls`, `hideControls`).
-- Use `SignalBuilder` for custom chrome that reads controller signals.
+- Slot builders (`topBarBuilder`, `centerControlsBuilder`, `bottomScrubberBuilder`, `castingOverlayBuilder`, `extraOverlayBuilder`, `lockButtonBuilder`) receive `VideoPlayerSlotContext` (`controller`, `theme`, `showControls`, `hideControls`) and are automatically wrapped in isolated `SignalBuilder`s by `VideoPlayer`, so reading `.value` directly inside a slot closure is automatically reactive.
+- Core `signals_flutter` 7.1.0 primitives (`SignalBuilder`, `SignalWidget`, `SignalStatefulWidget`, `FlutterReadonlySignal`, `signal`, `computed`, `effect`, `batch`, etc.) are re-exported directly from the main barrel.
 
 ## Example — full chrome
 

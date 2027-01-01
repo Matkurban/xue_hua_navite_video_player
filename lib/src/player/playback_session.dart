@@ -28,16 +28,16 @@ import 'player_event.dart';
 /// 管理单个播放器完整生命周期（open → ready → playing / paused / stopped / completed / error）
 /// 的核心状态机模块。
 ///
-/// 负责将 [PlayerBackend] 发出的原生事件流映射为 [PlaybackSessionState] 中的响应式信号，
+/// 负责将 [PlayerBackend] 发出的原生事件流映射为 [PlaybackSessionState] 中的只读响应式信号，
 /// 协调磁盘缓存固定（pin/unpin）、实况照片自动探测与提取、本地投屏代理、全屏/方向锁定、
-/// 循环播放以及 Seek 稳定窗口去抖等逻辑。
+/// 循环播放以及带超时恢复的 Seek 稳定窗口去抖等逻辑。
 ///
 /// 进程级约束：同一时刻仅允许存在一个活跃的原生 [ChannelPlayerBackend] 会话。
 ///
 /// Deep module owning the `open -> ready -> playing/paused/stopped/completed/error`
 /// lifecycle for one playback session. Projects [PlayerBackend] events into
-/// reactive signals and enforces the process-wide single active native session
-/// invariant.
+/// read-only reactive signals and enforces the process-wide single active native
+/// session invariant.
 class PlaybackSession {
   static PlaybackSession? _activeNativeSession;
 
@@ -51,6 +51,7 @@ class PlaybackSession {
   final BrightnessController _brightness;
   final LocalCastHttpServer _localCastServer;
   final VideoCacheManager? _cacheManager;
+  final DateTime Function() _now;
   final PlaybackSessionState _state = PlaybackSessionState();
 
   StreamSubscription<PlayerEvent>? _eventSubscription;
@@ -77,10 +78,20 @@ class PlaybackSession {
   int _fullscreenEpoch = 0;
 
   /// After [seek], ignore native position events that are still far from the
-  /// target so a stale pre-seek tick cannot overwrite the optimistic position.
+  /// target within [seekSettleMaxWait] so a stale pre-seek tick cannot overwrite
+  /// the optimistic position, while never locking up if keyframe alignment exceeds
+  /// [_seekSettleToleranceMs].
   int _seekGeneration = 0;
   Duration? _pendingSeekTarget;
+  DateTime? _pendingSeekStartedAt;
   static const int _seekSettleToleranceMs = 900;
+
+  /// Seek 稳定窗口最大等待时长；超过该窗口后即使关键帧对齐偏差大于 900ms，也立即恢复接收原生真实进度。
+  ///
+  /// Maximum duration to filter out-of-tolerance pre-seek native position ticks
+  /// before unconditionally resuming live native position updates.
+  @visibleForTesting
+  static Duration seekSettleMaxWait = const Duration(milliseconds: 1000);
 
   /// 直播流或纯音频流可能永远不汇报正向时长，超过此兜底延迟后自动将加载态转为就绪。
   ///
@@ -89,170 +100,170 @@ class PlaybackSession {
   @visibleForTesting
   static Duration readyFallbackDelay = const Duration(seconds: 3);
 
-  /// 当前播放状态信号。
+  /// 当前播放状态只读信号。
   ///
-  /// Reactive signal of the current [PlayState].
-  FlutterSignal<PlayState> get playState => _state.playState;
+  /// Read-only reactive signal of the current [PlayState].
+  FlutterReadonlySignal<PlayState> get playState => _state.playState;
 
-  /// 当前播放位置信号。
+  /// 当前播放位置只读信号。
   ///
-  /// Reactive signal of the current playback position.
-  FlutterSignal<Duration> get position => _state.position;
+  /// Read-only reactive signal of the current playback position.
+  FlutterReadonlySignal<Duration> get position => _state.position;
 
-  /// 当前已缓冲位置信号。
+  /// 当前已缓冲位置只读信号。
   ///
-  /// Reactive signal of the buffered playback position.
-  FlutterSignal<Duration> get bufferedPosition => _state.bufferedPosition;
+  /// Read-only reactive signal of the buffered playback position.
+  FlutterReadonlySignal<Duration> get bufferedPosition => _state.bufferedPosition;
 
-  /// 当前媒体总时长信号。
+  /// 当前媒体总时长只读信号。
   ///
-  /// Reactive signal of the total media duration.
-  FlutterSignal<Duration> get duration => _state.duration;
+  /// Read-only reactive signal of the total media duration.
+  FlutterReadonlySignal<Duration> get duration => _state.duration;
 
-  /// 当前音量信号（`0.0` ~ `1.0`）。
+  /// 当前音量只读信号（`0.0` ~ `1.0`）。
   ///
-  /// Reactive signal of the volume in `[0.0, 1.0]`.
-  FlutterSignal<double> get volume => _state.volume;
+  /// Read-only reactive signal of the volume in `[0.0, 1.0]`.
+  FlutterReadonlySignal<double> get volume => _state.volume;
 
-  /// 当前播放倍速信号。
+  /// 当前播放倍速只读信号。
   ///
-  /// Reactive signal of the playback speed multiplier.
-  FlutterSignal<double> get speed => _state.speed;
+  /// Read-only reactive signal of the playback speed multiplier.
+  FlutterReadonlySignal<double> get speed => _state.speed;
 
-  /// 当前是否处于缓冲状态的信号。
+  /// 当前是否处于缓冲状态的只读信号。
   ///
-  /// Reactive signal indicating whether the player is buffering.
-  FlutterSignal<bool> get isBuffering => _state.isBuffering;
+  /// Read-only reactive signal indicating whether the player is buffering.
+  FlutterReadonlySignal<bool> get isBuffering => _state.isBuffering;
 
-  /// 最近一次错误信息信号；无错时为 `null`。
+  /// 最近一次错误信息只读信号；无错时为 `null`。
   ///
-  /// Reactive signal holding the latest error message, or `null`.
-  FlutterSignal<String?> get errorMessage => _state.errorMessage;
+  /// Read-only reactive signal holding the latest error message, or `null`.
+  FlutterReadonlySignal<String?> get errorMessage => _state.errorMessage;
 
-  /// 当前加载媒体源的标识 URL 或路径信号。
+  /// 当前加载媒体源的标识 URL 或路径只读信号。
   ///
-  /// Reactive signal of the currently loaded media URL or identifier.
-  FlutterSignal<String?> get currentUrl => _state.currentUrl;
+  /// Read-only reactive signal of the currently loaded media URL or identifier.
+  FlutterReadonlySignal<String?> get currentUrl => _state.currentUrl;
 
-  /// 当前媒体 MIME 类型信号。
+  /// 当前媒体 MIME 类型只读信号。
   ///
-  /// Reactive signal of the detected media MIME type.
-  FlutterSignal<String?> get mimeType => _state.mimeType;
+  /// Read-only reactive signal of the detected media MIME type.
+  FlutterReadonlySignal<String?> get mimeType => _state.mimeType;
 
-  /// 当前视频逻辑分辨率尺寸信号。
+  /// 当前视频逻辑分辨率尺寸只读信号。
   ///
-  /// Reactive signal of the decoded video dimensions.
-  FlutterSignal<Size> get videoSize => _state.videoSize;
+  /// Read-only reactive signal of the decoded video dimensions.
+  FlutterReadonlySignal<Size> get videoSize => _state.videoSize;
 
-  /// 当前视频旋转角度信号（度）。
+  /// 当前视频旋转角度只读信号（度）。
   ///
-  /// Reactive signal of the video rotation angle in degrees.
-  FlutterSignal<int> get rotationDegrees => _state.rotationDegrees;
+  /// Read-only reactive signal of the video rotation angle in degrees.
+  FlutterReadonlySignal<int> get rotationDegrees => _state.rotationDegrees;
 
-  /// 当前是否静音的信号。
+  /// 当前是否静音的只读信号。
   ///
-  /// Reactive signal indicating whether audio is muted.
-  FlutterSignal<bool> get muted => _state.muted;
+  /// Read-only reactive signal indicating whether audio is muted.
+  FlutterReadonlySignal<bool> get muted => _state.muted;
 
-  /// 当前是否循环播放的信号。
+  /// 当前是否循环播放的只读信号。
   ///
-  /// Reactive signal indicating whether end-of-stream looping is enabled.
-  FlutterSignal<bool> get isLooping => _state.isLooping;
+  /// Read-only reactive signal indicating whether end-of-stream looping is enabled.
+  FlutterReadonlySignal<bool> get isLooping => _state.isLooping;
 
-  /// 快进/快退步进时长配置信号。
+  /// 快进/快退步进时长配置只读信号。
   ///
-  /// Reactive signal of the active [SkipSecondType].
-  FlutterSignal<SkipSecondType> get skipSecondType => _state.skipSecondType;
+  /// Read-only reactive signal of the active [SkipSecondType].
+  FlutterReadonlySignal<SkipSecondType> get skipSecondType => _state.skipSecondType;
 
-  /// 当前画面宽高比填充模式信号。
+  /// 当前画面宽高比填充模式只读信号。
   ///
-  /// Reactive signal of the active [AspectRatioMode].
-  FlutterSignal<AspectRatioMode> get aspectRatioMode => _state.aspectRatioMode;
+  /// Read-only reactive signal of the active [AspectRatioMode].
+  FlutterReadonlySignal<AspectRatioMode> get aspectRatioMode => _state.aspectRatioMode;
 
-  /// 当前是否全屏的信号。
+  /// 当前是否全屏的只读信号。
   ///
-  /// Reactive signal indicating whether fullscreen mode is active.
-  FlutterSignal<bool> get isFullscreen => _state.isFullscreen;
+  /// Read-only reactive signal indicating whether fullscreen mode is active.
+  FlutterReadonlySignal<bool> get isFullscreen => _state.isFullscreen;
 
-  /// 当前全屏界面与方向是否已锁定的信号。
+  /// 当前全屏界面与方向是否已锁定的只读信号。
   ///
-  /// Reactive signal indicating whether fullscreen controls and orientation are locked.
-  FlutterSignal<bool> get isLocked => _state.isLocked;
+  /// Read-only reactive signal indicating whether fullscreen controls and orientation are locked.
+  FlutterReadonlySignal<bool> get isLocked => _state.isLocked;
 
-  /// 当前屏幕亮度信号（`0.0` ~ `1.0`）。
+  /// 当前屏幕亮度只读信号（`0.0` ~ `1.0`）。
   ///
-  /// Reactive signal of the screen brightness in `[0.0, 1.0]`.
-  FlutterSignal<double> get brightness => _state.brightness;
+  /// Read-only reactive signal of the screen brightness in `[0.0, 1.0]`.
+  FlutterReadonlySignal<double> get brightness => _state.brightness;
 
-  /// 当前无线投屏状态信号。
+  /// 当前无线投屏状态只读信号。
   ///
-  /// Reactive signal of the active [CastState].
-  FlutterSignal<CastState> get castState => _state.castState;
+  /// Read-only reactive signal of the active [CastState].
+  FlutterReadonlySignal<CastState> get castState => _state.castState;
 
-  /// 当前无线投屏目标设备名称信号。
+  /// 当前无线投屏目标设备名称只读信号。
   ///
-  /// Reactive signal of the remote cast device name, if any.
-  FlutterSignal<String?> get castDeviceName => _state.castDeviceName;
+  /// Read-only reactive signal of the remote cast device name, if any.
+  FlutterReadonlySignal<String?> get castDeviceName => _state.castDeviceName;
 
-  /// 当前解析出的实况照片数据包信号。
+  /// 当前解析出的实况照片数据包只读信号。
   ///
-  /// Reactive signal of the resolved [LivePhotoBundle], if any.
-  FlutterSignal<LivePhotoBundle?> get livePhotoBundle => _state.livePhotoBundle;
+  /// Read-only reactive signal of the resolved [LivePhotoBundle], if any.
+  FlutterReadonlySignal<LivePhotoBundle?> get livePhotoBundle => _state.livePhotoBundle;
 
-  /// 当前加载媒体是否为实况照片的计算信号。
+  /// 当前加载媒体是否为实况照片的只读计算信号。
   ///
-  /// Computed signal indicating whether the active media is a Live Photo.
-  FlutterComputed<bool> get isLivePhoto => _state.isLivePhoto;
+  /// Read-only computed signal indicating whether the active media is a Live Photo.
+  FlutterReadonlySignal<bool> get isLivePhoto => _state.isLivePhoto;
 
-  /// 当前实况照片元数据计算信号。
+  /// 当前实况照片元数据只读计算信号。
   ///
-  /// Computed signal of the active [LivePhotoMetadata], if any.
-  FlutterComputed<LivePhotoMetadata?> get livePhotoMetadata => _state.livePhotoMetadata;
+  /// Read-only computed signal of the active [LivePhotoMetadata], if any.
+  FlutterReadonlySignal<LivePhotoMetadata?> get livePhotoMetadata => _state.livePhotoMetadata;
 
-  /// 当前实况照片静态封面图计算信号。
+  /// 当前实况照片静态封面图只读计算信号。
   ///
-  /// Computed signal of the active Live Photo still image [NaviteFile], if any.
-  FlutterComputed<NaviteFile?> get livePhotoStillImage => _state.livePhotoStillImage;
+  /// Read-only computed signal of the active Live Photo still image [NaviteFile], if any.
+  FlutterReadonlySignal<NaviteFile?> get livePhotoStillImage => _state.livePhotoStillImage;
 
-  /// 结合旋转角度计算得到的有效视频显示宽高比信号。
+  /// 结合旋转角度计算得到的有效视频显示宽高比只读信号。
   ///
-  /// Computed effective display aspect ratio of the video.
-  FlutterComputed<double> get videoAspectRatio => _state.videoAspectRatio;
+  /// Read-only computed effective display aspect ratio of the video.
+  FlutterReadonlySignal<double> get videoAspectRatio => _state.videoAspectRatio;
 
-  /// 当前媒体是否为视频的计算信号。
+  /// 当前媒体是否为视频的只读计算信号。
   ///
-  /// Computed signal indicating whether the active media is video.
-  FlutterComputed<bool> get isVideo => _state.isVideo;
+  /// Read-only computed signal indicating whether the active media is video.
+  FlutterReadonlySignal<bool> get isVideo => _state.isVideo;
 
-  /// 当前媒体是否为纯音频的计算信号。
+  /// 当前媒体是否为纯音频的只读计算信号。
   ///
-  /// Computed signal indicating whether the active media is audio-only.
-  FlutterComputed<bool> get isAudio => _state.isAudio;
+  /// Read-only computed signal indicating whether the active media is audio-only.
+  FlutterReadonlySignal<bool> get isAudio => _state.isAudio;
 
-  /// 当前是否处于播放中状态的计算信号。
+  /// 当前是否处于播放中状态的只读计算信号。
   ///
-  /// Computed signal indicating whether [playState] is [PlayState.playing].
-  FlutterComputed<bool> get isPlaying => _state.isPlaying;
+  /// Read-only computed signal indicating whether [playState] is [PlayState.playing].
+  FlutterReadonlySignal<bool> get isPlaying => _state.isPlaying;
 
-  /// 当前播放进度百分比（`0.0` ~ `1.0`）计算信号。
+  /// 当前播放进度百分比（钳制至 `0.0` ~ `1.0`）只读计算信号。
   ///
-  /// Computed playback progress percentage in `[0.0, 1.0]`.
-  FlutterComputed<double> get progressPercent => _state.progressPercent;
+  /// Read-only computed playback progress percentage clamped to `[0.0, 1.0]`.
+  FlutterReadonlySignal<double> get progressPercent => _state.progressPercent;
 
-  /// 当前缓冲进度百分比（`0.0` ~ `1.0`）计算信号。
+  /// 当前缓冲进度百分比（钳制至 `0.0` ~ `1.0`）只读计算信号。
   ///
-  /// Computed buffered progress percentage in `[0.0, 1.0]`.
-  FlutterComputed<double> get bufferedPercent => _state.bufferedPercent;
+  /// Read-only computed buffered progress percentage clamped to `[0.0, 1.0]`.
+  FlutterReadonlySignal<double> get bufferedPercent => _state.bufferedPercent;
 
-  /// 当前环境是否支持无线投屏的计算信号。
+  /// 当前环境是否支持无线投屏的只读计算信号。
   ///
-  /// Computed signal indicating whether wireless casting is supported.
-  FlutterComputed<bool> get isCastSupported => _state.isCastSupported;
+  /// Read-only computed signal indicating whether wireless casting is supported.
+  FlutterReadonlySignal<bool> get isCastSupported => _state.isCastSupported;
 
-  /// 当前是否处于投屏连接中或已连接状态的计算信号。
+  /// 当前是否处于投屏连接中或已连接状态的只读计算信号。
   ///
-  /// Computed signal indicating whether a cast session is active or connecting.
-  FlutterComputed<bool> get isCasting => _state.isCasting;
+  /// Read-only computed signal indicating whether a cast session is active or connecting.
+  FlutterReadonlySignal<bool> get isCasting => _state.isCasting;
 
   /// 创建一个 [PlaybackSession] 实例。
   ///
@@ -261,24 +272,25 @@ class PlaybackSession {
   /// - [brightness]：屏幕亮度控制器，默认使用 [ChannelBrightnessController]。
   /// - [localCastServer]：本地文件投屏代理服务，默认创建新的 [LocalCastHttpServer]。
   /// - [cacheManager]：磁盘缓存管理器；当使用默认原生后端且未传入时自动绑定 [VideoCacheManager.instance]。
+  /// - [clock]：可选时间源函数（仅供单元测试模拟稳定窗口超时，默认 [DateTime.now]）。
   ///
   /// Creates a [PlaybackSession] with optional injected collaborators for
-  /// [backend], [fullscreen], [brightness], [localCastServer], and [cacheManager].
+  /// [backend], [fullscreen], [brightness], [localCastServer], [cacheManager], and [clock].
   PlaybackSession({
     PlayerBackend? backend,
     FullscreenCoordinator? fullscreen,
     BrightnessController? brightness,
     LocalCastHttpServer? localCastServer,
     VideoCacheManager? cacheManager,
+    DateTime Function()? clock,
   }) : _backend = backend ?? ChannelPlayerBackend(),
        _fullscreen = fullscreen ?? SystemChromeFullscreenCoordinator(),
        _brightness = brightness ?? ChannelBrightnessController(),
        _localCastServer = localCastServer ?? LocalCastHttpServer(),
        _cacheManager =
            cacheManager ??
-           (backend == null || backend is ChannelPlayerBackend
-               ? VideoCacheManager.instance
-               : null) {
+           (backend == null || backend is ChannelPlayerBackend ? VideoCacheManager.instance : null),
+       _now = clock ?? DateTime.now {
     _fullscreenExternalSub = _fullscreen.externalChanges.listen(_onExternalFullscreen);
   }
 
@@ -293,10 +305,10 @@ class PlaybackSession {
     return null;
   }
 
-  /// 原生视频渲染纹理 ID 信号。
+  /// 原生视频渲染纹理 ID 只读信号。
   ///
-  /// Reactive signal of the native video texture ID provided by [_backend].
-  FlutterSignal<int?> get textureId => _backend.textureId;
+  /// Read-only reactive signal of the native video texture ID provided by [_backend].
+  FlutterReadonlySignal<int?> get textureId => _backend.textureId;
 
   /// 初始化原生播放会话、订阅后端事件流并同步初始画面比例与屏幕亮度。
   ///
@@ -331,12 +343,12 @@ class PlaybackSession {
       return;
     }
     // Sync initial aspect mode to native.
-    await _backend.setAspectRatioMode(aspectRatioMode.value);
+    await _backend.setAspectRatioMode(_state.aspectRatioMode.value);
     if (_disposed) return;
     try {
       final currentBrightness = await _brightness.current;
       if (!_disposed) {
-        brightness.value = currentBrightness;
+        _state.brightness.value = currentBrightness;
       }
     } catch (_) {}
   }
@@ -368,67 +380,77 @@ class PlaybackSession {
     // any media is opened, or across openSource() transitions.
     if (event is PlayerCastStateEvent) {
       batch(() {
-        castState.value = event.state;
+        _state.castState.value = event.state;
         if (event.state == CastState.notConnected || event.state == CastState.unavailable) {
-          castDeviceName.value = null;
+          _state.castDeviceName.value = null;
         } else if (event.deviceName != null) {
-          castDeviceName.value = event.deviceName;
+          _state.castDeviceName.value = event.deviceName;
         }
       });
       return;
     }
     // Ignore native events before the first open (e.g. mpv's initial
-    // `pause=no` property notification) so a fresh session stays idle.
+    // `pause=no` property notification) or from superseded opens.
     if (_openEpoch == 0 || _activeEventEpoch != _openEpoch) return;
 
     switch (event) {
       case PlayerPlayingEvent(:final playing):
         _handlePlayingEvent(playing);
       case PlayerPositionEvent(:final position):
-        if (_hasReadySinceOpen && playState.value != PlayState.error) {
+        if (_hasReadySinceOpen && _state.playState.value != PlayState.error) {
           final pending = _pendingSeekTarget;
           if (pending != null) {
             final deltaMs = (position - pending).inMilliseconds.abs();
-            if (deltaMs > _seekSettleToleranceMs) {
-              // Stale tick from before the seek completed — drop it.
+            final startedAt = _pendingSeekStartedAt;
+            final timedOut = startedAt == null || _now().difference(startedAt) >= seekSettleMaxWait;
+            if (deltaMs > _seekSettleToleranceMs && !timedOut) {
+              // Stale tick from before the seek completed — drop it within settle window.
               break;
             }
             _pendingSeekTarget = null;
+            _pendingSeekStartedAt = null;
           }
-          this.position.value = position;
+          _state.position.value = position;
         }
       case PlayerBufferedEvent(:final bufferedPosition):
-        if (playState.value != PlayState.error) {
+        if (_state.playState.value != PlayState.error) {
           _backendBufferedPosition = bufferedPosition;
           if (_hasReadySinceOpen) {
-            if (_isCompleteLocalOrCachedMedia && duration.value > bufferedPosition) {
-              this.bufferedPosition.value = duration.value;
+            if (_isCompleteLocalOrCachedMedia && _state.duration.value > bufferedPosition) {
+              _state.bufferedPosition.value = _state.duration.value;
             } else {
-              this.bufferedPosition.value = bufferedPosition;
+              _state.bufferedPosition.value = bufferedPosition;
             }
           }
         }
       case PlayerDurationEvent(:final duration):
         _handleDurationEvent(duration);
       case PlayerBufferingEvent(:final buffering):
-        if (playState.value != PlayState.error) {
+        if (_state.playState.value != PlayState.error) {
           _backendBuffering = buffering;
           if (_hasReadySinceOpen) {
-            isBuffering.value = buffering;
+            _state.isBuffering.value = buffering;
           }
         }
       case PlayerErrorEvent(:final message):
-        isBuffering.value = false;
-        errorMessage.value = message;
-        playState.value = PlayState.error;
+        batch(() {
+          _state.isBuffering.value = false;
+          _state.errorMessage.value = message;
+          _state.playState.value = PlayState.error;
+        });
       case PlayerCompletedEvent():
-        if (_hasPlayedSinceOpen && playState.value != PlayState.error) {
-          if (isLooping.value) {
-            position.value = Duration.zero;
-            playState.value = PlayState.playing;
-            unawaited(_restartForLoop(_openEpoch));
+        if (_hasPlayedSinceOpen && _state.playState.value != PlayState.error) {
+          if (_state.isLooping.value) {
+            _pendingSeekTarget = Duration.zero;
+            _pendingSeekStartedAt = _now();
+            final int seekGen = ++_seekGeneration;
+            batch(() {
+              _state.position.value = Duration.zero;
+              _state.playState.value = PlayState.playing;
+            });
+            unawaited(_restartForLoop(_openEpoch, seekGen));
           } else {
-            playState.value = PlayState.completed;
+            _state.playState.value = PlayState.completed;
           }
         }
       case PlayerVideoSizeEvent(:final size, :final rotationDegrees):
@@ -438,24 +460,28 @@ class PlaybackSession {
     }
   }
 
-  Future<void> _restartForLoop(int epoch) async {
-    if (_disposed || epoch != _openEpoch) return;
+  Future<void> _restartForLoop(int epoch, int seekGen) async {
+    if (_disposed || epoch != _openEpoch || seekGen != _seekGeneration) return;
     await _backend.seek(0);
-    if (_disposed || epoch != _openEpoch || !isLooping.value) return;
+    if (_disposed || epoch != _openEpoch || seekGen != _seekGeneration || !_state.isLooping.value) {
+      return;
+    }
     await _backend.play();
   }
 
   void _handlePlayingEvent(bool playing) {
-    if (playState.value == PlayState.error) return;
+    if (_state.playState.value == PlayState.error) return;
     _backendPlaying = playing;
     if (playing) {
       final wasFirstPlay = !_hasPlayedSinceOpen;
       _hasPlayedSinceOpen = true;
-      _markReadySinceOpen();
-      if (wasFirstPlay && _backendDuration > Duration.zero) {
-        duration.value = _backendDuration;
-      }
-      playState.value = PlayState.playing;
+      batch(() {
+        _markReadySinceOpen();
+        if (wasFirstPlay && _backendDuration > Duration.zero) {
+          _state.duration.value = _backendDuration;
+        }
+        _state.playState.value = PlayState.playing;
+      });
       return;
     }
     if (!_hasReadySinceOpen) {
@@ -464,68 +490,78 @@ class PlaybackSession {
       }
       return;
     }
-    if (playState.value == PlayState.stopped || playState.value == PlayState.completed) {
+    if (_state.playState.value == PlayState.stopped ||
+        _state.playState.value == PlayState.completed) {
       return;
     }
-    if (isLooping.value && playState.value == PlayState.playing && _hasPlayedSinceOpen) {
-      final total = duration.value;
-      final pos = position.value;
+    if (_state.isLooping.value &&
+        _state.playState.value == PlayState.playing &&
+        _hasPlayedSinceOpen) {
+      final total = _state.duration.value;
+      final pos = _state.position.value;
       if (total > Duration.zero && (total - pos).inMilliseconds <= 150) {
         // Ignore transient playing=false emitted right before PlayerCompletedEvent during loop.
         return;
       }
     }
-    if ((_backendBuffering || isBuffering.value) && playState.value == PlayState.playing) {
+    if ((_backendBuffering || _state.isBuffering.value) &&
+        _state.playState.value == PlayState.playing) {
       return;
     }
-    playState.value = PlayState.paused;
+    _state.playState.value = PlayState.paused;
   }
 
   void _handleDurationEvent(Duration reportedDuration) {
-    if (playState.value == PlayState.error) return;
+    if (_state.playState.value == PlayState.error) return;
     _hasReceivedMetadata = true;
     _backendDuration = reportedDuration;
-    if (!_hasReadySinceOpen) {
-      _markReadySinceOpen();
-    }
-    if (_hasReadySinceOpen) {
-      duration.value = reportedDuration;
-      if (_isCompleteLocalOrCachedMedia && reportedDuration > bufferedPosition.value) {
-        bufferedPosition.value = reportedDuration;
-      }
-    }
-  }
-
-  void _handleVideoSizeEvent(Size size, int rotationDegrees) {
-    if (playState.value == PlayState.error) return;
-    videoSize.value = size;
-    this.rotationDegrees.value = rotationDegrees;
-    if (size.width > 0 && size.height > 0) {
-      _hasReceivedMetadata = true;
+    batch(() {
       if (!_hasReadySinceOpen) {
         _markReadySinceOpen();
       }
-    }
+      if (_hasReadySinceOpen) {
+        _state.duration.value = reportedDuration;
+        if (_isCompleteLocalOrCachedMedia && reportedDuration > _state.bufferedPosition.value) {
+          _state.bufferedPosition.value = reportedDuration;
+        }
+      }
+    });
+  }
+
+  void _handleVideoSizeEvent(Size size, int rotationDegrees) {
+    if (_state.playState.value == PlayState.error) return;
+    batch(() {
+      _state.videoSize.value = size;
+      _state.rotationDegrees.value = rotationDegrees;
+      if (size.width > 0 && size.height > 0) {
+        _hasReceivedMetadata = true;
+        if (!_hasReadySinceOpen) {
+          _markReadySinceOpen();
+        }
+      }
+    });
   }
 
   void _markReadySinceOpen() {
     if (_hasReadySinceOpen) return;
     _hasReadySinceOpen = true;
 
-    if (_backendDuration > Duration.zero) {
-      duration.value = _backendDuration;
-      if (_isCompleteLocalOrCachedMedia) {
-        bufferedPosition.value = _backendDuration;
+    batch(() {
+      if (_backendDuration > Duration.zero) {
+        _state.duration.value = _backendDuration;
+        if (_isCompleteLocalOrCachedMedia) {
+          _state.bufferedPosition.value = _backendDuration;
+        }
       }
-    }
-    if (_backendBufferedPosition > bufferedPosition.value) {
-      bufferedPosition.value = _backendBufferedPosition;
-    }
-    isBuffering.value = _backendBuffering;
+      if (_backendBufferedPosition > _state.bufferedPosition.value) {
+        _state.bufferedPosition.value = _backendBufferedPosition;
+      }
+      _state.isBuffering.value = _backendBuffering;
 
-    if (!_backendPlaying && playState.value == PlayState.loading) {
-      playState.value = PlayState.paused;
-    }
+      if (!_backendPlaying && _state.playState.value == PlayState.loading) {
+        _state.playState.value = PlayState.paused;
+      }
+    });
   }
 
   /// 打开并自动播放网络媒体流 [url]。
@@ -581,8 +617,9 @@ class PlaybackSession {
   ///
   /// Opens and auto-plays a [LivePhotoSource], optionally setting [isLooping] via [loop].
   Future<void> playLivePhoto(LivePhotoSource source, {bool? loop}) async {
+    if (_disposed) return;
     if (loop != null) {
-      isLooping.value = loop;
+      _state.isLooping.value = loop;
     }
     await openSource(VideoSource.livePhoto(source), autoPlay: true);
   }
@@ -591,8 +628,9 @@ class PlaybackSession {
   ///
   /// Opens a [LivePhotoSource] without auto-playing, optionally setting [isLooping].
   Future<void> openLivePhoto(LivePhotoSource source, {bool? loop}) async {
+    if (_disposed) return;
     if (loop != null) {
-      isLooping.value = loop;
+      _state.isLooping.value = loop;
     }
     await openSource(VideoSource.livePhoto(source), autoPlay: false);
   }
@@ -603,13 +641,13 @@ class PlaybackSession {
   Future<void> playSource(VideoSource source) => openSource(source, autoPlay: true);
 
   /// 打开并加载任意 [VideoSource]：执行会话重置、实况照片解析、磁盘缓存/本地投屏路由解析，
-  /// 随后通知原生后端打开并在 [autoPlay] 为 `true` 时开始播放。
+  /// 在调用原生 `open` 前激活当前事件代际以零丢失消费同步就绪事件，随后在 [autoPlay] 为 `true` 时起播。
   ///
   /// 使用递增的 `_openEpoch` 防护并发切源竞态，确保旧请求的异步结果不会污染新会话状态。
   ///
   /// Opens any [VideoSource]: resets media signals, resolves Live Photo bundles
-  /// or cache/cast URLs, configures the backend, and starts playback when
-  /// [autoPlay] is `true`. Uses an epoch counter to guard against concurrent opens.
+  /// or cache/cast URLs, activates `_activeEventEpoch` immediately before
+  /// `_backend.open`, and starts playback when [autoPlay] is `true`.
   Future<void> openSource(VideoSource source, {bool autoPlay = false}) async {
     if (_disposed) return;
 
@@ -618,9 +656,11 @@ class PlaybackSession {
       reset();
 
       final identity = source.identity;
-      currentUrl.value = identity;
-      mimeType.value = MimeDetector.detect(identity);
-      playState.value = PlayState.loading;
+      batch(() {
+        _state.currentUrl.value = identity;
+        _state.mimeType.value = MimeDetector.detect(identity);
+        _state.playState.value = PlayState.loading;
+      });
 
       LivePhotoBundle? resolvedBundle;
       String mediaUrl;
@@ -629,25 +669,29 @@ class PlaybackSession {
       if (source is LivePhotoVideoSource) {
         resolvedBundle = await LivePhotoExtractor.resolve(source.livePhoto);
         if (_disposed || epoch != _openEpoch) return;
-        livePhotoBundle.value = resolvedBundle;
         effectiveMediaSource = resolvedBundle.videoSource;
         mediaUrl = resolvedBundle.nativeVideoUrl;
         final detectedVideoMime = MimeDetector.detect(mediaUrl);
-        mimeType.value = detectedVideoMime == 'application/octet-stream'
-            ? 'video/mp4'
-            : detectedVideoMime;
+        batch(() {
+          _state.livePhotoBundle.value = resolvedBundle;
+          _state.mimeType.value = detectedVideoMime == 'application/octet-stream'
+              ? 'video/mp4'
+              : detectedVideoMime;
+        });
       } else if (MimeDetector.isCandidateLivePhotoContainer(identity)) {
         // Automatically detect if a .jpg/.jpeg/.heic/.pvt source is a Motion Photo / Live Photo.
         resolvedBundle = await LivePhotoExtractor.tryExtractFromVideoSource(source);
         if (_disposed || epoch != _openEpoch) return;
         if (resolvedBundle != null) {
-          livePhotoBundle.value = resolvedBundle;
           effectiveMediaSource = resolvedBundle.videoSource;
           mediaUrl = resolvedBundle.nativeVideoUrl;
           final detectedVideoMime = MimeDetector.detect(mediaUrl);
-          mimeType.value = detectedVideoMime == 'application/octet-stream'
-              ? 'video/mp4'
-              : detectedVideoMime;
+          batch(() {
+            _state.livePhotoBundle.value = resolvedBundle;
+            _state.mimeType.value = detectedVideoMime == 'application/octet-stream'
+                ? 'video/mp4'
+                : detectedVideoMime;
+          });
         } else {
           // Align with historical behavior: open the container URL and let the
           // native player decide (Apple AVPlayer can display HEIC stills).
@@ -694,9 +738,19 @@ class PlaybackSession {
       } else {
         _isCompleteLocalOrCachedMedia = mediaUrl.startsWith('file://');
         castUrl = await _resolveCastUrl(effectiveMediaSource, mediaUrl);
-        if (_disposed || epoch != _openEpoch) return;
       }
 
+      if (_disposed || epoch != _openEpoch) {
+        if (pinnedKeyForThisOpen != null && _pinnedCacheEpoch == epoch) {
+          _releasePinnedCacheKey();
+        }
+        return;
+      }
+
+      // Activate current event epoch BEFORE awaiting _backend.open so fast/synchronous
+      // native DURATION / VIDEO_SIZE / BUFFERED / PLAYING / POSITION events are
+      // consumed immediately instead of stalling for the 3-second readyFallbackDelay.
+      _activeEventEpoch = epoch;
       try {
         await _backend.open(
           mediaUrl,
@@ -706,6 +760,9 @@ class PlaybackSession {
           enableCache: enableCache,
         );
       } catch (_) {
+        if (epoch == _openEpoch) {
+          _activeEventEpoch = 0;
+        }
         if (pinnedKeyForThisOpen != null && _pinnedCacheEpoch == epoch) {
           _releasePinnedCacheKey();
         }
@@ -717,15 +774,14 @@ class PlaybackSession {
         }
         return;
       }
-      _activeEventEpoch = epoch;
       _scheduleReadyFallback(epoch);
 
       // Re-apply session volume/speed/aspect; native players usually reset on open.
-      await _backend.setVolume(muted.value ? 0 : volume.value);
+      await _backend.setVolume(_state.muted.value ? 0 : _state.volume.value);
       if (_disposed || epoch != _openEpoch) return;
-      await _backend.setSpeed(speed.value);
+      await _backend.setSpeed(_state.speed.value);
       if (_disposed || epoch != _openEpoch) return;
-      await _backend.setAspectRatioMode(aspectRatioMode.value);
+      await _backend.setAspectRatioMode(_state.aspectRatioMode.value);
       if (_disposed || epoch != _openEpoch) return;
 
       if (autoPlay) {
@@ -736,15 +792,18 @@ class PlaybackSession {
       if (_pinnedCacheEpoch == epoch) {
         _releasePinnedCacheKey();
       }
-      errorMessage.value = e.toString();
-      playState.value = PlayState.error;
+      batch(() {
+        _state.isBuffering.value = false;
+        _state.errorMessage.value = e.toString();
+        _state.playState.value = PlayState.error;
+      });
     }
   }
 
   Future<String?> _resolveCastUrl(VideoSource source, String mediaUrl) async {
     try {
       if (!source.isNetwork) {
-        return await _localCastServer.serveLocalFileUrl(mediaUrl, mimeType: mimeType.value);
+        return await _localCastServer.serveLocalFileUrl(mediaUrl, mimeType: _state.mimeType.value);
       }
       await _localCastServer.stop();
     } catch (_) {
@@ -773,10 +832,14 @@ class PlaybackSession {
   /// Starts or resumes playback, rewinding to zero first if [playState] is [PlayState.completed].
   Future<void> play() async {
     if (_disposed) return;
-    if (playState.value == PlayState.completed) {
+    if (_state.playState.value == PlayState.completed) {
+      final int epoch = _openEpoch;
+      final int seekGen = ++_seekGeneration;
+      _pendingSeekTarget = Duration.zero;
+      _pendingSeekStartedAt = _now();
+      _state.position.value = Duration.zero;
       await _backend.seek(0);
-      if (_disposed) return;
-      position.value = Duration.zero;
+      if (_disposed || epoch != _openEpoch || seekGen != _seekGeneration) return;
     }
     await _backend.play();
   }
@@ -794,37 +857,42 @@ class PlaybackSession {
   /// Toggles between playing and paused states.
   Future<void> playOrPause() async {
     if (_disposed) return;
-    if (isPlaying.value) {
+    if (_state.isPlaying.value) {
       await _backend.pause();
     } else {
       await play();
     }
   }
 
-  /// 跳转到目标位置 [targetPosition]，并启用代际与稳定容差窗口防止旧进度回调回跳。
+  /// 跳转到目标位置 [targetPosition]，并启用代际与带超时上限的稳定容差窗口防止旧进度回调回跳。
   ///
   /// Seeks to [targetPosition] (clamped to `[Duration.zero, duration]`) while
-  /// filtering stale pre-seek native ticks until the backend settles near target.
+  /// filtering stale pre-seek native ticks within [seekSettleMaxWait] until the
+  /// backend settles near target.
   Future<void> seek(Duration targetPosition) async {
     if (_disposed) return;
-    final total = duration.value;
+    final total = _state.duration.value;
     var clamped = targetPosition < Duration.zero ? Duration.zero : targetPosition;
     if (total > Duration.zero && clamped > total) {
       clamped = total;
     }
     final generation = ++_seekGeneration;
     _pendingSeekTarget = clamped;
+    _pendingSeekStartedAt = _now();
     await _backend.seek(clamped.inMilliseconds);
     if (_disposed) return;
-    // A newer seek may have started while we awaited the backend.
+    // A newer seek or source reset may have started while we awaited the backend.
     if (generation != _seekGeneration) return;
-    position.value = clamped;
-    // If the user seeks away from the end while in completed state, transition
-    // to paused so that subsequent play() resumes from the seeked position
-    // instead of resetting back to 00:00.
-    if (playState.value == PlayState.completed && (total == Duration.zero || clamped < total)) {
-      playState.value = _backendPlaying ? PlayState.playing : PlayState.paused;
-    }
+    batch(() {
+      _state.position.value = clamped;
+      // If the user seeks away from the end while in completed state, transition
+      // to paused so that subsequent play() resumes from the seeked position
+      // instead of resetting back to 00:00.
+      if (_state.playState.value == PlayState.completed &&
+          (total == Duration.zero || clamped < total)) {
+        _state.playState.value = _backendPlaying ? PlayState.playing : PlayState.paused;
+      }
+    });
   }
 
   /// 设置播放音量 [value]（自动钳制到 `0.0..1.0`）并同步更新静音状态。
@@ -834,12 +902,15 @@ class PlaybackSession {
     if (_disposed) return;
     final clamped = value.clamp(0.0, 1.0);
     await _backend.setVolume(clamped);
-    volume.value = clamped;
-    if (clamped > 0 && muted.value) {
-      muted.value = false;
-    } else if (clamped == 0) {
-      muted.value = true;
-    }
+    if (_disposed) return;
+    batch(() {
+      _state.volume.value = clamped;
+      if (clamped > 0 && _state.muted.value) {
+        _state.muted.value = false;
+      } else if (clamped == 0) {
+        _state.muted.value = true;
+      }
+    });
   }
 
   /// 设置静音状态 [value]；取消静音时自动恢复静音前的有效音量。
@@ -848,60 +919,67 @@ class PlaybackSession {
   Future<void> setMuted(bool value) async {
     if (_disposed) return;
     if (value) {
-      if (!muted.value) {
-        _volumeBeforeMute = volume.value > 0 ? volume.value : 1.0;
+      if (!_state.muted.value) {
+        _volumeBeforeMute = _state.volume.value > 0 ? _state.volume.value : 1.0;
       }
-      muted.value = true;
       await _backend.setVolume(0);
-      volume.value = 0;
+      if (_disposed) return;
+      batch(() {
+        _state.muted.value = true;
+        _state.volume.value = 0;
+      });
     } else {
-      muted.value = false;
       final restore = _volumeBeforeMute > 0 ? _volumeBeforeMute : 1.0;
       await _backend.setVolume(restore);
-      volume.value = restore;
+      if (_disposed) return;
+      batch(() {
+        _state.muted.value = false;
+        _state.volume.value = restore;
+      });
     }
   }
 
   /// 切换静音状态。
   ///
   /// Toggles [muted].
-  Future<void> toggleMuted() => setMuted(!muted.value);
+  Future<void> toggleMuted() => setMuted(!_state.muted.value);
 
   /// 设置播完自动循环开关 [looping]。
   ///
   /// Sets whether playback loops automatically upon completion.
   void setLooping(bool looping) {
     if (_disposed) return;
-    isLooping.value = looping;
+    _state.isLooping.value = looping;
   }
 
   /// 切换播完自动循环开关。
   ///
   /// Toggles [isLooping].
-  void toggleLooping() => setLooping(!isLooping.value);
+  void toggleLooping() => setLooping(!_state.isLooping.value);
 
   /// 更新快进/快退步进时长枚举 [type]。
   ///
   /// Updates [skipSecondType] to [type].
   void setSkipSecondType(SkipSecondType type) {
-    skipSecondType.value = type;
+    if (_disposed) return;
+    _state.skipSecondType.value = type;
   }
 
   /// 向前快进一个 [skipSecondType] 步长。
   ///
   /// Seeks forward by [skipSecondType].
-  Future<void> seekForward() => _seekBy(skipSecondType.value.duration);
+  Future<void> seekForward() => _seekBy(_state.skipSecondType.value.duration);
 
   /// 向后快退一个 [skipSecondType] 步长。
   ///
   /// Seeks backward by [skipSecondType].
-  Future<void> seekBackward() => _seekBy(-skipSecondType.value.duration);
+  Future<void> seekBackward() => _seekBy(-_state.skipSecondType.value.duration);
 
   Future<void> _seekBy(Duration delta) async {
     if (_disposed) return;
-    var target = position.value + delta;
+    var target = _state.position.value + delta;
     if (target < Duration.zero) target = Duration.zero;
-    final total = duration.value;
+    final total = _state.duration.value;
     if (total > Duration.zero && target > total) target = total;
     await seek(target);
   }
@@ -911,7 +989,7 @@ class PlaybackSession {
   /// Sets the video [AspectRatioMode] and forwards it to the backend.
   Future<void> setAspectRatioMode(AspectRatioMode mode) async {
     if (_disposed) return;
-    aspectRatioMode.value = mode;
+    _state.aspectRatioMode.value = mode;
     await _backend.setAspectRatioMode(mode);
   }
 
@@ -958,21 +1036,23 @@ class PlaybackSession {
   /// Enters fullscreen mode, refreshes [brightness], and delegates platform
   /// fullscreen transitions to [_fullscreen]. See [VideoPlayerController.enterFullscreen].
   Future<void> enterFullscreen() async {
-    if (_disposed || isFullscreen.value) return;
+    if (_disposed || _state.isFullscreen.value) return;
     final int fsEpoch = ++_fullscreenEpoch;
-    final bool landscape = videoAspectRatio.value > 1.0;
+    final bool landscape = _state.videoAspectRatio.value > 1.0;
     _fullscreenLandscape = landscape;
-    isLocked.value = false;
-    isFullscreen.value = true;
+    batch(() {
+      _state.isLocked.value = false;
+      _state.isFullscreen.value = true;
+    });
     try {
       final currentBrightness = await _brightness.current;
-      if (!_disposed && isFullscreen.value && fsEpoch == _fullscreenEpoch) {
-        brightness.value = currentBrightness;
+      if (!_disposed && _state.isFullscreen.value && fsEpoch == _fullscreenEpoch) {
+        _state.brightness.value = currentBrightness;
       }
     } catch (_) {}
-    if (_disposed || !isFullscreen.value || fsEpoch != _fullscreenEpoch) return;
+    if (_disposed || !_state.isFullscreen.value || fsEpoch != _fullscreenEpoch) return;
     await _fullscreen.enter(landscapeVideo: landscape);
-    if (_disposed || !isFullscreen.value || fsEpoch != _fullscreenEpoch) {
+    if (_disposed || !_state.isFullscreen.value || fsEpoch != _fullscreenEpoch) {
       try {
         await _fullscreen.exit();
       } catch (_) {}
@@ -983,10 +1063,12 @@ class PlaybackSession {
   ///
   /// Exits fullscreen mode and clears [isLocked].
   Future<void> exitFullscreen() async {
-    if (_disposed || !isFullscreen.value) return;
+    if (_disposed || !_state.isFullscreen.value) return;
     _fullscreenEpoch++;
-    isLocked.value = false;
-    isFullscreen.value = false;
+    batch(() {
+      _state.isLocked.value = false;
+      _state.isFullscreen.value = false;
+    });
     await _fullscreen.exit();
   }
 
@@ -994,7 +1076,7 @@ class PlaybackSession {
   ///
   /// Toggles between [enterFullscreen] and [exitFullscreen].
   Future<void> toggleFullscreen() async {
-    if (isFullscreen.value) {
+    if (_state.isFullscreen.value) {
       await exitFullscreen();
     } else {
       await enterFullscreen();
@@ -1009,12 +1091,12 @@ class PlaybackSession {
   /// Locks or unlocks fullscreen controls and device orientation.
   Future<void> setLocked(bool locked, {DeviceOrientation? lockedOrientation}) async {
     if (_disposed) return;
-    if (!isFullscreen.value) {
-      isLocked.value = false;
+    if (!_state.isFullscreen.value) {
+      _state.isLocked.value = false;
       return;
     }
-    if (isLocked.value == locked) return;
-    isLocked.value = locked;
+    if (_state.isLocked.value == locked) return;
+    _state.isLocked.value = locked;
     await _fullscreen.setOrientationLocked(
       locked: locked,
       landscapeVideo: _fullscreenLandscape,
@@ -1037,7 +1119,7 @@ class PlaybackSession {
   ///
   /// Toggles [isLocked] while in fullscreen.
   Future<void> toggleLocked({DeviceOrientation? lockedOrientation}) =>
-      setLocked(!isLocked.value, lockedOrientation: lockedOrientation);
+      setLocked(!_state.isLocked.value, lockedOrientation: lockedOrientation);
 
   /// 设置屏幕亮度 [value]（自动钳制在 `0.0..1.0`）并更新 [brightness] 信号。
   ///
@@ -1046,7 +1128,8 @@ class PlaybackSession {
     if (_disposed) return;
     final double clamped = value.clamp(0.0, 1.0);
     await _brightness.setBrightness(clamped);
-    brightness.value = clamped;
+    if (_disposed) return;
+    _state.brightness.value = clamped;
   }
 
   /// 设置播放倍速 [value] 并更新 [speed] 信号。
@@ -1055,7 +1138,8 @@ class PlaybackSession {
   Future<void> setSpeed(double value) async {
     if (_disposed) return;
     await _backend.setSpeed(value);
-    speed.value = value;
+    if (_disposed) return;
+    _state.speed.value = value;
   }
 
   /// 暂停播放并将 [playState] 置为 [PlayState.stopped]。
@@ -1064,7 +1148,8 @@ class PlaybackSession {
   Future<void> stop() async {
     if (_disposed) return;
     await _backend.pause();
-    playState.value = PlayState.stopped;
+    if (_disposed) return;
+    _state.playState.value = PlayState.stopped;
   }
 
   /// 截取当前播放帧为 PNG 格式的 [NaviteFile]。
@@ -1078,7 +1163,7 @@ class PlaybackSession {
     if (_disposed) {
       throw StateError('PlaybackSession has been disposed.');
     }
-    if (currentUrl.value == null) {
+    if (_state.currentUrl.value == null) {
       throw StateError('No media is currently loaded.');
     }
     return _backend.takeSnapshot(savePath: savePath);
@@ -1086,18 +1171,21 @@ class PlaybackSession {
 
   void _onExternalFullscreen(bool fullscreen) {
     if (_disposed) return;
-    if (isFullscreen.value == fullscreen) return;
+    if (_state.isFullscreen.value == fullscreen) return;
     _fullscreenEpoch++;
-    if (!fullscreen) {
-      isLocked.value = false;
-    }
-    isFullscreen.value = fullscreen;
+    batch(() {
+      if (!fullscreen) {
+        _state.isLocked.value = false;
+      }
+      _state.isFullscreen.value = fullscreen;
+    });
   }
 
-  /// 销毁当前会话、释放进程级原生槽位、退出全屏、取消全部订阅与定时器并释放后端资源。
+  /// 销毁当前会话、释放进程级原生槽位、退出全屏、取消全部订阅与定时器、释放后端资源并销毁全部信号。
   ///
   /// Disposes this session, synchronously frees the process-wide native slot,
-  /// exits fullscreen if active, cancels subscriptions/timers, and tears down the backend.
+  /// exits fullscreen if active, cancels subscriptions/timers, tears down the
+  /// backend, and disposes all owned reactive signals and computeds.
   Future<void> dispose() async {
     if (_disposed) return;
     // Mark disposed and free the process-wide native slot synchronously so a
@@ -1105,15 +1193,19 @@ class PlaybackSession {
     // fullscreen exit / backend teardown (Widget.dispose cannot await).
     _disposed = true;
     _openEpoch++;
+    _activeEventEpoch = 0;
+    _seekGeneration++;
+    _pendingSeekTarget = null;
+    _pendingSeekStartedAt = null;
     _fullscreenEpoch++;
     _releasePinnedCacheKey();
     _releaseNativeSession();
-    isLocked.value = false;
-    if (isFullscreen.value) {
+    _state.isLocked.value = false;
+    if (_state.isFullscreen.value) {
       try {
         await _fullscreen.exit();
       } catch (_) {}
-      isFullscreen.value = false;
+      _state.isFullscreen.value = false;
     }
     _readyFallbackTimer?.cancel();
     _readyFallbackTimer = null;
@@ -1124,28 +1216,36 @@ class PlaybackSession {
     _eventSubscription = null;
     await _localCastServer.stop();
     await _backend.dispose();
-    castState.value = CastState.unavailable;
-    castDeviceName.value = null;
+    batch(() {
+      _state.castState.value = CastState.unavailable;
+      _state.castDeviceName.value = null;
+    });
+    _state.dispose();
   }
 
   void _scheduleReadyFallback(int epoch) {
     _readyFallbackTimer?.cancel();
     _readyFallbackTimer = Timer(readyFallbackDelay, () {
       if (_disposed || epoch != _openEpoch) return;
-      if (!_hasReadySinceOpen && playState.value == PlayState.loading) {
+      if (!_hasReadySinceOpen && _state.playState.value == PlayState.loading) {
         _markReadySinceOpen();
       }
     });
   }
 
-  /// 重置媒体级状态信号、取消就绪兜底定时器并解除当前缓存键固定。
+  /// 重置媒体级状态信号、清理事件代际与 Seek 稳定窗口、取消就绪兜底定时器并解除当前缓存键固定。
   ///
-  /// Resets media-scoped signals, cancels pending fallback timers, and unpins
-  /// any active cache key.
+  /// Resets media-scoped signals, clears active event epoch and pending seek
+  /// settle window, cancels pending fallback timers, and unpins any active cache key.
   void reset() {
+    if (_disposed) return;
     _releasePinnedCacheKey();
     _readyFallbackTimer?.cancel();
     _readyFallbackTimer = null;
+    _activeEventEpoch = 0;
+    _seekGeneration++;
+    _pendingSeekTarget = null;
+    _pendingSeekStartedAt = null;
     _hasPlayedSinceOpen = false;
     _hasReadySinceOpen = false;
     _hasReceivedMetadata = false;

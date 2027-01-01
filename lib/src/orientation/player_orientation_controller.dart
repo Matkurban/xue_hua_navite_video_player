@@ -9,7 +9,7 @@ import 'player_orientation_platform.dart';
 
 /// 播放器级设备方向与重力传感器联动状态机控制器。
 ///
-/// 基于 `signals_flutter` 暴露全响应式方向状态，核心能力包括：
+/// 基于 `signals_flutter` 暴露只读响应式方向状态（[FlutterReadonlySignal]），核心能力包括：
 /// 1. **手动全屏**：若传感器已知左/右横握则优先进入对应方向，否则默认 `landscapeLeft`，
 ///    完全无视系统控制中心竖屏锁定；若在竖握状态下手动全屏，会进入防回弹过渡态避免立刻退出。
 /// 2. **全屏下自动 180° 反向旋转**：全屏未锁定时，手机左右翻转 180° 自动在
@@ -20,8 +20,8 @@ import 'player_orientation_platform.dart';
 /// 4. **退出全屏防回弹（Auto-Reset）**：点击退出全屏时强制切回 `portraitUp` 并进入
 ///    [isAwaitingPortraitReset] 保护态，直到物理传感器检测到用户真正将手机竖起后才恢复
 ///    横屏自动全屏触发权限。
-/// 5. **生命周期安全恢复**：通过 [WidgetsBindingObserver] 在应用退后台时暂停传感器采样，
-///    回到前台时按需恢复监听。
+/// 5. **生命周期安全恢复与完整 Signal 销毁**：通过 [WidgetsBindingObserver] 在应用退后台时暂停传感器采样，
+///    回到前台时按需恢复监听，并在 [dispose] 时完整释放内部全部 Signal 与 Computed。
 ///
 /// Player-grade reactive orientation and gravity-sensor state machine controller
 /// powered by `signals_flutter`.
@@ -48,7 +48,7 @@ class PlayerOrientationController with WidgetsBindingObserver {
     this.onAutoEnterFullscreen,
     this.onAutoExitFullscreen,
   }) : _platform = platform ?? PlayerOrientationPlatform.instance,
-       autoRotateEnabled = signal<bool>(autoRotateEnabled) {
+       _autoRotateEnabled = signal<bool>(autoRotateEnabled) {
     _sensorSubscription = _platform.physicalOrientationStream.listen(_handleRawSensorEvent);
     try {
       WidgetsBinding.instance.addObserver(this);
@@ -85,66 +85,77 @@ class PlayerOrientationController with WidgetsBindingObserver {
   /// Callback invoked when gravity sensor detects upright portrait while unlocked in fullscreen.
   final FutureOr<void> Function()? onAutoExitFullscreen;
 
-  /// 当前已应用到界面的目标显示方向信号。
-  ///
-  /// Reactive signal of the currently applied display orientation.
-  final FlutterSignal<DevicePhysicalOrientation> currentOrientation =
+  final FlutterSignal<DevicePhysicalOrientation> _currentOrientation =
       signal<DevicePhysicalOrientation>(DevicePhysicalOrientation.portraitUp);
-
-  /// 物理重力传感器最新上报的设备真实物理朝向信号。
-  ///
-  /// Reactive signal of the latest confirmed physical orientation from sensors.
-  final FlutterSignal<DevicePhysicalOrientation> physicalOrientation =
+  final FlutterSignal<DevicePhysicalOrientation> _physicalOrientation =
       signal<DevicePhysicalOrientation>(DevicePhysicalOrientation.unknown);
+  final FlutterSignal<double> _sensorConfidence = signal<double>(0.0);
+  final FlutterSignal<bool> _isFullscreen = signal<bool>(false);
+  final FlutterSignal<bool> _isLocked = signal<bool>(false);
+  final FlutterSignal<bool> _isAwaitingPortraitReset = signal<bool>(false);
+  final FlutterSignal<bool> _isAwaitingLandscapeSettle = signal<bool>(false);
+  final FlutterSignal<bool> _autoRotateEnabled;
 
-  /// 最新一次传感器事件的置信度信号（`0.0` ~ `1.0`）。
-  ///
-  /// Reactive signal of the latest sensor confidence score in `[0.0, 1.0]`.
-  final FlutterSignal<double> sensorConfidence = signal<double>(0.0);
+  late final FlutterComputed<double> _cssRotationRadians = computed<double>(() {
+    if (!usesCssFallbackRotation || !_isFullscreen.value) {
+      return 0.0;
+    }
+    return switch (_currentOrientation.value) {
+      DevicePhysicalOrientation.landscapeLeft => math.pi / 2.0,
+      DevicePhysicalOrientation.landscapeRight => -math.pi / 2.0,
+      DevicePhysicalOrientation.portraitUp || DevicePhysicalOrientation.unknown => 0.0,
+    };
+  });
 
-  /// 当前是否处于全屏模式信号。
+  /// 当前已应用到界面的目标显示方向只读信号。
   ///
-  /// Reactive signal indicating whether fullscreen mode is active.
-  final FlutterSignal<bool> isFullscreen = signal<bool>(false);
+  /// Read-only reactive signal of the currently applied display orientation.
+  FlutterReadonlySignal<DevicePhysicalOrientation> get currentOrientation => _currentOrientation;
 
-  /// 当前是否处于方向锁定状态信号（锁定时暂停响应传感器旋转事件）。
+  /// 物理重力传感器最新上报的设备真实物理朝向只读信号。
   ///
-  /// Reactive signal indicating whether orientation rotation is locked.
-  final FlutterSignal<bool> isLocked = signal<bool>(false);
+  /// Read-only reactive signal of the latest confirmed physical orientation from sensors.
+  FlutterReadonlySignal<DevicePhysicalOrientation> get physicalOrientation => _physicalOrientation;
 
-  /// 退出全屏防回弹保护态信号：`true` 表示已强制切回竖屏，正等待用户将手机真正竖起。
+  /// 最新一次传感器事件的置信度只读信号（`0.0` ~ `1.0`）。
   ///
-  /// Auto-reset guard active after exiting fullscreen while holding horizontally.
-  final FlutterSignal<bool> isAwaitingPortraitReset = signal<bool>(false);
+  /// Read-only reactive signal of the latest sensor confidence score in `[0.0, 1.0]`.
+  FlutterReadonlySignal<double> get sensorConfidence => _sensorConfidence;
 
-  /// 竖握手动全屏保护态信号：`true` 表示竖握时手动点了全屏，等待用户横向握持后才允许竖握退出。
+  /// 当前是否处于全屏模式只读信号。
   ///
-  /// Symmetric guard active after manually entering fullscreen while holding upright.
-  final FlutterSignal<bool> isAwaitingLandscapeSettle = signal<bool>(false);
+  /// Read-only reactive signal indicating whether fullscreen mode is active.
+  FlutterReadonlySignal<bool> get isFullscreen => _isFullscreen;
 
-  /// 是否允许重力传感器驱动自动旋转的开关信号。
+  /// 当前是否处于方向锁定状态只读信号（锁定时暂停响应传感器旋转事件）。
   ///
-  /// Reactive toggle enabling or disabling gravity-driven auto-rotation.
-  final FlutterSignal<bool> autoRotateEnabled;
+  /// Read-only reactive signal indicating whether orientation rotation is locked.
+  FlutterReadonlySignal<bool> get isLocked => _isLocked;
+
+  /// 退出全屏防回弹保护态只读信号：`true` 表示已强制切回竖屏，正等待用户将手机真正竖起。
+  ///
+  /// Read-only auto-reset guard active after exiting fullscreen while holding horizontally.
+  FlutterReadonlySignal<bool> get isAwaitingPortraitReset => _isAwaitingPortraitReset;
+
+  /// 竖握手动全屏保护态只读信号：`true` 表示竖握时手动点了全屏，等待用户横向握持后才允许竖握退出。
+  ///
+  /// Read-only symmetric guard active after manually entering fullscreen while holding upright.
+  FlutterReadonlySignal<bool> get isAwaitingLandscapeSettle => _isAwaitingLandscapeSettle;
+
+  /// 是否允许重力传感器驱动自动旋转的只读开关信号（通过 [setAutoRotateEnabled] 更新）。
+  ///
+  /// Read-only reactive toggle indicating whether gravity-driven auto-rotation is enabled.
+  FlutterReadonlySignal<bool> get autoRotateEnabled => _autoRotateEnabled;
 
   /// 是否启用了 iOS Safari CSS Transform 降级全屏旋转。
   ///
   /// Whether the underlying platform uses CSS transform fallback rotation.
   bool get usesCssFallbackRotation => _platform.usesCssFallbackRotation;
 
-  /// 供 `WebOrientationViewport` 使用的 CSS 降级旋转弧度计算信号。
+  /// 供 `WebOrientationViewport` 使用的 CSS 降级旋转弧度只读计算信号。
   ///
-  /// Computed rotation angle in radians for `WebOrientationViewport` on iOS Safari.
-  late final FlutterComputed<double> cssRotationRadians = computed<double>(() {
-    if (!usesCssFallbackRotation || !isFullscreen.value) {
-      return 0.0;
-    }
-    return switch (currentOrientation.value) {
-      DevicePhysicalOrientation.landscapeLeft => math.pi / 2.0,
-      DevicePhysicalOrientation.landscapeRight => -math.pi / 2.0,
-      DevicePhysicalOrientation.portraitUp || DevicePhysicalOrientation.unknown => 0.0,
-    };
-  });
+  /// Read-only computed rotation angle in radians for `WebOrientationViewport` on iOS Safari.
+  FlutterReadonlySignal<double> get cssRotationRadians => _cssRotationRadians;
 
   StreamSubscription<OrientationSensorEvent>? _sensorSubscription;
   Timer? _dartDebounceTimer;
@@ -153,6 +164,14 @@ class PlayerOrientationController with WidgetsBindingObserver {
   bool _sensorPausedByLifecycle = false;
   bool _landscapeFullscreen = true;
   bool _disposed = false;
+
+  /// 动态开启或关闭基于物理重力传感器的自动旋转开关。
+  ///
+  /// Enables or disables gravity-driven auto-rotation.
+  void setAutoRotateEnabled(bool enabled) {
+    if (_disposed) return;
+    _autoRotateEnabled.value = enabled;
+  }
 
   /// 开启物理重力传感器监听（应在播放器挂载或进入全屏时调用）。
   ///
@@ -197,24 +216,26 @@ class PlayerOrientationController with WidgetsBindingObserver {
       target = preferredOrientation;
     } else if (!landscapeVideo) {
       target = DevicePhysicalOrientation.portraitUp;
-    } else if (_isLandscape(physicalOrientation.value)) {
-      target = physicalOrientation.value;
+    } else if (_isLandscape(_physicalOrientation.value)) {
+      target = _physicalOrientation.value;
     } else {
       target = DevicePhysicalOrientation.landscapeLeft;
     }
 
     batch(() {
-      isLocked.value = false;
-      isFullscreen.value = true;
-      isAwaitingPortraitReset.value = false;
-      isAwaitingLandscapeSettle.value =
-          landscapeVideo && physicalOrientation.value == DevicePhysicalOrientation.portraitUp;
-      currentOrientation.value = target;
+      _isLocked.value = false;
+      _isFullscreen.value = true;
+      _isAwaitingPortraitReset.value = false;
+      _isAwaitingLandscapeSettle.value =
+          landscapeVideo && _physicalOrientation.value == DevicePhysicalOrientation.portraitUp;
+      _currentOrientation.value = target;
     });
 
     await _platform.setImmersiveFullscreen(true);
+    if (_disposed) return;
     await _platform.setTargetOrientation(target);
-    if (autoRotateEnabled.value && !_sensorDesired) {
+    if (_disposed) return;
+    if (_autoRotateEnabled.value && !_sensorDesired) {
       await startSensorListening();
     }
   }
@@ -230,16 +251,17 @@ class PlayerOrientationController with WidgetsBindingObserver {
   Future<void> exitFullscreen() async {
     if (_disposed) return;
 
-    final bool stillHoldingLandscape = _isLandscape(physicalOrientation.value);
+    final bool stillHoldingLandscape = _isLandscape(_physicalOrientation.value);
     batch(() {
-      isLocked.value = false;
-      isFullscreen.value = false;
-      isAwaitingLandscapeSettle.value = false;
-      isAwaitingPortraitReset.value = stillHoldingLandscape;
-      currentOrientation.value = DevicePhysicalOrientation.portraitUp;
+      _isLocked.value = false;
+      _isFullscreen.value = false;
+      _isAwaitingLandscapeSettle.value = false;
+      _isAwaitingPortraitReset.value = stillHoldingLandscape;
+      _currentOrientation.value = DevicePhysicalOrientation.portraitUp;
     });
 
     await _platform.setImmersiveFullscreen(false);
+    if (_disposed) return;
     await _platform.setTargetOrientation(DevicePhysicalOrientation.portraitUp);
   }
 
@@ -265,8 +287,8 @@ class PlayerOrientationController with WidgetsBindingObserver {
       if (_disposed) return;
       if (actual != DevicePhysicalOrientation.unknown) {
         resolved = actual;
-      } else if (currentOrientation.value != DevicePhysicalOrientation.unknown) {
-        resolved = currentOrientation.value;
+      } else if (_currentOrientation.value != DevicePhysicalOrientation.unknown) {
+        resolved = _currentOrientation.value;
       } else {
         resolved = _landscapeFullscreen
             ? DevicePhysicalOrientation.landscapeLeft
@@ -274,11 +296,11 @@ class PlayerOrientationController with WidgetsBindingObserver {
       }
     }
 
-    final bool needsApply = explicit != null || resolved != currentOrientation.value;
+    final bool needsApply = explicit != null || resolved != _currentOrientation.value;
 
     batch(() {
-      isLocked.value = true;
-      currentOrientation.value = resolved;
+      _isLocked.value = true;
+      _currentOrientation.value = resolved;
     });
 
     if (needsApply) {
@@ -295,17 +317,17 @@ class PlayerOrientationController with WidgetsBindingObserver {
   /// triggering a spurious rotation when the physical grip already matches.
   Future<void> unlock() async {
     if (_disposed) return;
-    if (!isLocked.value) return;
+    if (!_isLocked.value) return;
 
-    isLocked.value = false;
+    _isLocked.value = false;
 
-    if (isFullscreen.value &&
+    if (_isFullscreen.value &&
         _landscapeFullscreen &&
-        autoRotateEnabled.value &&
-        sensorConfidence.value >= minConfidence) {
-      final DevicePhysicalOrientation phys = physicalOrientation.value;
-      if (_isLandscape(phys) && phys != currentOrientation.value) {
-        currentOrientation.value = phys;
+        _autoRotateEnabled.value &&
+        _sensorConfidence.value >= minConfidence) {
+      final DevicePhysicalOrientation phys = _physicalOrientation.value;
+      if (_isLandscape(phys) && phys != _currentOrientation.value) {
+        _currentOrientation.value = phys;
         await _platform.setTargetOrientation(phys);
       }
     }
@@ -315,7 +337,8 @@ class PlayerOrientationController with WidgetsBindingObserver {
   ///
   /// Toggles orientation lock state.
   Future<void> toggleLock({DevicePhysicalOrientation? orientation}) {
-    if (isLocked.value) {
+    if (_disposed) return Future<void>.value();
+    if (_isLocked.value) {
       return unlock();
     }
     return lock(orientation: orientation);
@@ -342,38 +365,39 @@ class PlayerOrientationController with WidgetsBindingObserver {
   }
 
   void _processConfirmedSensorEvent(OrientationSensorEvent event) {
+    if (_disposed) return;
     final DevicePhysicalOrientation next = event.orientation;
 
     batch(() {
-      physicalOrientation.value = next;
-      sensorConfidence.value = event.confidence;
+      _physicalOrientation.value = next;
+      _sensorConfidence.value = event.confidence;
     });
 
     // 1. 退出全屏防回弹保护：只有传感器真正检测到竖屏正向后，才解除保护态
-    if (isAwaitingPortraitReset.value) {
+    if (_isAwaitingPortraitReset.value) {
       if (next == DevicePhysicalOrientation.portraitUp) {
-        isAwaitingPortraitReset.value = false;
+        _isAwaitingPortraitReset.value = false;
       }
       return;
     }
 
     // 2. 竖握手动进全屏保护：当用户真正横握手机后解除保护态
-    if (isAwaitingLandscapeSettle.value && _isLandscape(next)) {
-      isAwaitingLandscapeSettle.value = false;
+    if (_isAwaitingLandscapeSettle.value && _isLandscape(next)) {
+      _isAwaitingLandscapeSettle.value = false;
     }
 
     // 3. 锁屏或关闭自动旋转时，仅记录物理朝向，不触发任何界面旋转
-    if (isLocked.value || !autoRotateEnabled.value) {
+    if (_isLocked.value || !_autoRotateEnabled.value) {
       return;
     }
 
     // 4. 全屏状态下：支持左右横屏 180° 自动反向旋转，以及可选的竖屏自动退出全屏
-    if (isFullscreen.value) {
-      if (_landscapeFullscreen && _isLandscape(next) && next != currentOrientation.value) {
-        currentOrientation.value = next;
+    if (_isFullscreen.value) {
+      if (_landscapeFullscreen && _isLandscape(next) && next != _currentOrientation.value) {
+        _currentOrientation.value = next;
         unawaited(_platform.setTargetOrientation(next));
       } else if (next == DevicePhysicalOrientation.portraitUp &&
-          !isAwaitingLandscapeSettle.value &&
+          !_isAwaitingLandscapeSettle.value &&
           autoExitFullscreenOnPortrait) {
         final FutureOr<void> Function()? callback = onAutoExitFullscreen;
         if (callback != null) {
@@ -414,9 +438,10 @@ class PlayerOrientationController with WidgetsBindingObserver {
     }
   }
 
-  /// 释放所有传感器订阅、定时器与生命周期监听。
+  /// 释放所有传感器订阅、定时器、生命周期监听以及内部全部 Signal 与 Computed。
   ///
-  /// Disposes sensor subscriptions, debounce timers, and lifecycle observers.
+  /// Disposes sensor subscriptions, debounce timers, lifecycle observers, and all
+  /// owned reactive signals and computeds.
   void dispose() {
     if (_disposed) return;
     _disposed = true;
@@ -432,5 +457,15 @@ class PlayerOrientationController with WidgetsBindingObserver {
       _sensorDesired = false;
       unawaited(_platform.stopSensorListening());
     }
+
+    _cssRotationRadians.dispose();
+    _currentOrientation.dispose();
+    _physicalOrientation.dispose();
+    _sensorConfidence.dispose();
+    _isFullscreen.dispose();
+    _isLocked.dispose();
+    _isAwaitingPortraitReset.dispose();
+    _isAwaitingLandscapeSettle.dispose();
+    _autoRotateEnabled.dispose();
   }
 }

@@ -283,6 +283,7 @@ void MpvPlayer::Open(const std::string& url,
                      const std::map<std::string, std::string>& headers) {
   if (!mpv_) return;
   ApplyHttpHeaders(mpv_, headers);
+  ResetProgressThrottle(true);
   eof_emitted_.store(false, std::memory_order_relaxed);
   video_w_.store(0, std::memory_order_relaxed);
   video_h_.store(0, std::memory_order_relaxed);
@@ -311,6 +312,7 @@ void MpvPlayer::Pause() {
 void MpvPlayer::Seek(int64_t ms) {
   if (!mpv_) return;
   char buf[64];
+  ResetProgressThrottle(false);
   eof_emitted_.store(false, std::memory_order_relaxed);
   std::snprintf(buf, sizeof(buf), "%.3f", ms / 1000.0);
   const char* cmd[] = {"seek", buf, "absolute+exact", nullptr};
@@ -361,7 +363,86 @@ void MpvPlayer::EmitBuffering() {
   on_buffering_(buffering);
 }
 
+void MpvPlayer::ResetProgressThrottle(bool reset_buffered) {
+  std::lock_guard<std::mutex> lock(throttle_mutex_);
+  has_emitted_position_ = false;
+  last_emitted_position_ms_ = 0;
+  last_position_emit_time_ = {};
+  if (reset_buffered) {
+    has_emitted_buffered_ = false;
+    last_emitted_buffered_ms_ = -1;
+    last_buffered_emit_time_ = {};
+  }
+}
+
+void MpvPlayer::MaybeEmitPosition(int64_t pos_ms, bool force) {
+  if (!on_position_ || pos_ms < 0) return;
+  bool should_emit = false;
+  {
+    std::lock_guard<std::mutex> lock(throttle_mutex_);
+    const auto now = std::chrono::steady_clock::now();
+    if (force || !has_emitted_position_) {
+      should_emit = true;
+    } else {
+      const auto elapsed_ms =
+          std::chrono::duration_cast<std::chrono::milliseconds>(
+              now - last_position_emit_time_)
+              .count();
+      const int64_t delta_ms = pos_ms - last_emitted_position_ms_;
+      if (elapsed_ms >= 100 || delta_ms < 0 || delta_ms >= 500) {
+        should_emit = true;
+      }
+    }
+    if (should_emit) {
+      has_emitted_position_ = true;
+      last_emitted_position_ms_ = pos_ms;
+      last_position_emit_time_ = now;
+    }
+  }
+  if (should_emit) {
+    on_position_(pos_ms);
+  }
+}
+
+void MpvPlayer::EmitCurrentPositionForced() {
+  if (!mpv_ || !on_position_) return;
+  double pos_sec = 0.0;
+  if (mpv_get_property(mpv_, "time-pos", MPV_FORMAT_DOUBLE, &pos_sec) >= 0 &&
+      std::isfinite(pos_sec) && pos_sec >= 0.0) {
+    MaybeEmitPosition(static_cast<int64_t>(std::llround(pos_sec * 1000.0)), true);
+  }
+}
+
+void MpvPlayer::MaybeEmitBuffered(int64_t buffered_ms, bool force) {
+  if (!on_buffered_ || buffered_ms < 0) return;
+  bool should_emit = false;
+  {
+    std::lock_guard<std::mutex> lock(throttle_mutex_);
+    const auto now = std::chrono::steady_clock::now();
+    if (force || !has_emitted_buffered_) {
+      should_emit = (buffered_ms != last_emitted_buffered_ms_);
+    } else if (buffered_ms != last_emitted_buffered_ms_) {
+      const auto elapsed_ms =
+          std::chrono::duration_cast<std::chrono::milliseconds>(
+              now - last_buffered_emit_time_)
+              .count();
+      if (elapsed_ms >= 200 || buffered_ms < last_emitted_buffered_ms_) {
+        should_emit = true;
+      }
+    }
+    if (should_emit) {
+      has_emitted_buffered_ = true;
+      last_emitted_buffered_ms_ = buffered_ms;
+      last_buffered_emit_time_ = now;
+    }
+  }
+  if (should_emit) {
+    on_buffered_(buffered_ms);
+  }
+}
+
 void MpvPlayer::Dispose() {
+  ResetProgressThrottle(true);
   if (render_ctx_) {
     mpv_render_context_free(render_ctx_);
     render_ctx_ = nullptr;
@@ -387,6 +468,7 @@ void MpvPlayer::HandleMpvEvent(mpv_event* ev) {
     case MPV_EVENT_END_FILE: {
       auto* info = static_cast<mpv_event_end_file*>(ev->data);
       if (info && info->reason == MPV_END_FILE_REASON_EOF) {
+        EmitCurrentPositionForced();
         if (!eof_emitted_.exchange(true, std::memory_order_relaxed) && on_completed_) {
           on_completed_();
         }
@@ -406,6 +488,7 @@ void MpvPlayer::HandleMpvEvent(mpv_event* ev) {
     case MPV_EVENT_START_FILE:
     case MPV_EVENT_PLAYBACK_RESTART: {
       if (ev->event_id == MPV_EVENT_START_FILE) {
+        ResetProgressThrottle(true);
         video_w_.store(0, std::memory_order_relaxed);
         video_h_.store(0, std::memory_order_relaxed);
         src_w_.store(0, std::memory_order_relaxed);
@@ -433,6 +516,9 @@ void MpvPlayer::HandleMpvEvent(mpv_event* ev) {
         }
         const char* set_vf[] = {"set", "vf", vf_value, nullptr};
         mpv_command_async(mpv_, 0, set_vf);
+      }
+      if (ev->event_id == MPV_EVENT_PLAYBACK_RESTART) {
+        EmitCurrentPositionForced();
       }
       if (mpv_ && on_playing_) {
         int paused = 0;
@@ -462,7 +548,7 @@ void MpvPlayer::HandleMpvEvent(mpv_event* ev) {
           if (prop->format == MPV_FORMAT_DOUBLE && prop->data) {
             double v = *static_cast<double*>(prop->data);
             if (std::isfinite(v) && v >= 0.0) {
-              if (on_position_) on_position_(static_cast<int64_t>(v * 1000));
+              MaybeEmitPosition(static_cast<int64_t>(std::llround(v * 1000.0)), false);
             }
           }
           break;
@@ -470,7 +556,7 @@ void MpvPlayer::HandleMpvEvent(mpv_event* ev) {
           if (prop->format == MPV_FORMAT_DOUBLE && prop->data) {
             double v = *static_cast<double*>(prop->data);
             if (std::isfinite(v) && v >= 0.0) {
-              if (on_duration_) on_duration_(static_cast<int64_t>(v * 1000));
+              if (on_duration_) on_duration_(static_cast<int64_t>(std::llround(v * 1000.0)));
             }
           }
           break;
@@ -478,7 +564,7 @@ void MpvPlayer::HandleMpvEvent(mpv_event* ev) {
           if (prop->format == MPV_FORMAT_DOUBLE && prop->data) {
             double v = *static_cast<double*>(prop->data);
             if (std::isfinite(v) && v >= 0.0) {
-              if (on_buffered_) on_buffered_(static_cast<int64_t>(v * 1000));
+              MaybeEmitBuffered(static_cast<int64_t>(std::llround(v * 1000.0)), false);
             }
           }
           break;
@@ -486,6 +572,7 @@ void MpvPlayer::HandleMpvEvent(mpv_event* ev) {
           if (prop->format == MPV_FORMAT_FLAG && prop->data) {
             int v = *static_cast<int*>(prop->data);
             if (on_playing_) on_playing_(v == 0);
+            EmitCurrentPositionForced();
           }
           break;
         case kPropCache:
@@ -555,9 +642,11 @@ void MpvPlayer::HandleMpvEvent(mpv_event* ev) {
             int v = *static_cast<int*>(prop->data);
             if (v == 0) {
               eof_emitted_.store(false, std::memory_order_relaxed);
-            } else if (!eof_emitted_.exchange(true, std::memory_order_relaxed) &&
-                       on_completed_) {
-              on_completed_();
+            } else {
+              EmitCurrentPositionForced();
+              if (!eof_emitted_.exchange(true, std::memory_order_relaxed) && on_completed_) {
+                on_completed_();
+              }
             }
           }
           break;

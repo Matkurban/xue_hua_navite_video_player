@@ -18,6 +18,7 @@ class LocalCastHttpServer {
   String? _activeToken;
   String? _activeMimeType;
   String? _servingUrl;
+  int _generation = 0;
 
   /// 当前正在提供服务的局域网 HTTP URL（未启动时为 `null`）。
   ///
@@ -44,18 +45,19 @@ class LocalCastHttpServer {
   /// Starts or reuses the LAN HTTP server for [nativeUrl] (using optional [mimeType])
   /// and returns `http://<lan-ip>:<port>/cast/<token>.<ext>`, or `null` if unavailable.
   Future<String?> serveLocalFileUrl(String nativeUrl, {String? mimeType}) async {
+    final int gen = _generation;
     final filePath = _extractFilePath(nativeUrl);
     if (filePath == null) return null;
 
     final file = File(filePath);
-    if (!await file.exists()) return null;
+    if (!await file.exists() || gen != _generation) return null;
 
     final hostIp = overrideHostIp ?? await _resolveLanIpv4();
-    if (hostIp == null || hostIp.isEmpty) return null;
+    if (hostIp == null || hostIp.isEmpty || gen != _generation) return null;
 
-    await _ensureServerStarted();
+    await _ensureServerStarted(gen);
     final server = _server;
-    if (server == null) return null;
+    if (server == null || gen != _generation) return null;
 
     _activeFile = file;
     _activeMimeType = mimeType ?? MimeDetector.detect(filePath);
@@ -67,6 +69,7 @@ class LocalCastHttpServer {
 
   /// 停止 HTTP 服务并释放端口。
   Future<void> stop() async {
+    _generation++;
     _activeFile = null;
     _activeToken = null;
     _activeMimeType = null;
@@ -80,10 +83,22 @@ class LocalCastHttpServer {
     }
   }
 
-  Future<void> _ensureServerStarted() async {
-    if (_server != null) return;
+  Future<void> _ensureServerStarted(int gen) async {
+    if (_server != null || gen != _generation) return;
     final addr = bindAddress ?? InternetAddress.anyIPv4;
     final server = await HttpServer.bind(addr, 0, shared: true);
+    if (gen != _generation) {
+      try {
+        await server.close(force: true);
+      } catch (_) {}
+      return;
+    }
+    if (_server != null) {
+      try {
+        await server.close(force: true);
+      } catch (_) {}
+      return;
+    }
     _server = server;
     server.listen(_handleRequest, onError: (_) {}, cancelOnError: false);
   }

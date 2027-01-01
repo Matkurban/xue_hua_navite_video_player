@@ -11,7 +11,7 @@ import 'player_loading_indicator.dart';
 /// 默认居中播放传输控制区（快退、播放/暂停/重播/缓冲指示、快进）。
 ///
 /// Default center playback transport controls (skip backward, play/pause/replay, skip forward).
-class PlayerCenterControls extends StatelessWidget {
+class PlayerCenterControls extends SignalWidget {
   /// 创建居中传输控制组件。
   ///
   /// Creates a [PlayerCenterControls] row.
@@ -33,58 +33,54 @@ class PlayerCenterControls extends StatelessWidget {
     final controller = slot.controller;
     final isCupertino = style.isCupertinoFor(context);
 
-    return SignalBuilder(
-      builder: (context) {
-        final state = controller.playState.value;
-        final buffering = controller.isBuffering.value;
-        final canInteract = state != PlayState.loading && state != PlayState.error;
-        final skip = controller.skipSecondType.value;
+    final state = controller.playState.value;
+    final buffering = controller.isBuffering.value;
+    final canInteract = state != PlayState.loading && state != PlayState.error;
+    final skip = controller.skipSecondType.value;
 
-        return Row(
-          spacing: style.centerControlsSpacing,
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: <Widget>[
-            PlayerIconButton(
-              circularGlassInCupertino: isCupertino,
-              backgroundColor: style.centerButtonBackgroundColor,
-              color: style.foregroundColor,
-              onPressed: canInteract
-                  ? () async {
-                      await controller.seekBackward();
-                      onInteract();
-                    }
-                  : null,
-              icon: Icon(
-                PlayerIconCatalog.skipBackward(isCupertino: isCupertino, seconds: skip),
-                size: style.centerSkipButtonIconSize,
-              ),
-            ),
-            _CenterPrimaryControlButton(
-              slot: slot,
-              state: state,
-              buffering: buffering,
-              canInteract: canInteract,
-              onInteract: onInteract,
-            ),
-            PlayerIconButton(
-              circularGlassInCupertino: isCupertino,
-              backgroundColor: style.centerButtonBackgroundColor,
-              color: style.foregroundColor,
-              onPressed: canInteract
-                  ? () async {
-                      await controller.seekForward();
-                      onInteract();
-                    }
-                  : null,
-              icon: Icon(
-                PlayerIconCatalog.skipForward(isCupertino: isCupertino, seconds: skip),
-                size: style.centerSkipButtonIconSize,
-              ),
-            ),
-          ],
-        );
-      },
+    return Row(
+      spacing: style.centerControlsSpacing,
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        PlayerIconButton(
+          circularGlassInCupertino: isCupertino,
+          backgroundColor: style.centerButtonBackgroundColor,
+          color: style.foregroundColor,
+          onPressed: canInteract
+              ? () async {
+                  await controller.seekBackward();
+                  onInteract();
+                }
+              : null,
+          icon: Icon(
+            PlayerIconCatalog.skipBackward(isCupertino: isCupertino, seconds: skip),
+            size: style.centerSkipButtonIconSize,
+          ),
+        ),
+        _CenterPrimaryControlButton(
+          slot: slot,
+          state: state,
+          buffering: buffering,
+          canInteract: canInteract,
+          onInteract: onInteract,
+        ),
+        PlayerIconButton(
+          circularGlassInCupertino: isCupertino,
+          backgroundColor: style.centerButtonBackgroundColor,
+          color: style.foregroundColor,
+          onPressed: canInteract
+              ? () async {
+                  await controller.seekForward();
+                  onInteract();
+                }
+              : null,
+          icon: Icon(
+            PlayerIconCatalog.skipForward(isCupertino: isCupertino, seconds: skip),
+            size: style.centerSkipButtonIconSize,
+          ),
+        ),
+      ],
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:signals_flutter/signals_flutter.dart';
 
 import '../../core/video_source.dart';
 import '../../data/models/live_photo_bundle.dart';
@@ -9,7 +10,7 @@ import '../../data/models/navite_file.dart';
 ///
 /// Cross-platform widget that renders the still cover image of a [LivePhotoBundle]
 /// without importing `dart:io` directly.
-class LivePhotoStillView extends StatefulWidget {
+class LivePhotoStillView extends SignalStatefulWidget {
   /// 创建动态照片静态封面图展示组件。
   ///
   /// Creates a [LivePhotoStillView].
@@ -46,8 +47,8 @@ class LivePhotoStillView extends StatefulWidget {
 }
 
 class _LivePhotoStillViewState extends State<LivePhotoStillView> {
-  Future<Uint8List?>? _bytesFuture;
-  Uint8List? _cachedBytes;
+  final FlutterSignal<Uint8List?> _cachedBytes = signal<Uint8List?>(null);
+  final FlutterSignal<bool> _loadingLocalBytes = signal<bool>(false);
   String? _cachedKey;
 
   @override
@@ -65,46 +66,57 @@ class _LivePhotoStillViewState extends State<LivePhotoStillView> {
     }
   }
 
+  @override
+  void dispose() {
+    _cachedKey = null;
+    _cachedBytes.dispose();
+    _loadingLocalBytes.dispose();
+    super.dispose();
+  }
+
   void _prepareImageBytes() {
     final naviteFile = widget.bundle?.imageFile;
     final imgSource = widget.bundle?.imageSource ?? widget.fallbackImageSource;
 
     if (naviteFile != null && !_isDirectUrl(naviteFile.uri)) {
-      final key = naviteFile.uri;
-      if (_cachedKey == key && _cachedBytes != null) return;
-      _cachedKey = key;
-      _bytesFuture = naviteFile
-          .readAsBytes()
-          .then<Uint8List?>((b) {
-            if (mounted && _cachedKey == key) {
-              setState(() => _cachedBytes = b);
-            }
-            return b;
-          })
-          .catchError((_) => null);
+      _loadFromNaviteFile(naviteFile);
       return;
     }
 
     if (imgSource is FileVideoSource && !kIsWeb) {
-      final file = NaviteFile.fromLocation(imgSource.path);
-      final key = file.uri;
-      if (_cachedKey == key && _cachedBytes != null) return;
-      _cachedKey = key;
-      _bytesFuture = file
-          .readAsBytes()
-          .then<Uint8List?>((b) {
-            if (mounted && _cachedKey == key) {
-              setState(() => _cachedBytes = b);
-            }
-            return b;
-          })
-          .catchError((_) => null);
+      _loadFromNaviteFile(NaviteFile.fromLocation(imgSource.path));
       return;
     }
 
     _cachedKey = null;
-    _cachedBytes = null;
-    _bytesFuture = null;
+    batch(() {
+      _cachedBytes.value = null;
+      _loadingLocalBytes.value = false;
+    });
+  }
+
+  void _loadFromNaviteFile(NaviteFile file) {
+    final key = file.uri;
+    if (_cachedKey == key && (_cachedBytes.peek() != null || _loadingLocalBytes.peek())) {
+      return;
+    }
+    _cachedKey = key;
+    _loadingLocalBytes.value = true;
+    file
+        .readAsBytes()
+        .then<void>((Uint8List bytes) {
+          if (mounted && _cachedKey == key && !_cachedBytes.disposed) {
+            batch(() {
+              _cachedBytes.value = bytes;
+              _loadingLocalBytes.value = false;
+            });
+          }
+        })
+        .catchError((Object _) {
+          if (mounted && _cachedKey == key && !_loadingLocalBytes.disposed) {
+            _loadingLocalBytes.value = false;
+          }
+        });
   }
 
   static bool _isDirectUrl(String uri) {
@@ -114,31 +126,36 @@ class _LivePhotoStillViewState extends State<LivePhotoStillView> {
         (kIsWeb && uri.startsWith('assets/'));
   }
 
+  Widget _buildPlaceholder(BuildContext context) {
+    return widget.placeholderBuilder?.call(context) ??
+        const ColoredBox(
+          color: Color(0xFF1A1A1A),
+          child: Center(child: Icon(Icons.photo_outlined, color: Color(0x66FFFFFF), size: 36)),
+        );
+  }
+
   @override
   Widget build(BuildContext context) {
     final naviteFile = widget.bundle?.imageFile;
     final imgSource = widget.bundle?.imageSource ?? widget.fallbackImageSource;
+    final bytes = _cachedBytes.value;
+    final loadingLocal = _loadingLocalBytes.value;
 
     // 1. In-memory or preloaded local file bytes
-    if (_cachedBytes != null) {
+    if (bytes != null) {
       return Image.memory(
-        _cachedBytes!,
+        bytes,
         key: const ValueKey<String>('live_photo_still_image'),
         fit: widget.fit,
         gaplessPlayback: true,
         width: double.infinity,
         height: double.infinity,
-        errorBuilder: (context, _, _) =>
-            widget.placeholderBuilder?.call(context) ??
-            const ColoredBox(
-              color: Color(0xFF1A1A1A),
-              child: Center(child: Icon(Icons.photo_outlined, color: Color(0x66FFFFFF), size: 36)),
-            ),
+        errorBuilder: (context, _, _) => _buildPlaceholder(context),
       );
     }
 
     // 2. Asset source (when not yet extracted into a NaviteFile)
-    if (imgSource is AssetVideoSource && _bytesFuture == null) {
+    if (imgSource is AssetVideoSource && !loadingLocal) {
       return Image.asset(
         imgSource.assetPath,
         key: const ValueKey<String>('live_photo_still_image'),
@@ -147,12 +164,7 @@ class _LivePhotoStillViewState extends State<LivePhotoStillView> {
         gaplessPlayback: true,
         width: double.infinity,
         height: double.infinity,
-        errorBuilder: (context, _, _) =>
-            widget.placeholderBuilder?.call(context) ??
-            const ColoredBox(
-              color: Color(0xFF1A1A1A),
-              child: Center(child: Icon(Icons.photo_outlined, color: Color(0x66FFFFFF), size: 36)),
-            ),
+        errorBuilder: (context, _, _) => _buildPlaceholder(context),
       );
     }
 
@@ -165,12 +177,7 @@ class _LivePhotoStillViewState extends State<LivePhotoStillView> {
         gaplessPlayback: true,
         width: double.infinity,
         height: double.infinity,
-        errorBuilder: (context, _, _) =>
-            widget.placeholderBuilder?.call(context) ??
-            const ColoredBox(
-              color: Color(0xFF1A1A1A),
-              child: Center(child: Icon(Icons.photo_outlined, color: Color(0x66FFFFFF), size: 36)),
-            ),
+        errorBuilder: (context, _, _) => _buildPlaceholder(context),
       );
     }
     if (imgSource is NetworkVideoSource) {
@@ -181,54 +188,10 @@ class _LivePhotoStillViewState extends State<LivePhotoStillView> {
         gaplessPlayback: true,
         width: double.infinity,
         height: double.infinity,
-        errorBuilder: (context, _, _) =>
-            widget.placeholderBuilder?.call(context) ??
-            const ColoredBox(
-              color: Color(0xFF1A1A1A),
-              child: Center(child: Icon(Icons.photo_outlined, color: Color(0x66FFFFFF), size: 36)),
-            ),
+        errorBuilder: (context, _, _) => _buildPlaceholder(context),
       );
     }
 
-    // 4. Async bytes loading
-    if (_bytesFuture != null) {
-      return FutureBuilder<Uint8List?>(
-        future: _bytesFuture,
-        builder: (context, snapshot) {
-          final bytes = snapshot.data ?? _cachedBytes;
-          if (bytes == null) {
-            return widget.placeholderBuilder?.call(context) ??
-                const ColoredBox(
-                  color: Color(0xFF1A1A1A),
-                  child: Center(
-                    child: Icon(Icons.photo_outlined, color: Color(0x66FFFFFF), size: 36),
-                  ),
-                );
-          }
-          return Image.memory(
-            bytes,
-            key: const ValueKey<String>('live_photo_still_image'),
-            fit: widget.fit,
-            gaplessPlayback: true,
-            width: double.infinity,
-            height: double.infinity,
-            errorBuilder: (context, _, _) =>
-                widget.placeholderBuilder?.call(context) ??
-                const ColoredBox(
-                  color: Color(0xFF1A1A1A),
-                  child: Center(
-                    child: Icon(Icons.photo_outlined, color: Color(0x66FFFFFF), size: 36),
-                  ),
-                ),
-          );
-        },
-      );
-    }
-
-    return widget.placeholderBuilder?.call(context) ??
-        const ColoredBox(
-          color: Color(0xFF1A1A1A),
-          child: Center(child: Icon(Icons.photo_outlined, color: Color(0x66FFFFFF), size: 36)),
-        );
+    return _buildPlaceholder(context);
   }
 }

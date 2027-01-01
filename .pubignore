@@ -1,3 +1,6 @@
 .vscode/launch.json
 build/
 example/assets/
+example/build/
+**/*_objc_gen/*.o
+**/.gradle/

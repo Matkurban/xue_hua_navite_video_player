@@ -1,8 +1,36 @@
 /// 跨平台六端原生音视频与动态照片播放插件主入口导出库。
 ///
 /// Main public barrel library for `xue_hua_navite_video_player`, exporting
-/// media sources, data models, enums, reactive controller, and built-in UI widgets.
+/// media sources, data models, enums, reactive controller, core Signals primitives,
+/// and built-in UI widgets.
 library;
+
+// Signals (core reactive primitives & Flutter widgets without global primitive extensions)
+export 'package:signals_flutter/signals_flutter.dart'
+    show
+        Computed,
+        ComputedOptions,
+        EffectCleanup,
+        EffectOptions,
+        FlutterComputed,
+        FlutterReadonlySignal,
+        FlutterSignal,
+        ReadonlySignal,
+        Signal,
+        SignalAnimatedBuilder,
+        SignalBuilder,
+        SignalEffect,
+        SignalListener,
+        SignalOptions,
+        SignalStatefulWidget,
+        SignalWidget,
+        batch,
+        computed,
+        effect,
+        lazySignal,
+        readonly,
+        signal,
+        untracked;
 
 // Core
 export 'src/core/live_photo_source.dart';
